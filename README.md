@@ -61,8 +61,28 @@ the prepared values after a successful write.
 ## Serialize records
 
 Use `record.to_dict()` for a JSON-compatible mapping and `record.to_json()`
-for a JSON string. Both include declared constructor fields and omit internal
-persistence state.
+for a JSON string. Both omit internal persistence state and fields marked
+`Private[T]` by default.
+
+### Classify fields
+
+```python
+from record import Personal, Private, Sensitive, record
+
+@record
+class SupplierContact:
+    email: Personal[str]
+    token: Private[Sensitive[str]]
+```
+
+`Personal[T]`, `Sensitive[T]`, and `Private[T]` compose with other field markers
+and optional types. Generated record representations redact all classified
+values. Default serialization includes personal and sensitive fields unless
+they are also private. Pass `include_private=True` to `to_dict()` or
+`to_json()` to include private fields, including fields on nested records.
+Use a public projection for an API response with a fixed field contract.
+
+### Reconstruct records
 
 `Model.from_dict(data)` reconstructs nested records and uses model defaults for
 omitted optional constructor arguments. Unknown keys and missing required fields

@@ -8,9 +8,10 @@ import attrs
 from .database import Database, database_for, identifier, use_database
 from .defaults import Factory, Now, UUID4, UUID7, configure_defaults
 from .expressions import it
-from .fields import AutoIncrement, Increment, Indexed, Length, Primary, Range, Ref, Unique
+from .fields import AutoIncrement, Increment, Indexed, Length, Personal, Primary, Private, Range, Ref, Sensitive, Unique
 from .lifecycle import after, before, configure_lifecycle, on
 from .migrations import migrate, rollback, seed, transform, verify
+from .privacy import redact_fields
 from .references import ReferenceField, clear_relationship_cache, field_value, model_fields, register_model
 from .relation import Relation
 from .relationships import has_many, relationship_field
@@ -23,7 +24,7 @@ from .validation import convert, normalize, validate
 
 __all__ = [
     "AutoIncrement", "Database", "Factory", "Increment", "Indexed", "Length", "Now",
-    "Primary", "Range", "Ref", "Relation", "UUID4", "UUID7", "Unique",
+    "Personal", "Primary", "Private", "Range", "Ref", "Relation", "Sensitive", "UUID4", "UUID7", "Unique",
     "FieldError", "ValidationError", "ValidationResult", "belongs_to", "convert", "has_many", "it",
     "after", "before", "migrate", "normalize", "on", "record", "rollback", "scope",
     "seed", "table", "transform", "use_database", "validate", "verify",
@@ -53,7 +54,7 @@ def record(model=None, *, table=None):
         if any((Ref,) in field.markers for field in metadata.values()):
             raise TypeError("Ref fields require a table model")
         configure_defaults(cls, metadata)
-        cls = attrs.define(cls, slots=False, auto_attribs=True)
+        cls = attrs.define(cls, slots=False, auto_attribs=True, field_transformer=redact_fields(metadata))
         cls._record_metadata = metadata
         configure_validation(cls, metadata)
         configure_serialization(cls, metadata)
@@ -112,7 +113,7 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False):
     if automatic:
         setattr(cls, key, attrs.field(default=None, kw_only=True, alias=key))
     configure_defaults(cls, metadata)
-    cls = attrs.define(cls, slots=False, auto_attribs=True)
+    cls = attrs.define(cls, slots=False, auto_attribs=True, field_transformer=redact_fields(metadata))
     cls._record_metadata = metadata
     cls._record_managed_fields = managed_fields
     cls._record_soft_delete = soft_delete

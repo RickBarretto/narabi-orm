@@ -28,6 +28,21 @@ class Indexed(Generic[T]):
     """Mark an indexed field for schema tooling."""
 
 
+class Personal(Generic[T]):
+    """Mark identifying information."""
+
+
+class Sensitive(Generic[T]):
+    """Mark sensitive information."""
+
+
+class Private(Generic[T]):
+    """Omit this field from default serialization."""
+
+
+CLASSIFICATIONS = (Personal, Sensitive, Private)
+
+
 Minimum = TypeVar("Minimum")
 Maximum = TypeVar("Maximum")
 
@@ -53,7 +68,7 @@ def describe(hint):
     if origin in (Union, UnionType) and len(args) == 2 and type(None) in args:
         inner = next(arg for arg in args if arg is not type(None))
         return replace(describe(inner), nullable=True)
-    if origin in (Primary, Unique, Indexed, Length, Range, Ref):
+    if origin in (Primary, Unique, Indexed, Length, Range, Ref, *CLASSIFICATIONS):
         inner = describe(args[0])
         return replace(inner, markers=((origin, *args[1:]), *inner.markers))
     return Field(hint)

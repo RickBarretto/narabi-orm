@@ -1,11 +1,13 @@
 """Map record fields to and from JSON-compatible data."""
 
 from collections.abc import Mapping
+from contextvars import ContextVar
 from typing import Any, TypeVar, get_args
 
 import attrs
 from cattrs.preconf.json import make_converter
 
+from .fields import Private
 from .lifecycle import assign_fields
 from .references import field_value
 from .timestamps import decode_datetime
@@ -13,11 +15,16 @@ from .timestamps import decode_datetime
 
 _converter = make_converter()
 _missing = object()
+_include_private = ContextVar("record_include_private", default=False)
 T = TypeVar("T")
 
 
 def from_values(target: type[T], values: Mapping[str, object]) -> T:
-    return _converter.structure(_converter.unstructure(values), target)
+    token = _include_private.set(True)
+    try:
+        return _converter.structure(_converter.unstructure(values), target)
+    finally:
+        _include_private.reset(token)
 
 
 def configure_serialization(cls, metadata, *, automatic_key=None):
@@ -26,10 +33,13 @@ def configure_serialization(cls, metadata, *, automatic_key=None):
         field.name: field for field in attrs.fields(cls) if field.init or field.name in managed_fields
     }
 
+    private = {name for name in fields if (Private,) in metadata[name].markers}
+
     def unstructure(instance):
+        include_private = _include_private.get()
         return {
             name: _converter.unstructure(field_value(instance, name))
-            for name in fields
+            for name in fields if include_private or name not in private
         }
 
     def structure(data, target):
@@ -77,11 +87,19 @@ def configure_serialization(cls, metadata, *, automatic_key=None):
     _converter.register_unstructure_hook_func(matches, unstructure)
     _converter.register_structure_hook_func(matches, structure)
 
-    def to_dict(self):
-        return _converter.unstructure(self)
+    def to_dict(self, *, include_private=False):
+        token = _include_private.set(include_private)
+        try:
+            return _converter.unstructure(self)
+        finally:
+            _include_private.reset(token)
 
-    def to_json(self):
-        return _converter.dumps(self)
+    def to_json(self, *, include_private=False):
+        token = _include_private.set(include_private)
+        try:
+            return _converter.dumps(self)
+        finally:
+            _include_private.reset(token)
 
     @classmethod
     def from_dict(cls, data):
@@ -93,8 +111,8 @@ def configure_serialization(cls, metadata, *, automatic_key=None):
         for name in fields:
             value = field_value(source, name, _missing)
             if value is not _missing:
-                data[name] = _converter.unstructure(value)
-        return cls.from_dict(data)
+                data[name] = value
+        return from_values(cls, data)
 
     cls.to_dict = to_dict
     cls.to_json = to_json
