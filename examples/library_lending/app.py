@@ -23,6 +23,12 @@ from record import (
     scope,
     table,
 )
+from record.migrations import replay
+
+if __package__:
+    from . import initial_migration
+else:
+    import initial_migration
 
 
 @table(name="authors")
@@ -63,23 +69,12 @@ class CancelledCheckout(Exception):
 
 
 async def run(db: Database):
-    await db.execute(
-        "CREATE TABLE authors (id INTEGER PRIMARY KEY, name TEXT NOT NULL)"
-    )
-    await db.execute(
-        """
-        CREATE TABLE books (
-            id TEXT PRIMARY KEY,
-            author_id INTEGER NOT NULL REFERENCES authors(id),
-            title TEXT NOT NULL,
-            copies_available INTEGER NOT NULL CHECK (copies_available >= 0),
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL
-        )
-        """
-    )
-
+    schema = await replay(initial_migration)
     async with db.transaction():
+        for statement in schema.to_sql(db.backend).split(";"):
+            if statement.strip():
+                await db.execute(statement)
+
         author = await Author.create(name="Ursula K. Le Guin")
         book = await author.books.create(title="  The Dispossessed  ", copies_available=3)
         await author.books.create(title="A Wizard of Earthsea", copies_available=2)

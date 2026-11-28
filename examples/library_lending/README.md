@@ -18,3 +18,12 @@ Run from this directory with Python 3.12+ and uv.
 ```sh
 uv run app.py
 ```
+
+
+The app bootstraps the temporary database from
+[the initial Python migration](initial_migration.py). Preview the SQL without
+opening a database connection.
+
+```sh
+uv run initial_migration.py
+```
