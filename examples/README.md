@@ -19,6 +19,7 @@ Each feature has a standalone runnable demo and instructions.
 ### Models and data
 
 - [Data records and table persistence](features/persistence/README.md)
+- [Generated defaults and IDs](features/defaults/README.md)
 
 
 

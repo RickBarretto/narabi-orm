@@ -1,0 +1,20 @@
+from record import Factory, Now, UUID4, UUID7, record
+from uuid import UUID
+
+
+@record
+class Note:
+    tags: list[str] = Factory(list)
+    created_at: object = Now()
+    request_id: str = UUID4()
+    id: str = UUID7()
+
+
+first, second = Note(), Note()
+first.tags.append("new")
+assert second.tags == []
+assert first.created_at.utcoffset().total_seconds() == 0
+assert UUID(first.request_id).version == 4
+assert UUID(first.id).version == 7
+assert first.id != second.id
+print("Independent defaults, UTC timestamps, and UUIDs verified.")
