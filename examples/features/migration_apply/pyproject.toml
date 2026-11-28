@@ -1,0 +1,18 @@
+[project]
+name = "narabi-example-migration-apply"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["narabi-orm[sqlite]"]
+
+[tool.narabi]
+models = ["models"]
+
+[tool.narabi.database]
+backend = "sqlite"
+path = "narabi.sqlite3"
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+narabi-orm = { path = "../../..", editable = true }

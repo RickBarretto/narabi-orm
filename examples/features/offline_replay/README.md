@@ -10,3 +10,6 @@ uv run --no-sync python -m examples.features.offline_replay.app
 The schema is rendered from Python migration files without creating a database.
 
 In a configured project, use `narabi schema --dialect sqlite`.
+
+See [pyproject.toml](pyproject.toml) for project settings and [models.py](models.py) for the model. The [migrations/](migrations/) directory contains the starting history.
+The demo runs a temporary copy of the project.

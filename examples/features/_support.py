@@ -6,6 +6,7 @@ from asyncio import run
 from contextlib import contextmanager
 import os
 from pathlib import Path
+from shutil import copytree, ignore_patterns
 import sqlite3
 import subprocess
 import sys
@@ -69,24 +70,14 @@ def run_demo(demo, *models, fixture=None):
         run(main(db))
 
 
-PROJECT_MODEL = """\
-from record import Increment, Personal, Primary, table
-
-@table
-class Entry:
-    id: Primary[int] = Increment()
-    name: Personal[str]
-
-async def seed(db):
-    await Entry.create(name="demo entry", db=db)
-"""
-
-
 @contextmanager
-def project():
+def copy_project(source):
+    """Copy checked-in example inputs so CLI demos can generate files safely."""
     with TemporaryDirectory() as directory:
-        root = Path(directory)
-        (root / "models.py").write_text(PROJECT_MODEL, encoding="utf-8")
+        root = Path(directory) / source.name
+        copytree(source, root, ignore=ignore_patterns(
+            "__pycache__", ".venv", ".pytest_cache", "uv.lock", "*.sqlite3*",
+        ))
         yield root
 
 
@@ -104,19 +95,3 @@ def cli(root, *args, input=None, check=True):
     if result.stderr:
         print(result.stderr, end="", file=sys.stderr)
     return result
-
-
-def initialize(root):
-    cli(root, "init")
-    config = root / "pyproject.toml"
-    config.write_text(
-        config.read_text(encoding="utf-8").replace(
-            "models = []", 'models = ["models"]\nseed = "models:seed"'
-        ), encoding="utf-8",
-    )
-
-
-def apply_initial(root):
-    initialize(root)
-    cli(root, "migration", "create", "initial")
-    cli(root, "migrate")

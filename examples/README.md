@@ -17,7 +17,20 @@ that change examples.
 
 ## Feature examples
 
-Each feature has a standalone runnable demo and instructions.
+Each feature has a standalone runnable demo and instructions. CLI examples
+ship with their own `pyproject.toml`, models, and any seed or migration files
+they need. Their demos work on temporary copies so you can rerun them without
+changing the checked-in project.
+
+To explore a CLI project by hand, sync dependencies from the repository root
+and change into that example. For example, you can inspect the dry-run project
+with:
+
+```sh
+uv sync --no-install-project --extra sqlite
+cd examples/features/migration_apply
+PYTHONPATH=../../.. uv run --project ../../.. --no-sync python -m record migrate --dry-run
+```
 
 ### Models and data
 

@@ -10,3 +10,6 @@ uv run --no-sync python -m examples.features.privacy_inventory.app
 The inventory finds a Personal field from its annotation without opening a database.
 
 Run `narabi privacy inventory` in your configured project.
+
+See [pyproject.toml](pyproject.toml) for project settings and [models.py](models.py) for the model.
+The demo runs a temporary copy of the project.

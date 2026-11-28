@@ -1,16 +1,12 @@
-from examples.features._support import apply_initial, cli, project
+from pathlib import Path
 import sqlite3
 
+from examples.features._support import cli, copy_project
 
-with project() as root:
-    apply_initial(root)
-    cli(root, "seed")
-    models = root / "models.py"
-    models.write_text(models.read_text().replace(
-        "    name: Personal[str]", "    name: Personal[str]\n    note: str | None = None"
-    ))
-    cli(root, "migration", "create", "add_note")
+
+with copy_project(Path(__file__).parent) as root:
     cli(root, "migrate")
+    cli(root, "seed")
     cli(root, "rollback")
     with sqlite3.connect(root / "narabi.sqlite3") as connection:
         assert connection.execute("SELECT * FROM entry").fetchall() == [(1, "demo entry")]
