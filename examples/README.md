@@ -38,6 +38,7 @@ Each feature has a standalone runnable demo and instructions.
 ### Persistence
 
 - [Database configuration and selection](features/database_configuration/README.md)
+- [Transactions and rollback](features/transactions/README.md)
 
 
 
