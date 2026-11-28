@@ -24,6 +24,7 @@ class CLITests(unittest.TestCase):
 
             cli("init")
             config = root / "pyproject.toml"
+            self.assertIn("[tool.narabi]", config.read_text())
             config.write_text(config.read_text().replace(
                 "models = []", 'models = ["models"]\nseed = "models:seed"'
             ))
@@ -46,7 +47,7 @@ class CLITests(unittest.TestCase):
             ))
             self.assertIn("No schema changes.", cli("diff"))
             self.assertIn("create entry", cli("migrate", "--dry-run"))
-            database = root / "actum.sqlite3"
+            database = root / "narabi.sqlite3"
             self.assertFalse(database.exists())
             cli("migrate")
             cli("seed")

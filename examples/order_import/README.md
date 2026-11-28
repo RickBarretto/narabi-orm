@@ -1,6 +1,6 @@
 # Supplier order import
 
-Import two supplier orders into typed Actum records. The script parses nested
+Import two supplier orders into typed Narabi records. The script parses nested
 line items and string quantities, generates an ID and a UTC import timestamp,
 then validates the order and each item. It prints the valid order as JSON and
 reports the invalid quantity on the second order. A synchronous

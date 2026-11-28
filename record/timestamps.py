@@ -19,7 +19,7 @@ def add_managed_datetimes(cls, metadata, names):
     annotations = dict(vars(cls).get("__annotations__", {}))
     for name in names:
         if name in vars(cls) or name in annotations or (name in metadata and name not in inherited):
-            raise TypeError(f"{cls.__qualname__}.{name} is managed by Actum")
+            raise TypeError(f"{cls.__qualname__}.{name} is managed by Narabi")
         if name not in inherited:
             annotations[name] = datetime | None
             setattr(cls, name, attrs.field(init=False, default=None))

@@ -28,9 +28,11 @@ jobs:
           python-version: '3.12'
       - run: python -m pip wheel --no-deps --wheel-dir dist .
       - run: |
-          wheel=$(realpath dist/actum-*.whl)
+          wheel=$(realpath dist/narabi_orm-*.whl)
           python -m pip install "${wheel}[sqlite,postgresql]" fastapi httpx pyright==1.1.408
           cd "$RUNNER_TEMP"
           python -c 'from record import Database, record'
-          python -m record schema "$GITHUB_WORKSPACE/schema.toml" --dialect sqlite
+          narabi --help
+          cd "$GITHUB_WORKSPACE/examples/library_lending"
+          narabi schema --dialect sqlite
       - run: python -m unittest discover -s tests -v

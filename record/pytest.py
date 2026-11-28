@@ -1,4 +1,4 @@
-"""Opt-in pytest fixtures for isolated Actum databases."""
+"""Opt-in pytest fixtures for isolated Narabi databases."""
 
 import pytest
 

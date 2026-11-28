@@ -2,7 +2,7 @@
 
 ## Start with a complete checkout
 
-This guide was drafted from a workspace that exposed no Actum source files or Git history. In a complete checkout, run `git ls-files` from the repository root to locate source modules, tests, fixtures, and assets. Read the project README and package manifest to identify entry points and locate the module that owns the behavior you plan to change. Keep related fixtures and tests in the locations used by that module.
+This guide was drafted from a workspace that exposed no Narabi source files or Git history. In a complete checkout, run `git ls-files` from the repository root to locate source modules, tests, fixtures, and assets. Read the project README and package manifest to identify entry points and locate the module that owns the behavior you plan to change. Keep related fixtures and tests in the locations used by that module.
 
 ## Build, Test, and Development
 

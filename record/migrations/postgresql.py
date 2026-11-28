@@ -1,4 +1,4 @@
-"""Inspect PostgreSQL schema shapes supported by Actum migrations."""
+"""Inspect PostgreSQL schema shapes supported by Narabi migrations."""
 
 from dataclasses import dataclass, replace
 import re

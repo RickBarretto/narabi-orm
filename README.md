@@ -1,67 +1,67 @@
-# Actum
+# Narabi
 
-Actum is a standalone Active Record library for Python 3.12+. Models use
+Narabi is a standalone Active Record library for Python 3.12+. Models use
 ordinary type annotations and the `@table` decorator. The examples below
 show data records, queries, and transactions in working scripts.
 
 ## Install and configure the CLI
 
-Install Actum from a checkout with Python 3.12 or later.
+Install Narabi from a checkout with Python 3.12 or later.
 
 ```sh
 python -m pip install '.[sqlite]'
-record init
+narabi init
 ```
 
 Add the importable modules that declare your models to the configuration
-created by `record init`. Actum looks for this section in the current directory
-and its parents.
+created by `narabi init`. Narabi looks for this section in the current directory
+and its parents. Existing `[tool.actum]` configurations still work.
 
 ```toml
-[tool.actum]
+[tool.narabi]
 models = ["app.models"]
 migrations = "migrations"
 # seed = "app.fixtures:seed"
 
-[tool.actum.database]
+[tool.narabi.database]
 backend = "sqlite"
-path = "actum.sqlite3"
+path = "narabi.sqlite3"
 ```
 
 SQLite and migration paths are relative to `pyproject.toml`. Put standalone
 Python migrations in the configured directory with filenames that sort in
 apply order, such as `000001_schema.py`. To adopt existing standalone files,
-list their paths in apply order under `migration_baseline`. Actum reads that
+list their paths in apply order under `migration_baseline`. Narabi reads that
 list before the files in the migration directory. The CLI imports configured
 model modules and executes structural migration declarations during offline
 replay, so use it with trusted project files.
 
 ```sh
-record diff
-record migration create
-record schema
-record migrate --dry-run
-record migrate
-record history
-record status
-record rollback
+narabi diff
+narabi migration create
+narabi schema
+narabi migrate --dry-run
+narabi migrate
+narabi history
+narabi status
+narabi rollback
 ```
 
 Review generated migrations before applying them. Manage SQL checks and custom
 named indexes in hand-written migrations. Dry run shows pending steps,
 flags destructive edits and checks live drift without applying migrations.
 Pass `--rename table.old=new` to both diff and generation for a confirmed
-rename. Apply a reviewed destructive migration with `record migrate
---allow-destructive`. Use `record rollback --steps N` to roll back multiple
-applied files. The existing `record schema schema.toml --dialect sqlite`
+rename. Apply a reviewed destructive migration with `narabi migrate
+--allow-destructive`. Use `narabi rollback --steps N` to roll back multiple
+applied files. The existing `narabi schema schema.toml --dialect sqlite`
 command still renders TOML schemas.
 
-`record seed` calls the configured asynchronous function with the database
+`narabi seed` calls the configured asynchronous function with the database
 inside a transaction. Each invocation runs the function again. Use a migration
 `@seed` step for seed data that belongs in durable migration history.
 
-`record console` loads your models and the configured database as `db`.
-Enter expressions such as `await Book.count` at the prompt. `record doctor`
+`narabi console` loads your models and the configured database as `db`.
+Enter expressions such as `await Book.count` at the prompt. `narabi doctor`
 checks configuration, model discovery, and database connectivity.
 
 ## Declare data and persistent models
@@ -99,7 +99,7 @@ leaves an omitted primary key for the database to assign. The
 
 Use `@table.timestamps` or `@table(timestamps=True)` for managed
 `created_at` and `updated_at` fields. They start as `None` before insertion.
-Actum sets both to the same UTC datetime on insert, then updates only
+Narabi sets both to the same UTC datetime on insert, then updates only
 `updated_at` on subsequent saves. Rollback restores the prior timestamp
 values. Declare both fields as `type = "datetime"` in the TOML schema.
 Existing SQLite tables need matching text columns, and PostgreSQL tables
@@ -142,8 +142,8 @@ they are also private. Pass `include_private=True` to `to_dict()` or
 `to_json()` to include private fields, including fields on nested records.
 Use a public projection for an API response with a fixed field contract.
 
-Run `record privacy inventory` to list classified fields in configured model
-modules without reading any records. Actum masks bound SQL parameter
+Run `narabi privacy inventory` to list classified fields in configured model
+modules without reading any records. Narabi masks bound SQL parameter
 representations and reports diagnostic failures by exception type. Application
 logs, direct field access, and database storage still have access to the values.
 
@@ -160,12 +160,12 @@ Call `await model.validate()` to run validation on a reconstructed object.
 Run the generator from a directory where the model module is importable.
 
 ```sh
-python -m record stubs app.models > app/models.pyi
+narabi stubs app.models > app/models.pyi
 ```
 
 Regenerate the sibling stub after changing the model module. The generator
 imports the module and executes its top-level code, so use it with trusted
-modules that are safe to import. The stub describes top-level Actum models
+modules that are safe to import. The stub describes top-level Narabi models
 and preserves source declarations for helpers. Keep explicit annotations on
 public helpers that importing code needs to type-check.
 
@@ -214,7 +214,7 @@ the same table, pass `allow_drop_add=True`.
 Use `await sqlite_drift(db, history)` or `await postgresql_drift(db, history)`
 from `record.migrations` to compare a live schema with replayed history. The
 inspectors support the table, column, reference, index, and check definitions
-Actum generates. Unsupported definitions, such as partial indexes, produce
+Narabi generates. Unsupported definitions, such as partial indexes, produce
 an error. PostgreSQL checks the current schema.
 
 ## Generate and preview a migration
@@ -307,10 +307,10 @@ from record.migrations import rollback_migrations
 await rollback_migrations(db, "migrations/0001_catalog.py", "migrations/0002_shelves.py")
 ```
 
-Actum verifies the recorded checksums first. It can undo a rename, remove
+Narabi verifies the recorded checksums first. It can undo a rename, remove
 an added column with no stored values, or remove a table with no rows.
-If reversing a change would discard data or Actum cannot infer a reversal,
-define structural `@rollback` steps alongside the forward migration. Actum
+If reversing a change would discard data or Narabi cannot infer a reversal,
+define structural `@rollback` steps alongside the forward migration. Narabi
 runs them in reverse declaration order and checks that they restore the
 previous schema. A migration that transforms or seeds data requires an
 explicit reversal. Inside `@rollback`, call `query.data(async_function)`
@@ -332,8 +332,8 @@ The [TOML schema quickstart](example.py) uses the configured database.
 Install its SQLite dependency with `pip install -e '.[sqlite]'`.
 
 ```sh
-python -m record schema schema.toml --dialect sqlite > /tmp/actum-schema.sql
-sqlite3 dev.sqlite3 < /tmp/actum-schema.sql
+narabi schema schema.toml --dialect sqlite > /tmp/narabi-schema.sql
+sqlite3 dev.sqlite3 < /tmp/narabi-schema.sql
 python example.py
 ```
 
@@ -366,7 +366,7 @@ again or `await model.destroy()` to remove it permanently.
 ## Lifecycle hooks
 
 Use `@before.save`, `@before.create`, and `@before.update` to work with
-prepared field values before a write. Actum runs the general save hook
+prepared field values before a write. Narabi runs the general save hook
 first and revalidates after the hooks. `@after.create` or `@after.update`
 runs after the write, followed by `@after.save`. Delete operations provide
 `@before.delete` and `@after.delete`.
@@ -393,7 +393,7 @@ if ada is not None:
 ```
 
 Decorate empty async methods with `@has_many` or `@belongs_to`. The return
-annotation tells Actum which record to fetch. For example, `posts() -> list[Post]`
+annotation tells Narabi which record to fetch. For example, `posts() -> list[Post]`
 and `user() -> User | None` both use `user_id` to connect a post to a user.
 Use `via="author_id"` on the decorator when the field has a different name.
 

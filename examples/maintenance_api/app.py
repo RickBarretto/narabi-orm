@@ -1,4 +1,4 @@
-"""Track facilities maintenance tickets with FastAPI and Actum."""
+"""Track facilities maintenance tickets with FastAPI and Narabi."""
 
 from contextlib import asynccontextmanager
 import logging

@@ -14,6 +14,7 @@ from .database import Database
 class Project:
     root: Path
     settings: dict
+    default_sqlite_path: str = "narabi.sqlite3"
 
     @classmethod
     def load(cls):
@@ -21,10 +22,12 @@ class Project:
             path = root / "pyproject.toml"
             if path.is_file():
                 with path.open("rb") as file:
-                    settings = tomllib.load(file).get("tool", {}).get("actum")
-                if settings is not None:
-                    return cls(root, settings)
-        raise FileNotFoundError("No [tool.actum] configuration found. Run record init from your project root.")
+                    tools = tomllib.load(file).get("tool", {})
+                if "narabi" in tools:
+                    return cls(root, tools["narabi"])
+                if "actum" in tools:
+                    return cls(root, tools["actum"], default_sqlite_path="actum.sqlite3")
+        raise FileNotFoundError("No [tool.narabi] configuration found. Run narabi init from your project root.")
 
     @property
     def backend(self):
@@ -39,7 +42,7 @@ class Project:
             if not target:
                 raise ValueError(f"Set the {variable} environment variable to connect.")
         else:
-            target = settings.get("path", "actum.sqlite3")
+            target = settings.get("path", self.default_sqlite_path)
             if backend != "sqlite":
                 raise ValueError("Configure database.url_env for PostgreSQL.")
         if backend == "sqlite":

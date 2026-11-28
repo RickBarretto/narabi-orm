@@ -1,7 +1,7 @@
 # Maintenance ticket API
 
 A FastAPI service for facilities maintenance. Create a ticket, list open
-tickets, resolve a reported issue, or archive and restore tickets. Actum
+tickets, resolve a reported issue, or archive and restore tickets. Narabi
 validates and persists records in SQLite. FastAPI serves the HTTP API and
 interactive docs. The `@after.commit` hook logs the ticket's new status
 after each successful write.
@@ -35,8 +35,8 @@ The public response projection returns only the ticket ID, title, and
 resolution status. The debug log uses the redacted ticket representation.
 
 ```sh
-uv run record privacy inventory
-uv run record doctor
+uv run narabi privacy inventory
+uv run narabi doctor
 ```
 
 The inventory includes `app.Ticket.reporter`. Doctor reports connectivity

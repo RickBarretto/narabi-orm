@@ -1,20 +1,20 @@
 [project]
-name = "actum-example-library-lending"
+name = "narabi-example-library-lending"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["actum[sqlite]"]
+dependencies = ["narabi-orm[sqlite]"]
 
 [tool.uv]
 package = false
 
 [tool.uv.sources]
-actum = { path = "../..", editable = true }
+narabi-orm = { path = "../..", editable = true }
 
-[tool.actum]
+[tool.narabi]
 models = ["app"]
 migrations = "migrations"
 migration_baseline = ["initial_migration.py", "catalog_locations.py"]
 
-[tool.actum.database]
+[tool.narabi.database]
 backend = "sqlite"
 path = "library.sqlite3"

@@ -1,4 +1,4 @@
-"""Inspect the SQLite schema shapes supported by Actum migrations."""
+"""Inspect the SQLite schema shapes supported by Narabi migrations."""
 
 import re
 

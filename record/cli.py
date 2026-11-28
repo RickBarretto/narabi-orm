@@ -1,4 +1,4 @@
-"""Actum command-line interface."""
+"""Narabi command-line interface."""
 
 from asyncio import run
 from contextlib import redirect_stdout
@@ -23,7 +23,7 @@ from .schema import generate_sql
 from .stubs import generate_stub
 
 
-app = App(name="record", help="Manage Actum models and database migrations.")
+app = App(name="narabi", help="Manage Narabi models and database migrations.")
 migration = App(name="migration", help="Generate editable Python migrations.")
 privacy = App(name="privacy", help="Inspect field classifications.")
 app.command(migration)
@@ -32,17 +32,18 @@ app.command(privacy)
 
 @app.command
 def init():
-    """Add Actum configuration and create the migration directory."""
+    """Add Narabi configuration and create the migration directory."""
     path = Path("pyproject.toml")
     with path.open("a+b") as file:
         file.seek(0)
         content = file.read().decode()
-        if "actum" not in tomllib.loads(content).get("tool", {}):
+        tools = tomllib.loads(content).get("tool", {})
+        if not ({"narabi", "actum"} & tools.keys()):
             file.write(("\n\n" if content else "").encode())
-            file.write(b'[tool.actum]\nmodels = []\nmigrations = "migrations"\n\n'
-                       b'[tool.actum.database]\nbackend = "sqlite"\npath = "actum.sqlite3"\n')
+            file.write(b'[tool.narabi]\nmodels = []\nmigrations = "migrations"\n\n'
+                       b'[tool.narabi.database]\nbackend = "sqlite"\npath = "narabi.sqlite3"\n')
     Project.load().migration_dir.mkdir(parents=True, exist_ok=True)
-    print("Actum configuration is ready in pyproject.toml.")
+    print("Narabi configuration is ready in pyproject.toml.")
 
 
 @app.command
@@ -86,7 +87,7 @@ def _changes(project, rename, allow_drop_add):
         renames[table, old] = new
     models = tuple(model for model in project.models() if "_record_key" in vars(model))
     if not models:
-        raise ValueError("Configure at least one table model in tool.actum.models.")
+        raise ValueError("Configure at least one table model in tool.narabi.models.")
     changes = schema_diff(
         run(_replay(project)), schema_from_models(*models),
         renames=renames, allow_drop_add=allow_drop_add,
@@ -208,7 +209,7 @@ def seed():
     project = Project.load()
     module, separator, name = project.settings.get("seed", "").partition(":")
     if not (module and separator and name):
-        raise ValueError('Configure tool.actum.seed as "module:function".')
+        raise ValueError('Configure tool.narabi.seed as "module:function".')
     sys.path.insert(0, str(project.root))
     try:
         function = getattr(import_module(module), name)

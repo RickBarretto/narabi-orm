@@ -25,4 +25,4 @@ class AsyncConsole(InteractiveConsole):
 
 def interact(namespace):
     with Runner() as runner:
-        AsyncConsole(namespace, runner).interact("Actum console with top-level await")
+        AsyncConsole(namespace, runner).interact("Narabi console with top-level await")

@@ -37,22 +37,22 @@ From this directory, run the CLI against the disposable `library.sqlite3`
 configured in `pyproject.toml`.
 
 ```sh
-uv run record init
-uv run record diff
-uv run record migration create
-uv run record migrate --dry-run
-uv run record migrate
-uv run record history
-uv run record status
-uv run record console
+uv run narabi init
+uv run narabi diff
+uv run narabi migration create
+uv run narabi migrate --dry-run
+uv run narabi migrate
+uv run narabi history
+uv run narabi status
+uv run narabi console
 ```
 
 The two checked-in migrations already match the models, so `diff` and
 `migration create` report no changes. To generate a third migration, add
 an optional field such as `edition: str | None = None` to `Book`, then
-run `uv run record migration create add_edition`.
+run `uv run narabi migration create add_edition`.
 
 In the console, enter `await Book.count` and `await Book.available[:5]`.
-Exit with Ctrl-D, then run `uv run record rollback` to undo the most recently
+Exit with Ctrl-D, then run `uv run narabi rollback` to undo the most recently
 applied migration. A fresh database has no rows, so the shelf migration
 can be rolled back without losing catalog data.

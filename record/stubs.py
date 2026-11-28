@@ -1,4 +1,4 @@
-"""Emit typing declarations for source modules containing Actum models."""
+"""Emit typing declarations for source modules containing Narabi models."""
 
 import ast
 import inspect
@@ -251,7 +251,7 @@ def generate_stub(module) -> str:
             node.decorator_list = []
             found = True
     if not found:
-        raise ValueError(f"No Actum models declared in {module.__name__}")
+        raise ValueError(f"No Narabi models declared in {module.__name__}")
 
     tree.body.extend(scoped_relations)
     index = 0
