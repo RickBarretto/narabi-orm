@@ -22,6 +22,7 @@ Each feature has a standalone runnable demo and instructions.
 - [Generated defaults and IDs](features/defaults/README.md)
 - [Conversion, normalization, and validation](features/validation/README.md)
 - [Nested serialization and projections](features/serialization/README.md)
+- [Classified fields and private serialization](features/privacy/README.md)
 
 
 
