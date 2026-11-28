@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from examples.library_lending import app, catalog_locations, initial_migration
+from examples.domain.library_lending import app, catalog_locations, initial_migration
 from record import Database
 from record.migrations import replay
 

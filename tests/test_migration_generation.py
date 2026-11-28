@@ -3,7 +3,7 @@ from tempfile import TemporaryDirectory
 from types import ModuleType
 import unittest
 
-from examples.library_lending import catalog_locations, initial_migration
+from examples.domain.library_lending import catalog_locations, initial_migration
 from record import Database
 from record.migrations import diff, generate_migration, preview_sql, replay, sqlite_drift
 from record.migrations.schema import Column, Index, Reference, Schema, Table

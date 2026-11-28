@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 from types import ModuleType
 import unittest
 
-from examples.library_lending import catalog_locations, initial_migration
+from examples.domain.library_lending import catalog_locations, initial_migration
 from record import Database
 from record.migrations import MigrationError, apply_migrations, replay, sqlite_drift
 

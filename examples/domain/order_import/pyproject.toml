@@ -8,7 +8,7 @@ dependencies = ["narabi-orm"]
 package = false
 
 [tool.uv.sources]
-narabi-orm = { path = "../..", editable = true }
+narabi-orm = { path = "../../..", editable = true }
 
 [tool.narabi]
 models = ["app"]

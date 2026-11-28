@@ -33,6 +33,6 @@ jobs:
           cd "$RUNNER_TEMP"
           python -c 'from record import Database, record'
           narabi --help
-          cd "$GITHUB_WORKSPACE/examples/library_lending"
+          cd "$GITHUB_WORKSPACE/examples/domain/library_lending"
           narabi schema --dialect sqlite
       - run: python -m unittest discover -s tests -v

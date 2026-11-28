@@ -8,7 +8,7 @@ dependencies = ["narabi-orm[sqlite]", "fastapi", "pydantic>=2", "uvicorn"]
 package = false
 
 [tool.uv.sources]
-narabi-orm = { path = "../..", editable = true }
+narabi-orm = { path = "../../..", editable = true }
 
 [tool.narabi]
 models = ["app"]

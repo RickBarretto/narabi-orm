@@ -191,7 +191,7 @@ a dependent SQL check before and after a rename or removal.
 Structural steps should produce the same declarations on every run. Offline
 replay executes those steps and skips data transformations, seeds, verification,
 and rollback handlers. Only import migration modules you trust. See the
-[library example](examples/library_lending/README.md) for a runnable preview.
+[library example](examples/domain/library_lending/README.md) for a runnable preview.
 
 ## Compare migration history with models
 
@@ -320,13 +320,13 @@ rollback removes the affected history entries so the files can be applied again.
 
 ## Run the examples
 
-Each example has its own `pyproject.toml` and instructions.
+See the [examples index](examples/README.md) for setup instructions.
 
 | Example | What it demonstrates |
 | --- | --- |
-| [Supplier order import](examples/order_import/README.md) | Nested records, validation, JSON, and a field-change hook without a database. |
-| [Library lending](examples/library_lending/README.md) | SQLite queries, eager loading, automatic timestamps, and rollback. |
-| [Maintenance ticket API](examples/maintenance_api/README.md) | FastAPI, SQLite, soft deletion, and after-commit logging. |
+| [Supplier order import](examples/domain/order_import/README.md) | Nested records, validation, JSON, and a field-change hook without a database. |
+| [Library lending](examples/domain/library_lending/README.md) | SQLite queries, eager loading, automatic timestamps, and rollback. |
+| [Maintenance ticket API](examples/domain/maintenance_api/README.md) | FastAPI, SQLite, soft deletion, and after-commit logging. |
 
 The [TOML schema quickstart](examples/toml_schema/app.py) uses the configured database.
 Install its SQLite dependency with `pip install -e '.[sqlite]'` and run these
@@ -515,7 +515,7 @@ handwritten SQL migrations and your database's own tools.
 
 ## Use with FastAPI
 
-See the [FastAPI integration guide](examples/maintenance_api/README.md) for setup and a
+See the [FastAPI integration guide](examples/domain/maintenance_api/README.md) for setup and a
 complete example.
 
 ## Run the checks

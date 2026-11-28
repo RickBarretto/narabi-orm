@@ -12,7 +12,7 @@ class FastAPIExampleTests(unittest.IsolatedAsyncioTestCase):
     async def test_maintenance_ticket_workflow(self):
         from httpx import ASGITransport, AsyncClient
 
-        from examples.maintenance_api.app import create_app
+        from examples.domain.maintenance_api.app import create_app
 
         with TemporaryDirectory() as directory:
             app = create_app(Path(directory) / "tickets.sqlite3")
@@ -63,7 +63,7 @@ class FastAPIExampleTests(unittest.IsolatedAsyncioTestCase):
     async def test_opening_previous_example_database_preserves_tickets(self):
         from httpx import ASGITransport, AsyncClient
 
-        from examples.maintenance_api.app import create_app
+        from examples.domain.maintenance_api.app import create_app
         from record import Database
 
         with TemporaryDirectory() as directory:
