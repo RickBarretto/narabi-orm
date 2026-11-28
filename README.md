@@ -1,8 +1,8 @@
 # Actum
 
 Actum is a standalone Active Record library for Python 3.12+. Models use
-ordinary type annotations and the `@table` decorator. See
-[example.py](example.py) for a complete example.
+ordinary type annotations and the `@table` decorator. The examples below
+show data records, queries, and transactions in working scripts.
 
 ## Declare data and persistent models
 
@@ -80,10 +80,20 @@ Pyright uses the sibling stub for imports. When it checks the original model
 source, bracket-style annotations such as `Length[str, 1, 120]` can still
 produce diagnostics.
 
-## Run the example
+## Run the examples
+
+Each example has its own `pyproject.toml` and instructions.
+
+| Example | What it demonstrates |
+| --- | --- |
+| [Supplier order import](examples/order_import/README.md) | Nested data records, defaults, validation, and JSON without a database. |
+| [Library lending](examples/library_lending/README.md) | SQLite persistence, scopes, projections, aggregates, relationships, and rollback. |
+| [Maintenance ticket API](examples/maintenance_api/README.md) | FastAPI request and response models, SQLite persistence, and HTTP error handling. |
+
+The [TOML schema quickstart](example.py) uses the configured database.
+Install its SQLite dependency with `pip install -e '.[sqlite]'`.
 
 ```sh
-pip install -e '.[sqlite]'
 python -m record schema schema.toml --dialect sqlite > /tmp/actum-schema.sql
 sqlite3 dev.sqlite3 < /tmp/actum-schema.sql
 python example.py
@@ -202,7 +212,7 @@ handwritten SQL migrations and your database's own tools.
 
 ## Use with FastAPI
 
-See the [FastAPI integration guide](examples/fastapi_app.md) for setup and a
+See the [FastAPI integration guide](examples/maintenance_api/README.md) for setup and a
 complete example.
 
 ## Run the checks

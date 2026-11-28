@@ -1,0 +1,11 @@
+[project]
+name = "actum-example-maintenance-api"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["actum[sqlite]", "fastapi", "pydantic>=2", "uvicorn"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+actum = { path = "../..", editable = true }
