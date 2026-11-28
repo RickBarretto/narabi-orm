@@ -60,6 +60,7 @@ Each feature has a standalone runnable demo and instructions.
 - [Project diagnostics](features/diagnostics/README.md)
 - [Inventory classified fields](features/privacy_inventory/README.md)
 - [Top-level await in the console](features/async_console/README.md)
+- [Isolated SQLite pytest fixture](features/pytest_fixture/README.md)
 
 ## TOML schema quickstart
 
