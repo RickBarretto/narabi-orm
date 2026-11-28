@@ -54,6 +54,9 @@ Each feature has a standalone runnable demo and instructions.
 - [Rollback a reversible migration](features/migration_rollback/README.md)
 - [Migration locking and destructive-operation review](features/migration_safety/README.md)
 
+### Developer tools
+
+- [Run a project seeder](features/seeding/README.md)
 
 ## TOML schema quickstart
 
