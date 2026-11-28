@@ -47,6 +47,7 @@ Each feature has a standalone runnable demo and instructions.
 ### Migrations
 
 - [Offline migration replay](features/offline_replay/README.md)
+- [Diff models and generate migrations](features/migration_generation/README.md)
 
 
 ## TOML schema quickstart
