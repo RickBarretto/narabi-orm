@@ -50,6 +50,7 @@ class CLITests(unittest.TestCase):
             self.assertFalse(database.exists())
             cli("migrate")
             cli("seed")
+            self.assertIn("Entry.title: Personal", cli("privacy", "inventory"))
             self.assertIn("connection check passed", cli("doctor"))
             self.assertIn(">>> 1", cli("console", input="await Entry.count\n"))
             models.write_text(models.read_text().replace(

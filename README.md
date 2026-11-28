@@ -142,6 +142,11 @@ they are also private. Pass `include_private=True` to `to_dict()` or
 `to_json()` to include private fields, including fields on nested records.
 Use a public projection for an API response with a fixed field contract.
 
+Run `record privacy inventory` to list classified fields in configured model
+modules without reading any records. Actum masks bound SQL parameter
+representations and reports diagnostic failures by exception type. Application
+logs, direct field access, and database storage still have access to the values.
+
 ### Reconstruct records
 
 `Model.from_dict(data)` reconstructs nested records and uses model defaults for

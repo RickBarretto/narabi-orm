@@ -17,6 +17,7 @@ from .migrations import (
 )
 from .migrations.executor import _DataStep
 from .migrations.history import _load, _sources, pending_plan
+from .privacy import classifications
 from .project import Project
 from .schema import generate_sql
 from .stubs import generate_stub
@@ -24,7 +25,9 @@ from .stubs import generate_stub
 
 app = App(name="record", help="Manage Actum models and database migrations.")
 migration = App(name="migration", help="Generate editable Python migrations.")
+privacy = App(name="privacy", help="Inspect field classifications.")
 app.command(migration)
+app.command(privacy)
 
 
 @app.command
@@ -239,6 +242,16 @@ def doctor():
     else:
         print("Database connection check passed.")
     print(f"Discovered models: {len(models)}")
+
+
+@privacy.command
+def inventory():
+    """List classified model fields without reading their values."""
+    for model in Project.load().models():
+        for name, field in model._record_metadata.items():
+            labels = classifications(field)
+            if labels:
+                print(f"{model.__module__}.{model.__qualname__}.{name}: {', '.join(labels)}")
 
 
 @app.command
