@@ -9,6 +9,7 @@ from .defaults import Factory, Now, UUID4, UUID7, configure_defaults
 from .expressions import it
 from .fields import AutoIncrement, Increment, Indexed, Length, Primary, Range, Unique, describe
 from .relation import Relation
+from .scopes import scope
 from .serialization import configure_serialization
 from .validation import FieldError, ValidationError, ValidationResult, configure_validation
 from .validation import convert, normalize, validate
@@ -17,7 +18,7 @@ __all__ = [
     "AutoIncrement", "Database", "Factory", "Increment", "Indexed", "Length", "Now",
     "Primary", "Range", "Relation", "UUID4", "UUID7", "Unique",
     "FieldError", "ValidationError", "ValidationResult", "belongs_to", "convert", "has_many", "it",
-    "normalize", "record", "table", "use_database", "validate",
+    "normalize", "record", "scope", "table", "use_database", "validate",
 ]
 
 

@@ -13,7 +13,7 @@ MODELS = """
 from __future__ import annotations
 
 from datetime import datetime
-from record import Factory, Increment, Length, Now, Primary, has_many, record, table
+from record import Factory, Increment, Length, Now, Primary, has_many, it, record, scope, table
 
 def label() -> str:
     return "test"
@@ -32,6 +32,14 @@ class Summary:
 class Entry:
     id: Primary[int] = Increment()
     title: str
+
+    @scope
+    def enabled(q):
+        return q.where(it.id >= 1)
+
+    @scope
+    def since(q, minimum: int):
+        return q.where(it.id >= minimum)
 
     @has_many
     async def children(self) -> list[Entry]: ...
@@ -69,7 +77,10 @@ async def check() -> None:
     assert_type(entry.discard_changes(), None)
     assert_type(await entry.refresh(), None)
     assert_type(await entry.children(db=None), list[Entry])
-    assert_type(Entry.all, Relation[Entry])
+    relation: Relation[Entry] = Entry.all
+    assert_type(await relation, list[Entry])
+    assert_type(await Entry.enabled.since(1), list[Entry])
+    assert_type(await Entry.since(1).enabled.where(title="first"), list[Entry])
     assert_type(await Entry.all, list[Entry])
     assert_type(await Entry.all[1:3], list[Entry])
     assert_type(await Entry.count, int)
@@ -125,7 +136,7 @@ class StubTests(unittest.TestCase):
         result = subprocess.run(command, cwd=self.directory, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-        caller.write_text(CALLER + '\n    Summary(1)\n    Entry("first", 1)\n', encoding="utf-8")
+        caller.write_text(CALLER + '\n    Summary(1)\n    Entry("first", 1)\n    Entry.enabled.since("bad")\n', encoding="utf-8")
         result = subprocess.run(command, cwd=self.directory, capture_output=True, text=True)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("reportArgumentType", result.stdout)

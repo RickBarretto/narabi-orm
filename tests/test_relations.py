@@ -3,7 +3,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from record import Database, Primary, Relation, it, table
+from record import Database, Primary, Relation, it, scope, table
 
 
 @table
@@ -11,6 +11,18 @@ class Entry:
     id: Primary[int]
     name: str | None
     active: bool
+
+    @scope
+    def enabled(q):
+        return q.where(active=True)
+
+    @scope
+    def recent(q):
+        return q.order_by(-it.id)
+
+    @scope
+    def since(q, minimum: int, *, inclusive: bool = True):
+        return q.where(it.id >= minimum if inclusive else it.id > minimum)
 
 
 class RelationTests(unittest.IsolatedAsyncioTestCase):
@@ -167,3 +179,27 @@ class RelationTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "Unknown field"):
             await relation.avg(it.unknown)
         self.assertEqual(database.execute.await_count, 4)
+
+    async def test_scopes_compose_lazily_on_models_and_relations(self):
+        class RecordingDatabase:
+            backend = "sqlite"
+            placeholder = "?"
+            execute = AsyncMock(return_value=[(4, "Ada", True)])
+
+        database = RecordingDatabase()
+        with patch("record.relation.default_database", return_value=database) as resolve:
+            implicit = Entry.enabled.recent.since(2, inclusive=False)
+            base = Entry.where(db=database, name="Ada")
+            explicit = base.since(2).enabled
+            self.assertEqual(base.filters, (("name", "Ada"),))
+            resolve.assert_not_called()
+            database.execute.assert_not_awaited()
+            self.assertEqual(await implicit, [Entry(4, "Ada", True)])
+            self.assertEqual(await explicit, [Entry(4, "Ada", True)])
+
+        self.assertEqual(database.execute.await_count, 2)
+        first, second = database.execute.await_args_list
+        self.assertIn('ORDER BY "id" DESC', first.args[0])
+        self.assertIn('"id" > ?', first.args[0])
+        self.assertEqual(first.args[1], [True, 2])
+        self.assertEqual(second.args[1], ["Ada", True, 2])

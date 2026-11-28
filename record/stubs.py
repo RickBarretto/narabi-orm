@@ -3,9 +3,12 @@
 import ast
 import inspect
 from collections.abc import Callable
+from copy import deepcopy
 from typing import get_args, get_origin
 
 import attrs
+
+from .scopes import Scope
 
 
 _API = """
@@ -30,7 +33,7 @@ def from_record(cls, source: object) -> _RecordSelf: ...
 """
 
 _TABLE_METHODS = """
-all: _RecordClassVar[_RecordRelation[{model_name}]]
+all: _RecordClassVar[{class_relation}]
 count: _RecordClassVar[_RecordScalar[int]]
 exists: _RecordClassVar[_RecordScalar[bool]]
 @classmethod
@@ -38,9 +41,9 @@ async def avg(cls, field: str | _RecordField, *, db: _RecordDatabase | None = No
 @classmethod
 async def sum(cls, field: str | _RecordField, *, db: _RecordDatabase | None = None) -> int | float | _RecordDecimal | None: ...
 @classmethod
-def where(cls, *predicates: _RecordPredicate, db: _RecordDatabase | None = None, **values: object) -> _RecordRelation[_RecordSelf]: ...
+def where(cls, *predicates: _RecordPredicate, db: _RecordDatabase | None = None, **values: object) -> {method_relation}: ...
 @classmethod
-def order_by(cls, name: str | _RecordField | _RecordDescending, *, descending: bool = False, db: _RecordDatabase | None = None) -> _RecordRelation[_RecordSelf]: ...
+def order_by(cls, name: str | _RecordField | _RecordDescending, *, descending: bool = False, db: _RecordDatabase | None = None) -> {method_relation}: ...
 @classmethod
 async def find(cls, value: {key_type}, *, db: _RecordDatabase | None = None) -> _RecordSelf | None: ...
 @classmethod
@@ -76,7 +79,21 @@ def _annotation(field, render: Callable[[object], str], *, nullable=False) -> st
     return f"{annotation} | None" if field.nullable or nullable else annotation
 
 
-def _model_body(node, cls, render):
+def _scope_method(member, relation, *, receiver, decorator):
+    result = deepcopy(member)
+    first = (result.args.posonlyargs or result.args.args)[0]
+    first.arg, first.annotation = receiver, None
+    result.returns = ast.Name(id=relation)
+    result.decorator_list = [ast.Name(id=decorator)] if decorator else []
+    result.args.defaults = [ast.Constant(value=Ellipsis) for value in result.args.defaults]
+    result.args.kw_defaults = [
+        None if value is None else ast.Constant(value=Ellipsis)
+        for value in result.args.kw_defaults
+    ]
+    return result
+
+
+def _model_body(node, cls, render, scope_declarations, relation_name):
     metadata = cls._record_metadata
     fields = {field.name: field for field in attrs.fields(cls) if field.init}
     automatic_key = vars(cls).get("_record_automatic_key")
@@ -101,7 +118,16 @@ def _model_body(node, cls, render):
     generated = ast.parse("\n".join(declarations) + _RECORD_METHODS).body
     if "_record_key" in vars(cls):
         key_type = render(metadata[cls._record_key].type)
-        generated.extend(ast.parse(_TABLE_METHODS.format(key_type=key_type, model_name=cls.__name__)).body)
+        generated.extend(ast.parse(_TABLE_METHODS.format(
+            key_type=key_type,
+            class_relation=relation_name or f"_RecordRelation[{cls.__name__}]",
+            method_relation=relation_name or "_RecordRelation[_RecordSelf]",
+        )).body)
+        for member, scope in scope_declarations:
+            if scope.is_property:
+                generated.extend(ast.parse(f"{member.name}: _RecordClassVar[{relation_name}]").body)
+            else:
+                generated.append(_scope_method(member, relation_name, receiver="cls", decorator="classmethod"))
     replaced = {
         member.name if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef) else member.target.id
         for member in generated
@@ -155,17 +181,32 @@ def generate_stub(module) -> str:
         return ast.unparse(QualifiedTypes().visit(expression))
 
     found = False
+    scoped_relations = []
     for node in tree.body:
         if not isinstance(node, ast.ClassDef):
             continue
         cls = vars(module).get(node.name)
         if isinstance(cls, type) and "_record_metadata" in vars(cls):
-            node.body = _model_body(node, cls, render)
+            scope_declarations = [
+                (member, vars(cls)[member.name])
+                for member in node.body
+                if isinstance(member, ast.FunctionDef) and isinstance(vars(cls).get(member.name), Scope)
+            ] if "_record_key" in vars(cls) else []
+            relation_name = f"_RecordRelationFor{node.name}" if scope_declarations else None
+            if relation_name:
+                relation = ast.parse(f"class {relation_name}(_RecordRelation[{node.name}]): ...").body[0]
+                relation.body = [
+                    _scope_method(member, relation_name, receiver="self", decorator="property" if scope.is_property else None)
+                    for member, scope in scope_declarations
+                ]
+                scoped_relations.append(relation)
+            node.body = _model_body(node, cls, render, scope_declarations, relation_name)
             node.decorator_list = []
             found = True
     if not found:
         raise ValueError(f"No Actum models declared in {module.__name__}")
 
+    tree.body.extend(scoped_relations)
     index = 0
     if isinstance(tree.body[0], ast.Expr) and isinstance(tree.body[0].value, ast.Constant):
         index = 1

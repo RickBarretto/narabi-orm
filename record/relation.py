@@ -8,6 +8,7 @@ import attrs
 
 from .database import Database, default_database, identifier
 from .expressions import Descending, Field, Predicate, compile_predicate
+from .scopes import Scope
 
 
 T = TypeVar("T")
@@ -36,6 +37,16 @@ class Relation(Generic[T]):
     maximum: int | None = None
     offset: int = 0
     expressions: tuple[Predicate, ...] = ()
+
+    def __getattr__(self, name: str) -> Any:
+        model = object.__getattribute__(self, "model")
+        for base in model.__mro__:
+            if name in vars(base):
+                member = vars(base)[name]
+                if isinstance(member, Scope):
+                    return member.bind(self)
+                break
+        raise AttributeError(name)
 
     def _field(self, name):
         if name not in self.model._record_fields:

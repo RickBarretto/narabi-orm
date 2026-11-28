@@ -144,6 +144,23 @@ Both methods respect the slice. Rows default to primary-key order. For
 `.order_by("field")`, ties are resolved by ascending primary key.
 Slices accept nonnegative bounds and a step of 1.
 
+Declare synchronous `@scope` functions on a table for reusable query logic.
+The first argument receives the current relation. A scope with only that
+argument is accessed as a property. Scopes with additional parameters are
+called as methods. Both forms chain on models and existing relations.
+
+```python
+@scope
+def enabled(q):
+    return q.where(active=True)
+
+@scope
+def since(q, minimum_id: int):
+    return q.where(it.id >= minimum_id)
+```
+
+With those scopes on `User`, use `await User.enabled.since(10)`.
+
 Use `await User.count` and `await User.exists` for table-wide checks.
 The same properties work on filtered or sliced relations, and `.count()`
 remains available. Use `await User.avg(it.age)` and `await User.sum(it.age)`
