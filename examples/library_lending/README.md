@@ -1,7 +1,7 @@
 # Library lending
 
 Create a small catalog in SQLite, then query which books have copies available.
-The script chains scopes, projects the catalog to three columns, and counts titles
+The script chains scopes, projects the catalog to selected columns, and counts titles
 and copies. It uses `author.books.create(...)` to link books to an author
 and `await book.author` to read the inverse reference. `include("author")`
 and `include("books")` load those relationships in batches. The catalog's
@@ -21,7 +21,9 @@ uv run app.py
 
 
 The app bootstraps the temporary database from
-[the initial Python migration](initial_migration.py). Preview the SQL without
+[the initial Python migration](initial_migration.py) and
+[the shelf locations migration](catalog_locations.py). The second migration
+adds an optional shelf code and an index. Preview the initial schema without
 opening a database connection.
 
 ```sh

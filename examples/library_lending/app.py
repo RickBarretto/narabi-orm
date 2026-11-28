@@ -26,8 +26,9 @@ from record import (
 from record.migrations import replay
 
 if __package__:
-    from . import initial_migration
+    from . import catalog_locations, initial_migration
 else:
+    import catalog_locations
     import initial_migration
 
 
@@ -47,6 +48,7 @@ class Book:
     author: Ref[Author]
     title: Length[str, 1, 200]
     copies_available: Range[int, 0, 10_000]
+    shelf_code: str | None = None
 
     @normalize("title")
     def trim(title):
@@ -62,6 +64,7 @@ class CatalogEntry:
     title: str
     copies_available: int
     updated_at: datetime
+    shelf_code: str | None
 
 
 class CancelledCheckout(Exception):
@@ -69,14 +72,14 @@ class CancelledCheckout(Exception):
 
 
 async def run(db: Database):
-    schema = await replay(initial_migration)
+    schema = await replay(initial_migration, catalog_locations)
     async with db.transaction():
         for statement in schema.to_sql(db.backend).split(";"):
             if statement.strip():
                 await db.execute(statement)
 
         author = await Author.create(name="Ursula K. Le Guin")
-        book = await author.books.create(title="  The Dispossessed  ", copies_available=3)
+        book = await author.books.create(title="  The Dispossessed  ", copies_available=3, shelf_code="SF-A")
         await author.books.create(title="A Wizard of Earthsea", copies_available=2)
         await author.books.create(title="The Left Hand of Darkness", copies_available=0)
         butler = await Author.create(name="Octavia E. Butler")

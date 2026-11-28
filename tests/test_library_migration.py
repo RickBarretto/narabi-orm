@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from examples.library_lending import initial_migration
+from examples.library_lending import catalog_locations, initial_migration
 from record import Database
 from record.migrations import replay
 
@@ -20,3 +20,16 @@ class LibraryMigrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(books["updated_at"].kind, "datetime")
         self.assertIn('CHECK (copies_available >= 0)', schema.to_sql("sqlite"))
         self.assertIn('"created_at" TIMESTAMPTZ', schema.to_sql("postgresql"))
+
+
+    async def test_shelf_locations_extend_the_initial_schema_offline(self):
+        with patch.object(Database, "_connect", side_effect=AssertionError("Unexpected connection")):
+            original = await replay(initial_migration)
+            updated = await replay(initial_migration, catalog_locations)
+            self.assertEqual(await replay(initial_migration, catalog_locations), updated)
+
+        columns = {column.name: column for column in updated.table("books").columns}
+        self.assertNotIn("shelf_code", {column.name for column in original.table("books").columns})
+        self.assertEqual(columns["shelf_code"].kind, "text")
+        self.assertTrue(columns["shelf_code"].nullable)
+        self.assertIn('CREATE INDEX "books_by_shelf" ON "books" ("shelf_code")', updated.to_sql("sqlite"))
