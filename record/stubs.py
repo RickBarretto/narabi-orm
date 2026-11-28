@@ -74,6 +74,13 @@ async def refresh(self, *, db: _RecordDatabase | None = None) -> None: ...
 """
 
 
+_SOFT_DELETE_METHODS = """
+with_deleted: _RecordClassVar[{class_relation}]
+async def restore(self, *, db: _RecordDatabase | None = None) -> bool: ...
+async def destroy(self, *, db: _RecordDatabase | None = None) -> bool: ...
+"""
+
+
 class _Declarations(ast.NodeTransformer):
     def visit_FunctionDef(self, node):
         node.body = [ast.Expr(value=ast.Constant(value=Ellipsis))]
@@ -142,11 +149,14 @@ def _model_body(node, cls, render, scope_declarations, relation_name):
     generated = ast.parse("\n".join(declarations) + _RECORD_METHODS).body
     if "_record_key" in vars(cls):
         key_type = render(metadata[cls._record_key].type)
+        class_relation = relation_name or f"_RecordRelation[{cls.__name__}]"
         generated.extend(ast.parse(_TABLE_METHODS.format(
             key_type=key_type,
-            class_relation=relation_name or f"_RecordRelation[{cls.__name__}]",
+            class_relation=class_relation,
             method_relation=relation_name or "_RecordRelation[_RecordSelf]",
         )).body)
+        if vars(cls).get("_record_soft_delete"):
+            generated.extend(ast.parse(_SOFT_DELETE_METHODS.format(class_relation=class_relation)).body)
         for member, scope in scope_declarations:
             if scope.is_property:
                 generated.extend(ast.parse(f"{member.name}: _RecordClassVar[{relation_name}]").body)

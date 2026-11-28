@@ -121,6 +121,18 @@ In Python, pass `db=Database("sqlite", "my.sqlite3")` to record operations, or
 call `use_database(db)` once to set the default for the process. The explicit
 `db=` form also works for applications that use multiple databases.
 
+## Soft deletion
+
+Use `@table.soft_delete` or `@table(soft_delete=True)` and add a nullable
+`deleted_at` column to the schema. It uses the same datetime format as
+managed timestamps. Chain `@table.timestamps.soft_delete` to enable both.
+
+`await model.delete()` sets `deleted_at` and keeps the saved row and its
+primary key. Normal lookups, collections, and aggregates omit deleted rows.
+Use `await Model.with_deleted` or append `.with_deleted` to an existing
+relation to include them. Call `await model.restore()` to make a row visible
+again or `await model.destroy()` to remove it permanently.
+
 ## Work with records
 
 ```python

@@ -55,6 +55,12 @@ class Relation(Generic[T]):
     _association: _Association | None = attrs.field(default=None, repr=False, kw_only=True)
     _membership: tuple[str, tuple[object, ...]] | None = attrs.field(default=None, repr=False, kw_only=True)
     _includes: tuple["Include", ...] = ()
+    _show_deleted: bool = False
+
+    @property
+    def with_deleted(self) -> Self:
+        """Include rows hidden by a soft-delete table's default filter."""
+        return attrs.evolve(self, show_deleted=True)
 
     def include(self, *names: str) -> Self:
         """Preload the named direct relationships of the returned rows."""
@@ -70,7 +76,7 @@ class Relation(Generic[T]):
     def _prefetched_collection(self) -> tuple[T, ...] | None:
         association = self._association
         if association is None or (
-            self._includes or self.expressions or self.ordering is not None
+            self._includes or self._show_deleted or self.expressions or self.ordering is not None
             or self.maximum is not None or self.offset
             or self.filters != ((association.field, association.key),)
         ):
@@ -188,6 +194,8 @@ class Relation(Generic[T]):
             name, values = self._membership
             placeholders = ", ".join(map(bind, values))
             predicates.append(f"{self._field(name)} IN ({placeholders})")
+        if getattr(self.model, "_record_soft_delete", False) and not self._show_deleted:
+            predicates.append(f"{self._field('deleted_at')} IS NULL")
         if predicates:
             sql += " WHERE " + " AND ".join(predicates)
         primary = identifier(self.model._record_key)

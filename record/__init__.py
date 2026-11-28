@@ -13,6 +13,7 @@ from .relation import Relation
 from .relationships import has_many, relationship_field
 from .scopes import scope
 from .serialization import configure_serialization
+from .soft_delete import DELETED_AT, WithDeleted, set_deleted
 from .timestamps import PERSISTENCE_TIMESTAMPS, add_managed_datetimes, decode_datetime, encode_datetime, utc_now
 from .validation import FieldError, ValidationError, ValidationResult, configure_validation
 from .validation import convert, normalize, validate
@@ -60,17 +61,25 @@ def record(model=None, *, table=None):
 @attrs.frozen
 class _Table:
     _timestamps: bool = False
+    _soft_delete: bool = False
 
     @property
     def timestamps(self):
         return attrs.evolve(self, timestamps=True)
 
-    def __call__(self, model=None, *, name=None, timestamps=None):
+    @property
+    def soft_delete(self):
+        return attrs.evolve(self, soft_delete=True)
+
+    def __call__(self, model=None, *, name=None, timestamps=None, soft_delete=None):
         """Declare a persistent model."""
-        enabled = self._timestamps if timestamps is None else timestamps
+        timestamped = self._timestamps if timestamps is None else timestamps
+        logical_deletion = self._soft_delete if soft_delete is None else soft_delete
 
         def decorate(cls):
-            return _persistent(cls, name, model_fields(cls), timestamps=enabled)
+            return _persistent(
+                cls, name, model_fields(cls), timestamps=timestamped, soft_delete=logical_deletion,
+            )
 
         return decorate if model is None else decorate(model)
 
@@ -85,9 +94,10 @@ class _PersistenceState:
     original: dict
 
 
-def _persistent(cls, table, metadata, *, timestamps=False):
+def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False):
     timestamps = timestamps or "created_at" in getattr(cls, "_record_managed_fields", ())
-    managed_fields = PERSISTENCE_TIMESTAMPS if timestamps else ()
+    soft_delete = soft_delete or getattr(cls, "_record_soft_delete", False)
+    managed_fields = (PERSISTENCE_TIMESTAMPS if timestamps else ()) + ((DELETED_AT,) if soft_delete else ())
     add_managed_datetimes(cls, metadata, managed_fields)
     keys = [name for name, field in metadata.items() if (Primary,) in field.markers]
     if len(keys) != 1:
@@ -100,6 +110,7 @@ def _persistent(cls, table, metadata, *, timestamps=False):
     cls = attrs.define(cls, slots=False, auto_attribs=True)
     cls._record_metadata = metadata
     cls._record_managed_fields = managed_fields
+    cls._record_soft_delete = soft_delete
     automatic_key = key if automatic else None
     cls._record_automatic_key = automatic_key
     prepare = configure_validation(cls, metadata, automatic_key=automatic_key)
@@ -160,7 +171,10 @@ def _persistent(cls, table, metadata, *, timestamps=False):
         if state is None:
             raise LookupError("Cannot refresh an unsaved record")
         database = database_for(state, db)
-        fresh = await type(self).find(state.key, db=database)
+        if soft_delete:
+            fresh = await type(self).where(db=database, **{key: state.key}).with_deleted.first()
+        else:
+            fresh = await type(self).find(state.key, db=database)
         if fresh is None:
             raise LookupError("The saved record no longer exists")
         previous = field_values(self)
@@ -253,13 +267,17 @@ def _persistent(cls, table, metadata, *, timestamps=False):
         database = database_for(state, db)
         placeholder = database.placeholder
         current_key = values[key]
-        previous_timestamps = {name: getattr(self, name) for name in PERSISTENCE_TIMESTAMPS} if timestamps else {}
+        previous_managed = {name: getattr(self, name) for name in managed_fields}
         if timestamps:
             now = utc_now()
             if state is None:
                 values["created_at"] = now
             values["updated_at"] = now
+        if soft_delete and state is None:
+            values[DELETED_AT] = None
         original = deepcopy(values)
+        if soft_delete and state is not None:
+            original[DELETED_AT] = state.original[DELETED_AT]
         if timestamps and state is not None:
             original["created_at"] = state.original["created_at"]
 
@@ -282,7 +300,7 @@ def _persistent(cls, table, metadata, *, timestamps=False):
                 f"INSERT INTO {cls._record_table} {insert} RETURNING {primary}",
                 parameters(), fetch=True,
             )
-            restore_on_rollback(self, database, state, getattr(self, key), previous_timestamps)
+            restore_on_rollback(self, database, state, getattr(self, key), previous_managed)
             setattr(self, key, rows[0][0])
         else:
             if current_key != state.key:
@@ -299,16 +317,18 @@ def _persistent(cls, table, metadata, *, timestamps=False):
                 )
                 if not affected:
                     raise LookupError("The saved record no longer exists")
-            restore_on_rollback(self, database, state, getattr(self, key), previous_timestamps)
+            restore_on_rollback(self, database, state, getattr(self, key), previous_managed)
         values.pop(key, None)
         apply_values(self, values)
         if timestamps and state is not None:
             self.created_at = state.original["created_at"]
+        if soft_delete and state is not None:
+            setattr(self, DELETED_AT, state.original[DELETED_AT])
         saved_key = getattr(self, key)
         original[key] = saved_key
         self._record_state = _PersistenceState(database, saved_key, original)
 
-    async def delete(self, *, db=None):
+    async def destroy(self, *, db=None):
         state = getattr(self, "_record_state", None)
         if state is None:
             return False
@@ -322,6 +342,12 @@ def _persistent(cls, table, metadata, *, timestamps=False):
         if automatic:
             setattr(self, key, None)
         return bool(affected)
+
+    async def delete(self, *, db=None):
+        return await set_deleted(self, True, db=db)
+
+    async def restore(self, *, db=None):
+        return await set_deleted(self, False, db=db)
 
     cls._record_from_row = from_row
     cls.all = _RelationProperty()
@@ -338,7 +364,11 @@ def _persistent(cls, table, metadata, *, timestamps=False):
     cls.create = create
     cls.update = update
     cls.save = save
-    cls.delete = delete
+    cls.delete = delete if soft_delete else destroy
+    if soft_delete:
+        cls.destroy = destroy
+        cls.restore = restore
+        cls.with_deleted = WithDeleted()
     cls.persisted = persisted
     cls.changed = changed
     cls.changes = changes

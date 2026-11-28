@@ -47,7 +47,7 @@ class Entry:
     @has_many
     def notes(self) -> Relation[Note]: ...
 
-@table(timestamps=True)
+@table(timestamps=True, soft_delete=True)
 class Note:
     id: Primary[int]
     entry: Ref[Entry]
@@ -82,6 +82,10 @@ async def check() -> None:
     assert_type(note.entry.id, int)
     assert_type(await note.entry, Entry)
     note.entry = 1
+    assert_type(note.deleted_at, datetime | None)
+    assert_type(await Note.with_deleted, list[Note])
+    assert_type(await note.restore(), bool)
+    assert_type(await note.destroy(), bool)
     assert_type(await entry.notes, list[Note])
     assert_type(await Entry.enabled.include("notes")[:1], list[Entry])
     assert_type(await Note.all.include("entry"), list[Note])
