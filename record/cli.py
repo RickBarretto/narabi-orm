@@ -10,7 +10,7 @@ import tomllib
 
 from cyclopts import App
 
-from .database import Database
+from .database import Database, use_database
 from .migrations import (
     MigrationError, apply_pending, diff as schema_diff, generate_migration, migration_history,
     preview_sql, replay, rollback_migrations, schema_from_models,
@@ -239,6 +239,17 @@ def doctor():
     else:
         print("Database connection check passed.")
     print(f"Discovered models: {len(models)}")
+
+
+@app.command
+def console():
+    """Open a Python console with models, db and top-level await."""
+    from .console import interact
+
+    project = Project.load()
+    db = project.database()
+    use_database(db)
+    interact({"db": db, **{model.__name__: model for model in project.models()}})
 
 
 def main():

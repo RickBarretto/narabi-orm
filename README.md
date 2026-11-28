@@ -60,7 +60,9 @@ command still renders TOML schemas.
 inside a transaction. Each invocation runs the function again. Use a migration
 `@seed` step for seed data that belongs in durable migration history.
 
-`record doctor` checks configuration, model discovery, and database connectivity.
+`record console` loads your models and the configured database as `db`.
+Enter expressions such as `await Book.count` at the prompt. `record doctor`
+checks configuration, model discovery, and database connectivity.
 
 ## Declare data and persistent models
 

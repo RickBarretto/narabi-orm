@@ -51,6 +51,7 @@ class CLITests(unittest.TestCase):
             cli("migrate")
             cli("seed")
             self.assertIn("connection check passed", cli("doctor"))
+            self.assertIn(">>> 1", cli("console", input="await Entry.count\n"))
             models.write_text(models.read_text().replace(
                 "    title: Personal[str]", "    title: Personal[str]\n    notes: str | None = None"
             ))
