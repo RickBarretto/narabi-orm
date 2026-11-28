@@ -1,8 +1,10 @@
 # Maintenance ticket API
 
 A FastAPI service for facilities maintenance. Create a ticket, list open
-tickets, or resolve a reported issue. Actum validates and persists records
-in SQLite. FastAPI serves the HTTP API and interactive docs.
+tickets, resolve a reported issue, or archive and restore tickets. Actum
+validates and persists records in SQLite. FastAPI serves the HTTP API and
+interactive docs. The `@after.commit` hook logs the ticket's new status
+after each successful write.
 
 Run from this directory with Python 3.12+ and uv.
 
@@ -19,8 +21,11 @@ curl -X POST http://127.0.0.1:8000/tickets \
   -d '{"title":"Replace the hallway light"}'
 curl http://127.0.0.1:8000/tickets
 curl -X PATCH http://127.0.0.1:8000/tickets/1/resolve
+curl -X DELETE http://127.0.0.1:8000/tickets/1
+curl -X PATCH http://127.0.0.1:8000/tickets/1/restore
 ```
 
-Use the ID returned by the create request when resolving a ticket. The app
-creates `maintenance.sqlite3` in the working directory. Set
+Use the ID returned by the create request. Archiving hides a ticket from
+ordinary reads and keeps it in SQLite. Restoring makes it readable again and
+preserves its resolution status. The app creates `maintenance.sqlite3` in the working directory. Set
 `TICKETS_DATABASE` to use a different file.

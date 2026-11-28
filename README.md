@@ -94,9 +94,9 @@ Each example has its own `pyproject.toml` and instructions.
 
 | Example | What it demonstrates |
 | --- | --- |
-| [Supplier order import](examples/order_import/README.md) | Nested data records, defaults, validation, and JSON without a database. |
-| [Library lending](examples/library_lending/README.md) | SQLite persistence, scopes, projections, aggregates, relationships, and rollback. |
-| [Maintenance ticket API](examples/maintenance_api/README.md) | FastAPI request and response models, SQLite persistence, and HTTP error handling. |
+| [Supplier order import](examples/order_import/README.md) | Nested records, validation, JSON, and a field-change hook without a database. |
+| [Library lending](examples/library_lending/README.md) | SQLite queries, eager loading, automatic timestamps, and rollback. |
+| [Maintenance ticket API](examples/maintenance_api/README.md) | FastAPI, SQLite, soft deletion, and after-commit logging. |
 
 The [TOML schema quickstart](example.py) uses the configured database.
 Install its SQLite dependency with `pip install -e '.[sqlite]'`.

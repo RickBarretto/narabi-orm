@@ -1,16 +1,20 @@
 """Track facilities maintenance tickets with FastAPI and Actum."""
 
 from contextlib import asynccontextmanager
+import logging
 import os
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel
 
-from record import Database, Increment, Length, Primary, ValidationError, normalize, table
+from record import Database, Increment, Length, Primary, ValidationError, after, normalize, table
 
 
-@table(name="tickets")
+logger = logging.getLogger("uvicorn.error")
+
+
+@table.soft_delete(name="tickets")
 class Ticket:
     id: Primary[int] = Increment()
     title: Length[str, 3, 120]
@@ -19,6 +23,14 @@ class Ticket:
     @normalize("title")
     def trim(title):
         return title.strip()
+
+    @after.commit
+    def log_status(self):
+        if self.deleted_at is not None:
+            status = "archived"
+        else:
+            status = "resolved" if self.resolved else "open"
+        logger.info("Ticket %s committed (%s)", self.id, status)
 
 
 class TicketRequest(BaseModel):
@@ -35,21 +47,29 @@ def create_app(path: Path) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        await database.execute(
-            """
-            CREATE TABLE IF NOT EXISTS tickets (
-                id INTEGER PRIMARY KEY,
-                title TEXT NOT NULL,
-                resolved BOOLEAN NOT NULL
+        async with database.transaction():
+            await database.execute(
+                """
+                CREATE TABLE IF NOT EXISTS tickets (
+                    id INTEGER PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    resolved BOOLEAN NOT NULL,
+                    deleted_at TEXT
+                )
+                """
             )
-            """
-        )
+            columns = await database.execute("PRAGMA table_info(tickets)", fetch=True)
+            if not any(column[1] == "deleted_at" for column in columns):
+                await database.execute("ALTER TABLE tickets ADD COLUMN deleted_at TEXT")
         yield
 
     app = FastAPI(title="Facilities Maintenance", lifespan=lifespan)
 
-    async def get_ticket(ticket_id: int):
-        ticket = await Ticket.find(ticket_id, db=database)
+    async def get_ticket(ticket_id: int, *, include_archived=False):
+        tickets = Ticket.where(db=database, id=ticket_id)
+        if include_archived:
+            tickets = tickets.with_deleted
+        ticket = await tickets.first()
         if ticket is None:
             raise HTTPException(status_code=404, detail="Ticket not found")
         return ticket
@@ -79,6 +99,19 @@ def create_app(path: Path) -> FastAPI:
     async def resolve_ticket(ticket_id: int) -> TicketResponse:
         ticket = await get_ticket(ticket_id)
         await ticket.update(resolved=True)
+        return TicketResponse.model_validate(ticket.to_dict())
+
+    @app.delete("/tickets/{ticket_id}", status_code=204)
+    async def archive_ticket(ticket_id: int) -> Response:
+        ticket = await get_ticket(ticket_id)
+        if not await ticket.delete():
+            raise HTTPException(status_code=404, detail="Ticket not found")
+        return Response(status_code=204)
+
+    @app.patch("/tickets/{ticket_id}/restore")
+    async def restore_ticket(ticket_id: int) -> TicketResponse:
+        ticket = await get_ticket(ticket_id, include_archived=True)
+        await ticket.restore()
         return TicketResponse.model_validate(ticket.to_dict())
 
     return app

@@ -29,6 +29,20 @@ class FastAPIExampleTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual((await client.get(url)).json(), ticket)
                     self.assertEqual((await client.get("/tickets")).json(), [ticket])
 
+                    with self.assertLogs("uvicorn.error", level="INFO") as audit:
+                        archived = await client.delete(url)
+                        self.assertEqual(archived.status_code, 204)
+                        self.assertEqual((await client.get(url)).status_code, 404)
+                        self.assertEqual((await client.get("/tickets")).json(), [])
+                        restored = await client.patch(f"{url}/restore")
+                        self.assertEqual(restored.status_code, 200)
+                        self.assertEqual(restored.json(), ticket)
+                    self.assertEqual([event.getMessage() for event in audit.records], [
+                        f"Ticket {ticket['id']} committed (archived)",
+                        f"Ticket {ticket['id']} committed (open)",
+                    ])
+                    self.assertEqual((await client.get("/tickets")).json(), [ticket])
+
                     resolved = await client.patch(f"{url}/resolve")
                     self.assertEqual(resolved.status_code, 200)
                     self.assertTrue(resolved.json()["resolved"])
@@ -38,3 +52,25 @@ class FastAPIExampleTests(unittest.IsolatedAsyncioTestCase):
                     invalid = await client.post("/tickets", json={"title": "   "})
                     self.assertEqual(invalid.status_code, 422)
                     self.assertEqual(invalid.json()["detail"][0]["field"], "title")
+
+
+    async def test_opening_previous_example_database_preserves_tickets(self):
+        from httpx import ASGITransport, AsyncClient
+
+        from examples.maintenance_api.app import create_app
+        from record import Database
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "tickets.sqlite3"
+            database = Database("sqlite", path)
+            await database.execute(
+                "CREATE TABLE tickets (id INTEGER PRIMARY KEY, title TEXT NOT NULL, resolved BOOLEAN NOT NULL)"
+            )
+            await database.execute("INSERT INTO tickets VALUES (42, 'Replace light', FALSE)")
+            app = create_app(path)
+            async with app.router.lifespan_context(app):
+                async with AsyncClient(
+                    transport=ASGITransport(app=app), base_url="http://test",
+                ) as client:
+                    self.assertEqual((await client.get("/tickets/42")).json()["title"], "Replace light")
+                    self.assertEqual((await client.delete("/tickets/42")).status_code, 204)
