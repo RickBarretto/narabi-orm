@@ -79,14 +79,15 @@ class Database:
         return cls(backend, target)
 
     @asynccontextmanager
-    async def _connect(self):
+    async def _connect(self, *, migration=False):
         if self.backend == "sqlite":
             import aiosqlite
 
             async with aiosqlite.connect(self.database) as connection:
-                async with connection.execute("PRAGMA foreign_keys = ON"):
+                foreign_keys = "OFF" if migration else "ON"
+                async with connection.execute(f"PRAGMA foreign_keys = {foreign_keys}"):
                     pass
-                async with connection.execute("BEGIN"):
+                async with connection.execute("BEGIN IMMEDIATE" if migration else "BEGIN"):
                     pass
                 yield connection
         else:
@@ -96,13 +97,14 @@ class Database:
                 yield connection
 
     @asynccontextmanager
-    async def transaction(self):
+    async def transaction(self, *, _migration=False):
         if _owned_transaction(self._active) is not None:
             raise RuntimeError("Nested transactions are unsupported")
         transaction = None
         committed = False
         try:
-            async with self._connect() as connection:
+            connection_context = self._connect(migration=True) if _migration else self._connect()
+            async with connection_context as connection:
                 transaction = _Transaction(self, connection, current_task())
                 token = self._active.set(transaction)
                 contextual_token = _contextual_transaction.set(transaction)

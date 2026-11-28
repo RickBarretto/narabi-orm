@@ -99,6 +99,8 @@ class TableEditor(TableBuilder):
         self._indexes = list(table.indexes)
         self._checks = list(table.checks)
         self._renames: list[tuple[str, str]] = []
+        self._origins = {column.name: column.name for column in table.columns}
+        self._stored_renames: list[tuple[str, str]] = []
 
     def _position(self, name: str) -> int:
         for position, column in enumerate(self._columns):
@@ -133,6 +135,9 @@ class TableEditor(TableBuilder):
             for index in self._indexes
         ]
         self._renames.append((name, to))
+        if name in self._origins:
+            self._origins[to] = self._origins.pop(name)
+            self._stored_renames.append((name, to))
 
     def _rename_reference(self, column: Column, old: str, new: str) -> Column:
         if column.references == Reference(self._name, old):
@@ -176,6 +181,7 @@ class TableEditor(TableBuilder):
         position = self._position(name)
         self._check_dependencies(name)
         del self._columns[position]
+        self._origins.pop(name, None)
         self._remove_indexes({number for number, index in enumerate(self._indexes, 1) if name in index.fields})
 
     def drop_index(self, name: str) -> None:

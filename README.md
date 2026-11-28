@@ -151,6 +151,29 @@ that still require planning, including SQLite table rebuilds. Review previews
 as SQL fragments. The migration executor will handle applying changes and
 ordering dependent operations.
 
+## Apply structural migrations to SQLite
+
+Use `await apply_migrations(db, *migration_modules)` from `record.migrations`
+to bootstrap an empty SQLite database. For an upgrade, pass the already-applied
+modules as `previous`, in their original order.
+
+```python
+from record.migrations import apply_migrations
+
+await apply_migrations(db, initial_migration)
+await apply_migrations(db, catalog_locations, previous=(initial_migration,))
+```
+
+The executor checks the database against the supplied history, opens its own
+transaction, and verifies the resulting schema and foreign keys before commit.
+It applies simple edits directly and rebuilds tables for changes such as
+nullability and type changes. Pass `allow_destructive=True` after reviewing
+a table drop, column drop, or type change.
+
+This API handles structural steps in SQLite. It rejects batches containing
+data transformations, seeds, or verification steps. Automatic migration
+history and PostgreSQL execution are planned separately.
+
 ## Run the examples
 
 Each example has its own `pyproject.toml` and instructions.
