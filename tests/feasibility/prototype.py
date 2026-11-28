@@ -3,7 +3,7 @@ import sys
 from dataclasses import dataclass, replace
 from types import UnionType
 from typing import (
-    Any, ClassVar, Generic, Literal, Self, TypeVar, Union,
+    Any, ClassVar, Generator, Generic, Literal, Self, TypeVar, Union,
     dataclass_transform, get_args, get_origin, get_type_hints,
 )
 
@@ -94,7 +94,7 @@ class Relation(Generic[T]):
     async def _fetch(self) -> list[T]:
         return await type(self).executor(self.model, self.filters)
 
-    def __await__(self):
+    def __await__(self) -> Generator[Any, None, list[T]]:
         return self._fetch().__await__()
 
 
