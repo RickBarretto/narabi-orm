@@ -50,6 +50,7 @@ class CLITests(unittest.TestCase):
             self.assertFalse(database.exists())
             cli("migrate")
             cli("seed")
+            self.assertIn("connection check passed", cli("doctor"))
             models.write_text(models.read_text().replace(
                 "    title: Personal[str]", "    title: Personal[str]\n    notes: str | None = None"
             ))

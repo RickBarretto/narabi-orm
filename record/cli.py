@@ -221,6 +221,26 @@ def seed():
     print("Seeding complete.")
 
 
+@app.command
+def doctor():
+    """Check configuration, model discovery and database connectivity."""
+    try:
+        project = Project.load()
+        db = project.database()
+        models = project.models()
+        run(_read_database(project).execute("SELECT 1"))
+    except Exception as error:
+        print(f"Diagnostic failed ({type(error).__name__}). Configuration values and SQL parameters are redacted.",
+              file=sys.stderr)
+        raise SystemExit(1) from None
+    print(f"Database backend: {db.backend}")
+    if db.backend == "sqlite" and not db.database.exists():
+        print("SQLite database has not been created. In-memory connection check passed.")
+    else:
+        print("Database connection check passed.")
+    print(f"Discovered models: {len(models)}")
+
+
 def main():
     try:
         app()

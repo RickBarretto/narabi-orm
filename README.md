@@ -60,6 +60,8 @@ command still renders TOML schemas.
 inside a transaction. Each invocation runs the function again. Use a migration
 `@seed` step for seed data that belongs in durable migration history.
 
+`record doctor` checks configuration, model discovery, and database connectivity.
+
 ## Declare data and persistent models
 
 Use `@record` for data objects and `@table` for models backed by a database.
