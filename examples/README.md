@@ -35,6 +35,9 @@ Each feature has a standalone runnable demo and instructions.
 - [Eager loading](features/eager_loading/README.md)
 - [SQL query projections](features/query_projection/README.md)
 
+### Persistence
+
+- [Database configuration and selection](features/database_configuration/README.md)
 
 
 
