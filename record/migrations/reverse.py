@@ -1,10 +1,12 @@
 """Reverse recorded structural migrations without discarding data implicitly."""
 
+from inspect import iscoroutinefunction
 from pathlib import Path
 
 from ..database import Database, identifier
 from .diff import diff
-from .executor import MigrationError, _Edit, _RecordingQuery, _execute, _require_sqlite, _validate_edits
+from .errors import MigrationError
+from .executor import _DataStep, _Edit, _RecordingQuery, _execute, _migration_transaction, _require_backend, _validate_edits
 from .history import _TABLE, _load, _read, _sources, _verify
 from .replay import migration_steps, replay_steps
 from .schema import Schema
@@ -47,16 +49,37 @@ async def _protect_data(database, edit, name):
             )
 
 
+class _RollbackQuery(_RecordingQuery):
+    def __init__(self, schema, name):
+        super().__init__(schema)
+        self._location = name
+        self._data = []
+
+    def data(self, function):
+        if not iscoroutinefunction(function):
+            raise TypeError("Rollback data steps must be async functions")
+        step = _DataStep(function, "rollback", self.schema, f"{self._location}.{function.__name__}")
+        self._data.append((len(self.edits), step))
+
+    def actions(self):
+        boundary = 0
+        for stop, step in self._data:
+            yield from self.edits[boundary:stop]
+            yield step
+            boundary = stop
+        yield from self.edits[boundary:]
+
+
 async def rollback_migrations(
     database: Database, *paths: str | Path, steps: int = 1,
     allow_destructive: bool = False,
 ) -> Schema:
-    """Reverse the latest applied files in a single SQLite transaction."""
-    _require_sqlite(database)
+    """Reverse the latest applied files in a single transaction."""
+    _require_backend(database)
     if type(steps) is not int or steps < 1:
         raise ValueError("steps must be a positive integer")
     sources = _sources(paths)
-    async with database.transaction(_migration=True):
+    async with _migration_transaction(database):
         applied = await _read(database)
         _verify(applied, sources)
         if steps > len(applied):
@@ -66,28 +89,34 @@ async def rollback_migrations(
         with _load(sources[:len(applied)]) as modules:
             recorded = _RecordingQuery(Schema())
             states = [(recorded.schema, 0)]
-            for module in modules:
-                await replay_steps(recorded, migration_steps((module,)), validate=False)
+            file_steps = [tuple(migration_steps((module,))) for module in modules]
+            for declaration in file_steps:
+                await replay_steps(recorded, declaration, validate=False)
                 states.append((recorded.schema, len(recorded.edits)))
 
             for index in range(len(modules) - 1, boundary - 1, -1):
                 existing, stop = states[index + 1]
                 desired, start = states[index]
                 name = applied[index].name
-                rollback_steps = tuple(step for step in migration_steps((modules[index],)) if step[2] == "rollback")
+                declarations = file_steps[index]
+                rollback_steps = tuple(step for step in declarations if step[2] == "rollback")
                 if rollback_steps:
-                    query = _RecordingQuery(existing)
+                    query = _RollbackQuery(existing, name)
                     result = await replay_steps(query, reversed(rollback_steps), phase="rollback")
                     if diff(desired, result, allow_drop_add=True):
                         raise MigrationError(f"{name}: explicit rollback did not restore the previous schema")
                     _validate_edits(existing, query.edits, allow_destructive=allow_destructive)
-                    await _execute(database, existing, desired, query.edits)
+                    await _execute(database, existing, desired, query.actions())
                 else:
+                    if any(kind in ("transform", "seed") for _, _, kind in declarations):
+                        raise MigrationError(f"{name}: data migrations require an explicit @rollback")
                     edits = _inverse(recorded.edits[start:stop], name)
                     await _execute(
                         database, existing, desired, edits,
                         before_edit=lambda edit: _protect_data(database, edit, name),
                     )
 
-                await database.execute(f"DELETE FROM {_TABLE} WHERE position = ?", (applied[index].position,))
+                await database.execute(
+                    f"DELETE FROM {_TABLE} WHERE position = {database.placeholder}", (applied[index].position,),
+                )
     return states[boundary][0]

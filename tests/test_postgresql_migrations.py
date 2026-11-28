@@ -1,0 +1,40 @@
+import os
+from pathlib import Path
+import unittest
+from uuid import uuid4
+
+
+class PostgreSQLMigrationIntegrationTests(unittest.IsolatedAsyncioTestCase):
+    @unittest.skipUnless(os.getenv("ACTUM_TEST_POSTGRES"), "requires a PostgreSQL test database")
+    async def test_applies_tracks_and_rolls_back_the_library_schema(self):
+        from psycopg.conninfo import make_conninfo
+
+        from record import Database
+        from record.database import identifier
+        from record.migrations import apply_pending, migration_history, postgresql_drift, rollback_migrations
+
+        dsn = os.environ["ACTUM_TEST_POSTGRES"]
+        name = f"actum_migrations_{uuid4().hex}"
+        namespace = identifier(name)
+        owner = Database("postgresql", dsn)
+        await owner.execute(f"CREATE SCHEMA {namespace}")
+        try:
+            database = Database("postgresql", make_conninfo(dsn, options=f"-c search_path={name}"))
+            repository = Path(__file__).resolve().parents[1]
+            directory = repository / "examples" / "library_lending"
+            initial = directory / "initial_migration.py"
+            locations = directory / "catalog_locations.py"
+            original = await apply_pending(database, initial)
+            await database.execute("INSERT INTO authors (name) VALUES (%s)", ("Author",))
+            await database.execute(
+                "INSERT INTO books (id, author_id, title, copies_available, created_at, updated_at) "
+                "VALUES ('book-1', 1, 'Earthsea', 2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            )
+            updated = await apply_pending(database, initial, locations)
+            self.assertEqual(await postgresql_drift(database, updated), ())
+            self.assertEqual(len(await migration_history(database)), 2)
+            self.assertEqual(await rollback_migrations(database, initial, locations), original)
+            self.assertEqual(await database.execute("SELECT title FROM books", fetch=True), [("Earthsea",)])
+            self.assertEqual(len(await migration_history(database)), 1)
+        finally:
+            await owner.execute(f"DROP SCHEMA {namespace} CASCADE")

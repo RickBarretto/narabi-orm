@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC
 from hashlib import sha256
 from pathlib import Path
@@ -109,3 +110,20 @@ async def require_shelf(query):
         with self.assertRaisesRegex(MigrationError, "reserved for migration history"):
             await apply_pending(self.database, reserved)
         self.assertEqual(await migration_history(self.database), ())
+
+
+    async def test_concurrent_runners_apply_a_file_only_once(self):
+        seeded = self.write("0002_seed.py", """
+from record import seed
+
+@seed
+async def add_book(query):
+    await query.books.create(id=1, title="Earthsea")
+""")
+        first, second = await asyncio.gather(
+            apply_pending(self.database, self.first, seeded),
+            apply_pending(self.database, self.first, seeded),
+        )
+        self.assertEqual(first, second)
+        self.assertEqual(len(await migration_history(self.database)), 2)
+        self.assertEqual(await self.database.execute("SELECT * FROM books", fetch=True), [(1, "Earthsea")])

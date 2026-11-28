@@ -3,21 +3,26 @@
 from collections.abc import Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
-from types import ModuleType
+from types import FunctionType, ModuleType
 from uuid import uuid4
 
 from ..database import Database, identifier
 from ..schema import _field_sql
 from .diff import _indexes
 from .dsl import StructuralQuery
+from .errors import MigrationError
 from .preview import _index_sql, _table_sql
 from .replay import migration_steps, replay, replay_steps
 from .schema import Schema, Table
 from .sqlite import HISTORY_TABLE, sqlite_drift
 
 
-class MigrationError(RuntimeError):
-    """A migration could not be applied to the live database."""
+@dataclass(frozen=True, slots=True)
+class _DataStep:
+    function: FunctionType
+    kind: str
+    schema: Schema
+    location: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,23 +194,48 @@ async def _apply_edit(database, edit):
         await _rebuild(database, edit)
 
 
-def _require_sqlite(database):
-    if database.backend != "sqlite":
-        raise MigrationError("Migration execution currently supports SQLite")
+def _require_backend(database):
+    if database.backend not in ("sqlite", "postgresql"):
+        raise MigrationError(f"Unsupported migration backend {database.backend!r}")
+
+
+@asynccontextmanager
+async def _migration_transaction(database):
+    _require_backend(database)
+    async with database.transaction(_migration=True):
+        if database.backend == "postgresql":
+            await database.execute(
+                "SELECT pg_advisory_xact_lock(hashtext(current_database()), "
+                "hashtext(current_schema() || ':actum:migrations'))",
+                fetch=True,
+            )
+        yield
+
+
+async def _drift(database, expected):
+    if database.backend == "postgresql":
+        from .postgresql import postgresql_drift
+
+        return await postgresql_drift(database, expected)
+    return await sqlite_drift(database, expected)
 
 
 async def _prepare(modules, previous, *, allow_destructive):
     existing = await replay(*previous)
-    steps = list(migration_steps(modules))
-    for module, step, kind in steps:
-        if kind not in ("migrate", "rollback"):
-            location = getattr(module, "__file__", module.__name__)
-            raise MigrationError(f"{location}.{step.__name__}: @{kind} execution is not supported yet")
-
     query = _RecordingQuery(existing)
-    desired = await replay_steps(query, steps)
+    actions = []
+    for module, step, kind in migration_steps(modules):
+        if kind == "migrate":
+            boundary = len(query.edits)
+            await replay_steps(query, ((module, step, kind),), validate=False)
+            actions.extend(query.edits[boundary:])
+        elif kind in ("transform", "seed", "verify"):
+            path = getattr(module, "__file__", module.__name__)
+            actions.append(_DataStep(step, kind, query.schema, f"{path}.{step.__name__}"))
+    desired = query.schema
+    desired.validate()
     _validate_edits(existing, query.edits, allow_destructive=allow_destructive)
-    return existing, desired, query.edits
+    return existing, desired, actions
 
 
 def _validate_edits(existing, edits, *, allow_destructive):
@@ -217,26 +247,53 @@ def _validate_edits(existing, edits, *, allow_destructive):
             raise MigrationError(f"{edit.name}: destructive migration requires allow_destructive=True")
 
 
-async def _execute(database, existing, desired, edits, *, before_edit=None):
-    if await sqlite_drift(database, existing):
-        raise MigrationError("Live SQLite schema differs from the supplied migration history")
-    for edit in edits:
+async def _run_data_step(database, step):
+    from .historical import HistoricalQuery
+
+    query = HistoricalQuery(database, step.schema, readonly=step.kind == "verify")
+    try:
+        passed = await step.function(query)
+        if step.kind == "verify" and passed is not True:
+            raise MigrationError(f"{step.location}: migration verification failed")
+    except Exception as error:
+        error.add_note(f"While executing @{step.kind} step {step.location}")
+        raise
+    finally:
+        query.close()
+
+
+async def _execute(database, existing, desired, actions, *, before_edit=None):
+    backend = "PostgreSQL" if database.backend == "postgresql" else "SQLite"
+    if await _drift(database, existing):
+        raise MigrationError(f"Live {backend} schema differs from the supplied migration history")
+    deferred = []
+    if database.backend == "postgresql":
+        from .postgres_executor import apply_postgresql_edit, finish_postgresql_edits
+    for action in actions:
+        if isinstance(action, _DataStep):
+            await _run_data_step(database, action)
+            continue
         if before_edit is not None:
-            await before_edit(edit)
-        await _apply_edit(database, edit)
-    if await database.execute("PRAGMA foreign_key_check", fetch=True):
+            await before_edit(action)
+        if database.backend == "postgresql":
+            await apply_postgresql_edit(database, action, deferred=deferred)
+        else:
+            await _apply_edit(database, action)
+    if database.backend == "postgresql":
+        await finish_postgresql_edits(database, deferred)
+    elif await database.execute("PRAGMA foreign_key_check", fetch=True):
         raise MigrationError("Migration would leave broken SQLite foreign keys")
-    if await sqlite_drift(database, desired):
-        raise MigrationError("SQLite migration did not produce the replayed schema")
+    if await _drift(database, desired):
+        raise MigrationError(f"{backend} migration did not produce the replayed schema")
 
 
 async def apply_migrations(
     database: Database, *modules: ModuleType,
     previous: Iterable[ModuleType] = (), allow_destructive: bool = False,
 ) -> Schema:
-    """Apply structural migration modules with caller-supplied history."""
-    _require_sqlite(database)
+    """Apply migration modules with caller-supplied history."""
+    _require_backend(database)
     plan = await _prepare(modules, previous, allow_destructive=allow_destructive)
-    async with database.transaction(_migration=True):
+    async with _migration_transaction(database):
         await _execute(database, *plan)
     return plan[1]

@@ -148,3 +148,49 @@ async def wrong_undo(query):
         with self.assertRaisesRegex(MigrationError, "Checksum mismatch"):
             await rollback_migrations(self.database, self.first, self.second)
         self.assertEqual(len(await migration_history(self.database)), 2)
+
+
+    async def test_data_migration_requires_an_explicit_reversal(self):
+        changed = self.write("0002_data.py", """
+from record import transform
+
+@transform
+async def rename_book(query):
+    await query.books.where(id=1).update(title="Earthsea")
+""")
+        await apply_pending(self.database, self.first)
+        await self.database.execute("INSERT INTO books VALUES (1, 'Draft title')")
+        await apply_pending(self.database, self.first, changed)
+
+        with self.assertRaisesRegex(MigrationError, "data migrations require an explicit"):
+            await rollback_migrations(self.database, self.first, changed)
+        self.assertEqual(await self.database.execute("SELECT title FROM books", fetch=True), [("Earthsea",)])
+        self.assertEqual(len(await migration_history(self.database)), 2)
+
+    async def test_explicit_rollback_runs_historical_data_between_schema_steps(self):
+        await apply_pending(self.database, self.first)
+        await self.database.execute("INSERT INTO books VALUES (1, 'Draft title')")
+        changed = self.write("0002_data.py", """
+from record import migrate, rollback, transform
+
+@migrate
+async def change_column(query):
+    async with query.table("books") as table:
+        table.rename("title", to="reading_title")
+
+@transform
+async def rename_book(query):
+    await query.books.where(id=1).update(reading_title="Earthsea")
+
+@rollback
+async def undo(query):
+    async def restore_title(history):
+        await history.books.where(id=1).update(reading_title="Draft title")
+
+    query.data(restore_title)
+    async with query.table("books") as table:
+        table.rename("reading_title", to="title")
+""")
+        await apply_pending(self.database, self.first, changed)
+        await rollback_migrations(self.database, self.first, changed)
+        self.assertEqual(await self.database.execute("SELECT title FROM books", fetch=True), [("Draft title",)])

@@ -126,11 +126,11 @@ and previous or new definition. Supply `renames={("books", "title"): "name"}`
 for a confirmed column rename. If you intentionally remove and add fields in
 the same table, pass `allow_drop_add=True`.
 
-To check a live SQLite database against migration history, use
-`await sqlite_drift(db, history)` from `record.migrations`. Changes describe
-what the database actually contains compared with the replayed schema. The
-inspector supports the table, column, reference, index, and check definitions
-Actum generates. It reports unsupported definitions such as partial indexes.
+Use `await sqlite_drift(db, history)` or `await postgresql_drift(db, history)`
+from `record.migrations` to compare a live schema with replayed history. The
+inspectors support the table, column, reference, index, and check definitions
+Actum generates. Unsupported definitions, such as partial indexes, produce
+an error. PostgreSQL checks the current schema.
 
 ## Generate and preview a migration
 
@@ -151,11 +151,11 @@ that still require planning, including SQLite table rebuilds. Review previews
 as SQL fragments. The migration executor will handle applying changes and
 ordering dependent operations.
 
-## Apply structural migrations to SQLite
+## Apply migrations
 
 Use `await apply_migrations(db, *migration_modules)` from `record.migrations`
-to bootstrap an empty SQLite database. For an upgrade, pass the already-applied
-modules as `previous`, in their original order.
+to bootstrap an empty SQLite database or PostgreSQL schema. For an upgrade,
+pass the already-applied modules as `previous`, in their original order.
 
 ```python
 from record.migrations import apply_migrations
@@ -166,13 +166,11 @@ await apply_migrations(db, catalog_locations, previous=(initial_migration,))
 
 The executor checks the database against the supplied history, opens its own
 transaction, and verifies the resulting schema and foreign keys before commit.
-It applies simple edits directly and rebuilds tables for changes such as
-nullability and type changes. Pass `allow_destructive=True` after reviewing
-a table drop, column drop, or type change.
-
-This API handles structural steps in SQLite. It rejects batches containing
-data transformations, seeds, or verification steps. PostgreSQL execution is
-planned separately.
+SQLite applies simple edits directly and rebuilds tables for changes such as
+nullability and type changes. PostgreSQL uses native DDL. Pass
+`allow_destructive=True` after reviewing a table drop, column drop, or type
+change. Migration runners are serialized by SQLite's write transaction or a
+transaction-scoped advisory lock in the current PostgreSQL schema.
 
 For durable history, pass the complete ordered list of standalone Python
 migration files to `apply_pending()`.
@@ -190,6 +188,29 @@ A successful batch records its schema changes and UTC history timestamps in
 the same transaction. Use `apply_migrations()` when the caller manages
 applied history explicitly.
 
+### Transform and verify historical data
+
+`@transform`, `@seed`, and `@verify` run in declaration order during
+execution. The query exposes the schema at that step, even if current
+models have since changed. For example, add a nullable column, backfill
+it with `@transform`, verify the result, then make it required.
+
+```python
+from record import transform, verify
+
+@transform
+async def assign_shelves(query):
+    await query.books.where(shelf_code=None).update(shelf_code="UNSORTED")
+
+@verify
+async def all_books_have_shelves(query):
+    return not await query.books.where(shelf_code=None).exists
+```
+
+Historical relations support `where()`, `create()`, `update()`,
+`delete()`, and reading rows as dictionaries. A verification query is
+read-only and must return `True` for the batch to commit.
+
 ### Roll back applied migrations
 
 Pass the same ordered files to `rollback_migrations()` to reverse the most
@@ -206,9 +227,11 @@ an added column with no stored values, or remove a table with no rows.
 If reversing a change would discard data or Actum cannot infer a reversal,
 define structural `@rollback` steps alongside the forward migration. Actum
 runs them in reverse declaration order and checks that they restore the
-previous schema. Explicit destructive reversals require
-`allow_destructive=True`. A successful rollback removes the affected
-history entries so the files can be applied again.
+previous schema. A migration that transforms or seeds data requires an
+explicit reversal. Inside `@rollback`, call `query.data(async_function)`
+to schedule a historical data operation at that point in the reversal.
+Explicit destructive reversals require `allow_destructive=True`. A successful
+rollback removes the affected history entries so the files can be applied again.
 
 ## Run the examples
 

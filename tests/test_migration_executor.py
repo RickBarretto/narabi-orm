@@ -149,12 +149,18 @@ async def change_name_type(query):
         self.assertEqual(await sqlite_drift(database, previous), ())
         self.assertEqual(await database.execute("SELECT name FROM authors", fetch=True), [("Author",)])
 
-    async def test_data_steps_are_rejected_before_opening_the_database(self):
+    async def test_data_step_failure_rolls_back_structural_changes(self):
         mixed = migration("with_transform", """
+@migrate
+async def create_catalog(query):
+    async with query.create("authors") as table:
+        table.add("id", Primary[int])
+
 @transform
 async def update_rows(query):
-    raise AssertionError("Should not run until data migrations are supported")
+    raise RuntimeError("transform failed")
 """)
-        with self.assertRaisesRegex(MigrationError, "@transform execution is not supported"):
+        with self.assertRaisesRegex(RuntimeError, "transform failed"):
             await apply_migrations(self.database, mixed)
-        self.assertFalse(self.path.exists())
+        expected = await replay()
+        self.assertEqual(await sqlite_drift(self.database, expected), ())

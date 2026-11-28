@@ -1,4 +1,4 @@
-"""File checksums and durable SQLite migration history."""
+"""File checksums and durable migration history."""
 
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -11,7 +11,8 @@ from uuid import uuid4
 
 from ..database import Database, identifier
 from ..timestamps import decode_datetime, utc_now
-from .executor import MigrationError, _execute, _prepare, _require_sqlite
+from .errors import MigrationError
+from .executor import _execute, _migration_transaction, _prepare, _require_backend
 from .schema import Schema
 from .sqlite import HISTORY_TABLE
 
@@ -68,9 +69,14 @@ def _load(sources):
 
 
 async def _read(database):
-    exists = await database.execute(
-        "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?", (HISTORY_TABLE,), fetch=True,
-    )
+    if database.backend == "postgresql":
+        sql = (
+            "SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() "
+            "AND table_type = 'BASE TABLE' AND table_name = %s"
+        )
+    else:
+        sql = "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?"
+    exists = await database.execute(sql, (HISTORY_TABLE,), fetch=True)
     if not exists:
         return ()
     rows = await database.execute(
@@ -98,7 +104,7 @@ def _verify(history, sources):
 
 async def migration_history(database: Database) -> tuple[AppliedMigration, ...]:
     """Return recorded migrations in apply order."""
-    _require_sqlite(database)
+    _require_backend(database)
     async with database._operation():
         return await _read(database)
 
@@ -106,10 +112,10 @@ async def migration_history(database: Database) -> tuple[AppliedMigration, ...]:
 async def apply_pending(
     database: Database, *paths: str | Path, allow_destructive: bool = False,
 ) -> Schema:
-    """Apply an ordered list of migration files using durable SQLite history."""
-    _require_sqlite(database)
+    """Apply an ordered list of migration files using durable migration history."""
+    _require_backend(database)
     sources = _sources(paths)
-    async with database.transaction(_migration=True):
+    async with _migration_transaction(database):
         await database.execute(
             f"CREATE TABLE IF NOT EXISTS {_TABLE} ("
             "position INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, "
@@ -124,9 +130,10 @@ async def apply_pending(
             )
             await _execute(database, *plan)
         applied_at = utc_now().isoformat()
+        placeholders = ", ".join([database.placeholder] * 4)
         for number, source in enumerate(sources[boundary:], boundary + 1):
             await database.execute(
-                f"INSERT INTO {_TABLE} (position, name, checksum, applied_at) VALUES (?, ?, ?, ?)",
+                f"INSERT INTO {_TABLE} (position, name, checksum, applied_at) VALUES ({placeholders})",
                 (number, source.name, source.checksum, applied_at),
             )
     return plan[1]
