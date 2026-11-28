@@ -54,6 +54,16 @@ def _owned_transaction(context):
     return None
 
 
+class _SQLParameters(tuple):
+    def __repr__(self):
+        return "<redacted SQL parameters>"
+
+
+class _NamedSQLParameters(dict):
+    def __repr__(self):
+        return "<redacted SQL parameters>"
+
+
 class Database:
     def __init__(self, backend, database):
         if backend not in {"sqlite", "postgresql"}:
@@ -159,7 +169,8 @@ class Database:
                 return await self.execute(sql, params, fetch=fetch)
         async with transaction.connection.cursor() as cursor:
             if params:
-                await cursor.execute(sql, params)
+                binding = _NamedSQLParameters(params) if isinstance(params, dict) else _SQLParameters(params)
+                await cursor.execute(sql, binding)
             else:
                 await cursor.execute(sql)
             if fetch:
