@@ -3,7 +3,8 @@
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh
-python -m examples.features.migration_safety.app
+uv sync --no-install-project --extra sqlite
+uv run --no-sync python -m examples.features.migration_safety.app
 ```
 
 Two concurrent migrations produce one history entry. A later table drop requires explicit approval before it can run on the disposable database.

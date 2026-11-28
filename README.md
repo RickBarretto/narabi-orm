@@ -9,8 +9,8 @@ show data records, queries, and transactions in working scripts.
 Install Narabi from a checkout with Python 3.12 or later.
 
 ```sh
-python -m pip install '.[sqlite]'
-narabi init
+uv sync --extra sqlite
+uv run --extra sqlite narabi init
 ```
 
 Add the importable modules that declare your models to the configuration
@@ -331,13 +331,13 @@ and setup instructions.
 | [Maintenance ticket API](examples/domain/maintenance_api/README.md) | FastAPI, SQLite, soft deletion, and after-commit logging. |
 
 The [TOML schema quickstart](examples/toml_schema/app.py) uses the configured database.
-Install its SQLite dependency with `pip install -e '.[sqlite]'` and run these
-commands from the repository root.
+Run these commands from the repository root with uv.
 
 ```sh
-narabi schema examples/toml_schema/schema.toml --dialect sqlite > /tmp/narabi-schema.sql
+uv sync --no-install-project --extra sqlite
+uv run --no-sync python -m record schema examples/toml_schema/schema.toml --dialect sqlite > /tmp/narabi-schema.sql
 sqlite3 dev.sqlite3 < /tmp/narabi-schema.sql
-python -m examples.toml_schema.app
+uv run --no-sync python -m examples.toml_schema.app
 ```
 
 Run the example against a fresh database. The schema makes email addresses unique.
@@ -527,7 +527,12 @@ For pytest projects, install `.[test]` and add
 Request the `actum_db` fixture for a fresh SQLite database per test and apply
 the schema needed by the test.
 
-Run `python -m unittest discover -s tests -v`. Install the SQLite extra for
-the default suite. To run the PostgreSQL cases too, install the PostgreSQL
-extra and set `ACTUM_TEST_POSTGRES` to a disposable, empty test database.
-The tests create tables in that database.
+Run the test suite from the repository root:
+
+```sh
+uv sync --no-install-project --extra test --group examples
+uv run --no-sync --with pyright==1.1.408 python -m unittest discover -s tests -v
+```
+
+To run the PostgreSQL cases too, add `--extra postgresql` to the `uv sync` command
+and set `ACTUM_TEST_POSTGRES` to a disposable, empty test database.

@@ -16,5 +16,8 @@ sqlite = ["aiosqlite"]
 postgresql = ["psycopg[binary]"]
 test = ["aiosqlite", "pytest"]
 
+[dependency-groups]
+examples = ["fastapi", "httpx", "pydantic>=2", "uvicorn"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["record"]

@@ -3,7 +3,8 @@
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh
-python -m examples.features.database_configuration.app
+uv sync --no-install-project --extra sqlite
+uv run --no-sync python -m examples.features.database_configuration.app
 ```
 
 The configured path resolves relative to records.toml. A second Database opens independent storage.

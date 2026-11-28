@@ -1,10 +1,13 @@
 # Examples
 
-From the repository root, install Narabi with SQLite support on Python 3.12 or later.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and open a
+checkout of this repository. The example commands use Python 3.12 or later
+and run Narabi directly from source. uv installs the dependencies.
 
-```sh
-python -m pip install -e '.[sqlite]'
-```
+To see the examples on GitHub, open **Actions → Examples → Run workflow**.
+Open the run and expand the domain and feature steps to see their output.
+The workflow uses disposable SQLite databases and also runs on pull requests
+that change examples.
 
 ## Domain examples
 
@@ -64,4 +67,13 @@ Each feature has a standalone runnable demo and instructions.
 
 ## TOML schema quickstart
 
-See the [installation and running instructions](../README.md#run-the-examples).
+Run the quickstart from the repository root. It creates a disposable SQLite
+database, applies the TOML schema, and prints the saved user's email.
+
+```sh
+uv sync --no-install-project --extra sqlite
+uv run --no-sync python -m examples.toml_schema.demo
+```
+
+The [root README](../README.md#run-the-examples) also shows each step using
+the configured database.

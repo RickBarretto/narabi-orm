@@ -9,7 +9,8 @@ after each successful write.
 Run from this directory with Python 3.12+ and uv.
 
 ```sh
-uv run uvicorn app:app
+uv sync --project ../../.. --no-install-project --extra sqlite --group examples
+PYTHONPATH=../../.. uv run --project ../../.. --no-sync python -m uvicorn app:app
 ```
 
 Open [the API docs](http://127.0.0.1:8000/docs), or try the workflow from
@@ -34,10 +35,27 @@ The optional reporter is stored with the ticket and marked `Personal[str]`.
 The public response projection returns only the ticket ID, title, and
 resolution status. The debug log uses the redacted ticket representation.
 
+Define this shell function in the example directory to run the CLI from source.
+
 ```sh
-uv run narabi privacy inventory
-uv run narabi doctor
+narabi() {
+  uv sync --project ../../.. --no-install-project --extra sqlite --group examples &&
+    PYTHONPATH=../../.. uv run --project ../../.. --no-sync python -m record "$@"
+}
+```
+
+```sh
+narabi privacy inventory
+narabi doctor
 ```
 
 The inventory includes `app.Ticket.reporter`. Doctor reports connectivity
 without printing ticket data or SQL parameters.
+
+To print a sample create, list, and resolve workflow without starting a
+server, run this from the repository root:
+
+```sh
+uv sync --no-install-project --extra sqlite --group examples
+uv run --no-sync python -m examples.domain.maintenance_api.demo
+```

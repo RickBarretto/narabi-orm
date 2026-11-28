@@ -3,7 +3,8 @@
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh
-python -m examples.features.schema_drift.app
+uv sync --no-install-project --extra sqlite
+uv run --no-sync python -m examples.features.schema_drift.app
 ```
 
 A manual database edit is reported as drift and status exits unsuccessfully. The demo itself exits successfully after verifying the result.

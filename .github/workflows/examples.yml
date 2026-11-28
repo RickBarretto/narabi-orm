@@ -1,0 +1,41 @@
+name: Examples
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - examples/**
+      - record/**
+      - pyproject.toml
+      - uv.lock
+      - .github/workflows/examples.yml
+
+permissions:
+  contents: read
+
+jobs:
+  examples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      - run: uv sync --locked --no-install-project --extra test --group examples
+      - name: Library lending
+        run: uv run --no-sync python -m examples.domain.library_lending.app
+      - name: Supplier order import
+        run: uv run --no-sync python -m examples.domain.order_import.app
+      - name: Maintenance ticket API
+        run: uv run --no-sync python -m examples.domain.maintenance_api.demo
+      - name: TOML schema quickstart
+        run: uv run --no-sync python -m examples.toml_schema.demo
+      - name: Feature demos
+        run: |
+          for demo in examples/features/*/app.py; do
+            module="${demo%.py}"
+            echo "::group::$module"
+            uv run --no-sync python -m "${module//\//.}"
+            echo "::endgroup::"
+          done

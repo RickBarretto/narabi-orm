@@ -16,7 +16,8 @@ creates and cleans up its own temporary database.
 Run from this directory with Python 3.12+ and uv.
 
 ```sh
-uv run app.py
+uv sync --project ../../.. --no-install-project --extra sqlite
+PYTHONPATH=../../.. uv run --project ../../.. --no-sync python app.py
 ```
 
 
@@ -28,7 +29,8 @@ migration names after applying both files. Preview the initial schema without
 opening a database connection.
 
 ```sh
-uv run initial_migration.py
+uv sync --project ../../.. --no-install-project
+PYTHONPATH=../../.. uv run --project ../../.. --no-sync python initial_migration.py
 ```
 
 ## Try the migration CLI
@@ -36,23 +38,32 @@ uv run initial_migration.py
 From this directory, run the CLI against the disposable `library.sqlite3`
 configured in `pyproject.toml`.
 
+Define this shell function in the example directory to run the CLI from source.
+
 ```sh
-uv run narabi init
-uv run narabi diff
-uv run narabi migration create
-uv run narabi migrate --dry-run
-uv run narabi migrate
-uv run narabi history
-uv run narabi status
-uv run narabi console
+narabi() {
+  uv sync --project ../../.. --no-install-project --extra sqlite &&
+    PYTHONPATH=../../.. uv run --project ../../.. --no-sync python -m record "$@"
+}
+```
+
+```sh
+narabi init
+narabi diff
+narabi migration create
+narabi migrate --dry-run
+narabi migrate
+narabi history
+narabi status
+narabi console
 ```
 
 The two checked-in migrations already match the models, so `diff` and
 `migration create` report no changes. To generate a third migration, add
 an optional field such as `edition: str | None = None` to `Book`, then
-run `uv run narabi migration create add_edition`.
+run `narabi migration create add_edition`.
 
 In the console, enter `await Book.count` and `await Book.available[:5]`.
-Exit with Ctrl-D, then run `uv run narabi rollback` to undo the most recently
+Exit with Ctrl-D, then run `narabi rollback` to undo the most recently
 applied migration. A fresh database has no rows, so the shelf migration
 can be rolled back without losing catalog data.

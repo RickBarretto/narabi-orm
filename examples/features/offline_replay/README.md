@@ -3,7 +3,8 @@
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh
-python -m examples.features.offline_replay.app
+uv sync --no-install-project --extra sqlite
+uv run --no-sync python -m examples.features.offline_replay.app
 ```
 
 The schema is rendered from Python migration files without creating a database.

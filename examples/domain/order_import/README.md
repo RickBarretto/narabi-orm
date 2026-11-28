@@ -10,7 +10,8 @@ replaces the approved line items. The script uses no database.
 Run from this directory with Python 3.12+ and uv.
 
 ```sh
-uv run app.py
+uv sync --project ../../.. --no-install-project
+PYTHONPATH=../../.. uv run --project ../../.. --no-sync python app.py
 ```
 
 The script also creates a supplier contact. Its email appears in JSON and

@@ -3,7 +3,8 @@
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh
-python -m examples.features.diagnostics.app
+uv sync --no-install-project --extra sqlite
+uv run --no-sync python -m examples.features.diagnostics.app
 ```
 
 The diagnostic reports the backend, a successful connection check, and one discovered model.
