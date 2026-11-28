@@ -320,7 +320,9 @@ rollback removes the affected history entries so the files can be applied again.
 
 ## Run the examples
 
-See the [examples index](examples/README.md) for setup instructions.
+See the [examples index](examples/README.md) for a runnable demo of each
+feature. The domain examples below each have their own `pyproject.toml`
+and setup instructions.
 
 | Example | What it demonstrates |
 | --- | --- |
