@@ -44,6 +44,9 @@ Each feature has a standalone runnable demo and instructions.
 - [Soft deletion and restore](features/soft_deletion/README.md)
 - [Lifecycle hooks](features/lifecycle_hooks/README.md)
 
+### Migrations
+
+- [Offline migration replay](features/offline_replay/README.md)
 
 
 ## TOML schema quickstart

@@ -1,0 +1,11 @@
+# Offline migration replay
+
+From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
+
+```sh
+python -m examples.features.offline_replay.app
+```
+
+The schema is rendered from Python migration files without creating a database.
+
+In a configured project, use `narabi schema --dialect sqlite`.
