@@ -128,6 +128,17 @@ or `None`. `require(id)` raises `LookupError` when the ID is missing.
 either relation to load matching rows, or call its existing `.all()` method.
 A relation without an explicit `db=` uses the active database when executed.
 
+```python
+from record import it
+
+users = await User.where(it.active & it.email.contains("@example.com")).order_by(-it.id)
+```
+
+Combine comparisons with `&`, `|`, and `~`, using parentheses around
+comparisons. Expressions can be mixed with keyword filters. Use
+`.is_null()` and `.is_not_null()` for null checks. `.contains()` matches
+a case-sensitive, literal substring.
+
 Relations support `.first()`, `.count()`, and slices such as `User.all[10:20]`.
 Both methods respect the slice. Rows default to primary-key order. For
 `.order_by("field")`, ties are resolved by ascending primary key.

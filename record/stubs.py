@@ -13,6 +13,8 @@ from collections.abc import Mapping as _RecordMapping
 from typing import Any as _RecordAny, ClassVar as _RecordClassVar, Self as _RecordSelf
 from record import Database as _RecordDatabase, Relation as _RecordRelation
 from record import ValidationResult as _RecordValidation
+from record.expressions import Descending as _RecordDescending, Field as _RecordField
+from record.expressions import Predicate as _RecordPredicate
 """
 
 _RECORD_METHODS = """
@@ -28,7 +30,9 @@ def from_record(cls, source: object) -> _RecordSelf: ...
 _TABLE_METHODS = """
 all: _RecordClassVar[_RecordRelation[{model_name}]]
 @classmethod
-def where(cls, *, db: _RecordDatabase | None = None, **values: object) -> _RecordRelation[_RecordSelf]: ...
+def where(cls, *predicates: _RecordPredicate, db: _RecordDatabase | None = None, **values: object) -> _RecordRelation[_RecordSelf]: ...
+@classmethod
+def order_by(cls, name: str | _RecordField | _RecordDescending, *, descending: bool = False, db: _RecordDatabase | None = None) -> _RecordRelation[_RecordSelf]: ...
 @classmethod
 async def find(cls, value: {key_type}, *, db: _RecordDatabase | None = None) -> _RecordSelf | None: ...
 @classmethod

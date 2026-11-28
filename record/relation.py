@@ -6,6 +6,7 @@ from typing import Any, Generic, Self, TypeVar
 import attrs
 
 from .database import Database, default_database, identifier
+from .expressions import Descending, Field, Predicate, compile_predicate
 
 
 T = TypeVar("T")
@@ -21,18 +22,28 @@ class Relation(Generic[T]):
     ordering: tuple[str, bool] | None = None
     maximum: int | None = None
     offset: int = 0
+    expressions: tuple[Predicate, ...] = ()
 
     def _field(self, name):
         if name not in self.model._record_fields:
             raise ValueError(f"Unknown field: {name}")
         return identifier(name)
 
-    def where(self, **values: object) -> Self:
+    def where(self, *predicates: Predicate, **values: object) -> Self:
         for name in values:
             self._field(name)
-        return attrs.evolve(self, filters=self.filters + tuple(values.items()))
+        if any(not isinstance(predicate, Predicate) for predicate in predicates):
+            raise TypeError("where() expects query predicates")
+        return attrs.evolve(
+            self, filters=self.filters + tuple(values.items()),
+            expressions=self.expressions + predicates,
+        )
 
-    def order_by(self, name: str, *, descending: bool = False) -> Self:
+    def order_by(self, name: str | Field | Descending, *, descending: bool = False) -> Self:
+        if isinstance(name, Descending):
+            name, descending = name.field, True
+        if isinstance(name, Field):
+            name = name.name
         return attrs.evolve(self, ordering=(self._field(name), descending))
 
     def limit(self, amount: int) -> Self:
@@ -60,13 +71,19 @@ class Relation(Generic[T]):
         names = ", ".join(map(identifier, self.model._record_fields))
         sql = f"SELECT {names} FROM {self.model._record_table}"
         params = []
-        predicates = []
-        for name, value in self.filters:
-            if value is None:
-                predicates.append(f"{identifier(name)} IS NULL")
-            else:
-                predicates.append(f"{identifier(name)} = {database.placeholder}")
-                params.append(value)
+
+        def bind(value):
+            params.append(value)
+            return database.placeholder
+
+        predicates = [
+            f"{identifier(name)} IS NULL" if value is None else f"{identifier(name)} = {bind(value)}"
+            for name, value in self.filters
+        ]
+        predicates.extend(
+            compile_predicate(expression, self._field, bind, database.backend)
+            for expression in self.expressions
+        )
         if predicates:
             sql += " WHERE " + " AND ".join(predicates)
         primary = identifier(self.model._record_key)

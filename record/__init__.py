@@ -6,6 +6,7 @@ import attrs
 
 from .database import Database, default_database, identifier, use_database
 from .defaults import Factory, Now, UUID4, UUID7, configure_defaults
+from .expressions import it
 from .fields import AutoIncrement, Increment, Indexed, Length, Primary, Range, Unique, describe
 from .relation import Relation
 from .serialization import configure_serialization
@@ -15,7 +16,7 @@ from .validation import convert, normalize, validate
 __all__ = [
     "AutoIncrement", "Database", "Factory", "Increment", "Indexed", "Length", "Now",
     "Primary", "Range", "Relation", "UUID4", "UUID7", "Unique",
-    "FieldError", "ValidationError", "ValidationResult", "belongs_to", "convert", "has_many",
+    "FieldError", "ValidationError", "ValidationResult", "belongs_to", "convert", "has_many", "it",
     "normalize", "record", "table", "use_database", "validate",
 ]
 
@@ -157,8 +158,12 @@ def _persistent(cls, table, metadata):
         return result
 
     @classmethod
-    def where(cls, *, db=None, **values):
-        return Relation(cls, db).where(**values)
+    def where(cls, *predicates, db=None, **values):
+        return Relation(cls, db).where(*predicates, **values)
+
+    @classmethod
+    def order_by(cls, name, *, descending=False, db=None):
+        return Relation(cls, db).order_by(name, descending=descending)
 
     @classmethod
     async def find(cls, value, *, db=None):
@@ -253,6 +258,7 @@ def _persistent(cls, table, metadata):
     cls._record_from_row = from_row
     cls.all = _All()
     cls.where = where
+    cls.order_by = order_by
     cls.find = find
     cls.find_by = find_by
     cls.require = require

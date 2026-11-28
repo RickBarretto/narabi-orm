@@ -5,7 +5,7 @@ import tomllib
 import unittest
 
 from example import Post, User
-from record import Database, belongs_to, has_many, table
+from record import Database, belongs_to, has_many, it, table
 from record.fields import Primary
 from record.schema import generate_sql
 
@@ -61,6 +61,8 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await query.limit(0).all(), [])
         self.assertEqual(await User.where(db=database)[:1], [user])
         self.assertEqual(await User.where(db=database)[1:], [])
+        expression = (it.id >= user.id) & it.email.contains("updated") & it.active
+        self.assertEqual(await User.where(expression, db=database).order_by(-it.email), [user])
 
         post = Post(user_id=user.id, title="Hello")
         await post.save(db=database)
