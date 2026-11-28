@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel
 
-from record import Database, Increment, Length, Primary, ValidationError, after, normalize, table
+from record import Database, Increment, Length, Personal, Primary, ValidationError, after, normalize, table
 
 
 logger = logging.getLogger("uvicorn.error")
@@ -19,6 +19,7 @@ class Ticket:
     id: Primary[int] = Increment()
     title: Length[str, 3, 120]
     resolved: bool = False
+    reporter: Personal[str] | None = None
 
     @normalize("title")
     def trim(title):
@@ -31,15 +32,22 @@ class Ticket:
         else:
             status = "resolved" if self.resolved else "open"
         logger.info("Ticket %s committed (%s)", self.id, status)
+        logger.debug("Committed ticket: %r", self)
 
 
 class TicketRequest(BaseModel):
     title: str
+    reporter: str | None = None
 
 
-class TicketResponse(TicketRequest):
+class TicketResponse(BaseModel):
+    title: str
     id: int
     resolved: bool
+
+    @classmethod
+    def from_ticket(cls, ticket: Ticket):
+        return cls(id=ticket.id, title=ticket.title, resolved=ticket.resolved)
 
 
 def create_app(path: Path) -> FastAPI:
@@ -54,12 +62,16 @@ def create_app(path: Path) -> FastAPI:
                     id INTEGER PRIMARY KEY,
                     title TEXT NOT NULL,
                     resolved BOOLEAN NOT NULL,
-                    deleted_at TEXT
+                    deleted_at TEXT,
+                    reporter TEXT
                 )
                 """
             )
             columns = await database.execute("PRAGMA table_info(tickets)", fetch=True)
-            if not any(column[1] == "deleted_at" for column in columns):
+            names = {column[1] for column in columns}
+            if "reporter" not in names:
+                await database.execute("ALTER TABLE tickets ADD COLUMN reporter TEXT")
+            if "deleted_at" not in names:
                 await database.execute("ALTER TABLE tickets ADD COLUMN deleted_at TEXT")
         yield
 
@@ -77,29 +89,29 @@ def create_app(path: Path) -> FastAPI:
     @app.post("/tickets", status_code=201)
     async def create_ticket(request: TicketRequest) -> TicketResponse:
         try:
-            ticket = await Ticket.create(title=request.title, db=database)
+            ticket = await Ticket.create(title=request.title, reporter=request.reporter, db=database)
         except ValidationError as error:
             raise HTTPException(
                 status_code=422,
                 detail=[{"field": item.field, "message": item.message} for item in error.errors],
             ) from error
-        return TicketResponse.model_validate(ticket.to_dict())
+        return TicketResponse.from_ticket(ticket)
 
     @app.get("/tickets")
     async def list_open_tickets() -> list[TicketResponse]:
         tickets = await Ticket.where(db=database, resolved=False)
-        return [TicketResponse.model_validate(ticket.to_dict()) for ticket in tickets]
+        return [TicketResponse.from_ticket(ticket) for ticket in tickets]
 
     @app.get("/tickets/{ticket_id}")
     async def find_ticket(ticket_id: int) -> TicketResponse:
         ticket = await get_ticket(ticket_id)
-        return TicketResponse.model_validate(ticket.to_dict())
+        return TicketResponse.from_ticket(ticket)
 
     @app.patch("/tickets/{ticket_id}/resolve")
     async def resolve_ticket(ticket_id: int) -> TicketResponse:
         ticket = await get_ticket(ticket_id)
         await ticket.update(resolved=True)
-        return TicketResponse.model_validate(ticket.to_dict())
+        return TicketResponse.from_ticket(ticket)
 
     @app.delete("/tickets/{ticket_id}", status_code=204)
     async def archive_ticket(ticket_id: int) -> Response:
@@ -112,7 +124,7 @@ def create_app(path: Path) -> FastAPI:
     async def restore_ticket(ticket_id: int) -> TicketResponse:
         ticket = await get_ticket(ticket_id, include_archived=True)
         await ticket.restore()
-        return TicketResponse.model_validate(ticket.to_dict())
+        return TicketResponse.from_ticket(ticket)
 
     return app
 

@@ -20,11 +20,17 @@ class FastAPIExampleTests(unittest.IsolatedAsyncioTestCase):
                 async with AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test",
                 ) as client:
-                    response = await client.post("/tickets", json={"title": "  Replace light  "})
+                    with self.assertLogs("uvicorn.error", level="DEBUG") as create_log:
+                        response = await client.post("/tickets", json={
+                            "title": "  Replace light  ", "reporter": "reporter@example.com",
+                        })
+                    self.assertIn("reporter=<redacted>", "\n".join(create_log.output))
+                    self.assertNotIn("reporter@example.com", "\n".join(create_log.output))
                     self.assertEqual(response.status_code, 201)
                     ticket = response.json()
                     self.assertEqual(ticket["title"], "Replace light")
                     self.assertFalse(ticket["resolved"])
+                    self.assertNotIn("reporter", ticket)
                     url = f"/tickets/{ticket['id']}"
                     self.assertEqual((await client.get(url)).json(), ticket)
                     self.assertEqual((await client.get("/tickets")).json(), [ticket])
