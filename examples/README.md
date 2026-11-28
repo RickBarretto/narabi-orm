@@ -40,6 +40,7 @@ Each feature has a standalone runnable demo and instructions.
 - [Database configuration and selection](features/database_configuration/README.md)
 - [Transactions and rollback](features/transactions/README.md)
 - [Change tracking and refresh](features/change_tracking/README.md)
+- [Managed timestamps](features/timestamps/README.md)
 
 
 
