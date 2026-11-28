@@ -38,6 +38,18 @@ replacing the model's field values. Saving a table model validates the
 prepared values, raises `ValidationError` for invalid input, and applies
 the prepared values after a successful write.
 
+## Serialize records
+
+Use `record.to_dict()` for a JSON-compatible mapping and `record.to_json()`
+for a JSON string. Both include declared constructor fields and omit internal
+persistence state.
+
+`Model.from_dict(data)` reconstructs nested records and uses model defaults for
+omitted optional constructor arguments. Unknown keys and missing required fields
+raise errors. `Model.from_record(source)` copies the fields declared by the
+destination model, which makes it useful for building projections.
+Call `await model.validate()` to run validation on a reconstructed object.
+
 ## Run the example
 
 ```sh

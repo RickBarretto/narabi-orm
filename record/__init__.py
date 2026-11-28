@@ -5,6 +5,7 @@ import attrs
 
 from .database import Database, default_database, identifier, use_database
 from .fields import AutoIncrement, Indexed, Length, Primary, Range, Unique, describe
+from .serialization import configure_serialization
 from .validation import FieldError, ValidationError, ValidationResult, configure_validation
 from .validation import convert, normalize, validate
 
@@ -89,6 +90,7 @@ def record(model=None, *, table=None):
             return _persistent(cls, table, metadata)
         cls = attrs.define(cls, slots=False, auto_attribs=True)
         configure_validation(cls, metadata)
+        configure_serialization(cls, metadata)
         return cls
 
     return decorate if model is None else decorate(model)
@@ -113,7 +115,9 @@ def _persistent(cls, table, metadata):
     if automatic:
         setattr(cls, key, attrs.field(default=None, kw_only=True, alias=key))
     cls = attrs.define(cls, slots=False, auto_attribs=True)
-    prepare = configure_validation(cls, metadata, automatic_key=key if automatic else None)
+    automatic_key = key if automatic else None
+    prepare = configure_validation(cls, metadata, automatic_key=automatic_key)
+    configure_serialization(cls, metadata, automatic_key=automatic_key)
     names = tuple(field.name for field in attrs.fields(cls) if field.init)
     aliases = {field.name: field.alias for field in attrs.fields(cls) if field.init}
     cls._record_fields = names

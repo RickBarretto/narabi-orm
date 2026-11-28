@@ -1,0 +1,78 @@
+"""Map record fields to and from JSON-compatible data."""
+
+from collections.abc import Mapping
+from typing import Any, get_args
+
+import attrs
+from cattrs.preconf.json import make_converter
+
+
+_converter = make_converter()
+_missing = object()
+
+
+def configure_serialization(cls, metadata, *, automatic_key=None):
+    fields = {
+        field.name: field for field in attrs.fields(cls) if field.init
+    }
+
+    def unstructure(instance):
+        return {
+            name: _converter.unstructure(getattr(instance, name))
+            for name in fields
+        }
+
+    def structure(data, target):
+        if not isinstance(data, Mapping):
+            raise TypeError(f"{target.__name__}.from_dict expects a mapping")
+        if data.keys() - fields.keys():
+            raise ValueError(f"Unexpected fields for {target.__name__}")
+
+        values = {}
+        for name, attribute in fields.items():
+            value = data.get(name, _missing)
+            if value is _missing:
+                if attribute.default is attrs.NOTHING:
+                    raise ValueError(f"Missing field {target.__name__}.{name}")
+                continue
+            field = metadata[name]
+            try:
+                if value is None and (
+                    field.nullable or field.type in (Any, type(None))
+                    or type(None) in get_args(field.type) or name == automatic_key
+                ):
+                    values[attribute.alias] = None
+                elif value is None:
+                    raise TypeError("Field does not accept null")
+                else:
+                    values[attribute.alias] = _converter.structure(value, field.type)
+            except (TypeError, ValueError, KeyError, OverflowError, ExceptionGroup) as error:
+                raise ValueError(f"Invalid field {target.__name__}.{name}") from error
+        return target(**values)
+
+    _converter.register_unstructure_hook(cls, unstructure)
+    _converter.register_structure_hook(cls, structure)
+
+    def to_dict(self):
+        return _converter.unstructure(self)
+
+    def to_json(self):
+        return _converter.dumps(self)
+
+    @classmethod
+    def from_dict(cls, data):
+        return _converter.structure(data, cls)
+
+    @classmethod
+    def from_record(cls, source):
+        data = {}
+        for name in fields:
+            value = getattr(source, name, _missing)
+            if value is not _missing:
+                data[name] = _converter.unstructure(value)
+        return cls.from_dict(data)
+
+    cls.to_dict = to_dict
+    cls.to_json = to_json
+    cls.from_dict = from_dict
+    cls.from_record = from_record
