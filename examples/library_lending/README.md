@@ -30,16 +30,3 @@ opening a database connection.
 ```sh
 uv run initial_migration.py
 ```
-
-## Upgrade a populated catalog
-
-```sh
-uv run migrations_demo.py
-```
-
-The walkthrough previews the upgrade offline, starts with two older rows, then
-runs [a data migration](require_shelf_locations.py). It seeds a shelf lookup,
-backfills the missing shelf, verifies the data, and makes the shelf required.
-It prints migration history and drift, then runs the explicit rollback to
-restore both original shelf assignments. The rollback drops the example's
-shelf lookup table after removing its reference from the books table.
