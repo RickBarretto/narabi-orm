@@ -59,6 +59,8 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await query.count(), 1)
         self.assertEqual((await query.first()).email, user.email)
         self.assertEqual(await query.limit(0).all(), [])
+        self.assertEqual(await User.where(db=database)[:1], [user])
+        self.assertEqual(await User.where(db=database)[1:], [])
 
         post = Post(user_id=user.id, title="Hello")
         await post.save(db=database)

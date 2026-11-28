@@ -20,6 +20,7 @@ class Relation(Generic[T]):
     filters: tuple[tuple[str, object], ...] = ()
     ordering: tuple[str, bool] | None = None
     maximum: int | None = None
+    offset: int = 0
 
     def _field(self, name):
         if name not in self.model._record_fields:
@@ -39,6 +40,22 @@ class Relation(Generic[T]):
             raise ValueError("Limit must be a nonnegative integer")
         return attrs.evolve(self, maximum=amount)
 
+    def __getitem__(self, selection: slice) -> Self:
+        if not isinstance(selection, slice):
+            raise TypeError("Relations support slicing with start and stop")
+        if selection.step is not None and (type(selection.step) is not int or selection.step != 1):
+            raise ValueError("Relation slice step must be 1")
+        for bound in (selection.start, selection.stop):
+            if bound is not None and (type(bound) is not int or bound < 0):
+                raise ValueError("Relation slice bounds must be nonnegative integers")
+        start = selection.start if selection.start is not None else 0
+        stop = selection.stop
+        if self.maximum is not None:
+            start = min(start, self.maximum)
+            stop = self.maximum if stop is None else min(stop, self.maximum)
+        maximum = None if stop is None else max(0, stop - start)
+        return attrs.evolve(self, offset=self.offset + start, maximum=maximum)
+
     def _select(self, database: Database):
         names = ", ".join(map(identifier, self.model._record_fields))
         sql = f"SELECT {names} FROM {self.model._record_table}"
@@ -52,12 +69,19 @@ class Relation(Generic[T]):
                 params.append(value)
         if predicates:
             sql += " WHERE " + " AND ".join(predicates)
-        if self.ordering:
-            name, descending = self.ordering
-            sql += f" ORDER BY {name}" + (" DESC" if descending else " ASC")
+        primary = identifier(self.model._record_key)
+        name, descending = self.ordering if self.ordering is not None else (primary, False)
+        sql += f" ORDER BY {name}" + (" DESC" if descending else " ASC")
+        if name != primary:
+            sql += f", {primary} ASC"
         if self.maximum is not None:
             sql += f" LIMIT {database.placeholder}"
             params.append(self.maximum)
+        elif self.offset and database.backend == "sqlite":
+            sql += " LIMIT -1"
+        if self.offset:
+            sql += f" OFFSET {database.placeholder}"
+            params.append(self.offset)
         return sql, params
 
     def __await__(self) -> Generator[Any, None, list[T]]:

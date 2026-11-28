@@ -70,6 +70,7 @@ async def check() -> None:
     assert_type(await entry.children(db=None), list[Entry])
     assert_type(Entry.all, Relation[Entry])
     assert_type(await Entry.all, list[Entry])
+    assert_type(await Entry.all[1:3], list[Entry])
     assert_type(await Entry.where(title="first").limit(1), list[Entry])
     assert_type(await Entry.where(title="first").limit(1).all(), list[Entry])
 """

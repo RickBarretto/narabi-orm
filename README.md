@@ -128,7 +128,10 @@ or `None`. `require(id)` raises `LookupError` when the ID is missing.
 either relation to load matching rows, or call its existing `.all()` method.
 A relation without an explicit `db=` uses the active database when executed.
 
-Relations also support `.first()` and `.count()`. Both respect the query limit.
+Relations support `.first()`, `.count()`, and slices such as `User.all[10:20]`.
+Both methods respect the slice. Rows default to primary-key order. For
+`.order_by("field")`, ties are resolved by ascending primary key.
+Slices accept nonnegative bounds and a step of 1.
 `await user.delete()` returns whether a row was removed.
 
 A saved or loaded model has `persisted == True`. Its `changes` maps edited
