@@ -33,3 +33,9 @@ jobs:
         working-directory: examples/domain/library_lending
         run: PYTHONPATH="$GITHUB_WORKSPACE" uv run --project ../../.. --no-sync python -m narabi schema --dialect sqlite
       - run: uv run --no-sync --with pyright==1.1.408 python -m unittest discover -s tests -v
+      - name: Run the PostgreSQL library example
+        env:
+          DATABASE_URL: postgresql://narabi:narabi@localhost:5432/narabi_demo
+        run: |
+          docker exec "${{ job.services.postgres.id }}" createdb -U narabi narabi_demo
+          uv run --no-sync python -m examples.domain.library_lending.postgresql

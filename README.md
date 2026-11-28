@@ -335,7 +335,7 @@ and setup instructions.
 | Example | What it demonstrates |
 | --- | --- |
 | [Supplier order import](examples/domain/order_import/README.md) | Nested records, validation, JSON, and a field-change hook without a database. |
-| [Library lending](examples/domain/library_lending/README.md) | SQLite queries, eager loading, automatic timestamps, and rollback. |
+| [Library lending](examples/domain/library_lending/README.md) | SQLite and PostgreSQL migrations, eager loading, automatic timestamps, and rollback. |
 | [Maintenance ticket API](examples/domain/maintenance_api/README.md) | FastAPI, SQLite, soft deletion, and after-commit logging. |
 
 The [TOML schema quickstart](examples/toml_schema/app.py) uses the configured database.
@@ -357,6 +357,9 @@ To use `[prod]`, install `.[postgresql]`, set `DATABASE_URL` to your PostgreSQL
 connection string, and set `NARABI_ENV=prod`. Generate the PostgreSQL schema
 with `--dialect postgresql` and apply it with `psql`. Either profile can use
 either backend. SQLite paths are relative to the settings file.
+
+The [PostgreSQL library demo](examples/domain/library_lending/README.md#run-against-postgresql)
+uses `DATABASE_URL` to connect, apply migrations, and save and load an author.
 
 In Python, pass `db=Database("sqlite", "my.sqlite3")` to record operations, or
 call `use_database(db)` once to set the default for the process. The explicit

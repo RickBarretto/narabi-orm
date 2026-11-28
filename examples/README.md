@@ -12,7 +12,7 @@ that change examples.
 ## Domain examples
 
 - [Library lending](domain/library_lending/README.md)
-  Build a book catalog, query available copies, and roll back a cancelled checkout.
+  Build and query a book catalog in SQLite, or save and load an author in PostgreSQL.
 - [Maintenance ticket API](domain/maintenance_api/README.md)
   Serve a ticket workflow with FastAPI, including archiving and a public response that omits reporter details.
 - [Supplier order import](domain/order_import/README.md)

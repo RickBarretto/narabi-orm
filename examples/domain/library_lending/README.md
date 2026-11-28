@@ -21,7 +21,7 @@ PYTHONPATH=../../.. uv run --project ../../.. --no-sync python app.py
 ```
 
 
-The app uses `apply_pending()` to bootstrap the temporary database from
+The app uses `apply_pending()` to bootstrap the catalog from
 [the initial Python migration](initial_migration.py) and
 [the shelf locations migration](catalog_locations.py). The second migration
 adds an optional shelf code and an index. The app prints the recorded
@@ -32,6 +32,22 @@ opening a database connection.
 uv sync --project ../../.. --no-install-project
 PYTHONPATH=../../.. uv run --project ../../.. --no-sync python initial_migration.py
 ```
+
+## Run against PostgreSQL
+
+Use an empty development database. From the repository root, run these
+commands with your PostgreSQL connection string.
+
+```sh
+uv sync --no-install-project --extra postgresql
+export DATABASE_URL='postgresql://user:password@localhost:5432/narabi_demo'
+uv run --no-sync python -m examples.domain.library_lending.postgresql
+```
+
+The [script](postgresql.py) connects with `Database("postgresql", dsn)`,
+applies the catalog migrations, and saves and loads an author. It prints
+`Ursula K. Le Guin` and leaves the row in your database. Each run adds one
+author.
 
 ## Try the migration CLI
 
