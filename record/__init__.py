@@ -10,6 +10,7 @@ from .defaults import Factory, Now, UUID4, UUID7, configure_defaults
 from .expressions import it
 from .fields import AutoIncrement, Increment, Indexed, Length, Primary, Range, Ref, Unique
 from .lifecycle import after, before, configure_lifecycle, on
+from .migrations import migrate, rollback, seed, transform, verify
 from .references import ReferenceField, clear_relationship_cache, field_value, model_fields, register_model
 from .relation import Relation
 from .relationships import has_many, relationship_field
@@ -24,7 +25,8 @@ __all__ = [
     "AutoIncrement", "Database", "Factory", "Increment", "Indexed", "Length", "Now",
     "Primary", "Range", "Ref", "Relation", "UUID4", "UUID7", "Unique",
     "FieldError", "ValidationError", "ValidationResult", "belongs_to", "convert", "has_many", "it",
-    "after", "before", "normalize", "on", "record", "scope", "table", "use_database", "validate",
+    "after", "before", "migrate", "normalize", "on", "record", "rollback", "scope",
+    "seed", "table", "transform", "use_database", "validate", "verify",
 ]
 
 

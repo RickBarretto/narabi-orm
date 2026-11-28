@@ -88,6 +88,19 @@ Pyright uses the sibling stub for imports. When it checks the original model
 source, bracket-style annotations such as `Length[str, 1, 120]` can still
 produce diagnostics.
 
+## Replay Python migrations offline
+
+Define structural changes in a Python module with `@migrate` and
+`async with query.create("table_name")`. To reconstruct a schema, import
+the migration modules and pass them to `await record.migrations.replay(...)`
+in migration order. Call `schema.to_sql("sqlite")` or
+`schema.to_sql("postgresql")` to inspect the resulting schema.
+
+Structural steps should produce the same declarations on every run. Offline
+replay executes those steps and skips data transformations, seeds, verification,
+and rollback handlers. Only import migration modules you trust. See the
+[library example](examples/library_lending/README.md) for a runnable preview.
+
 ## Run the examples
 
 Each example has its own `pyproject.toml` and instructions.
