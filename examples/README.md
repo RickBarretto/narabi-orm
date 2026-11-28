@@ -30,6 +30,7 @@ Each feature has a standalone runnable demo and instructions.
 - [Query filters and expressions](features/filtering/README.md)
 - [Ordering and pagination](features/pagination/README.md)
 - [Query aggregates](features/aggregates/README.md)
+- [Composable query scopes](features/scopes/README.md)
 
 
 
