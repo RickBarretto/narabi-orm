@@ -5,16 +5,16 @@ from uuid import uuid4
 
 
 class PostgreSQLMigrationIntegrationTests(unittest.IsolatedAsyncioTestCase):
-    @unittest.skipUnless(os.getenv("ACTUM_TEST_POSTGRES"), "requires a PostgreSQL test database")
+    @unittest.skipUnless(os.getenv("NARABI_TEST_POSTGRES"), "requires a PostgreSQL test database")
     async def test_applies_tracks_and_rolls_back_the_library_schema(self):
         from psycopg.conninfo import make_conninfo
 
-        from record import Database
-        from record.database import identifier
-        from record.migrations import apply_pending, migration_history, postgresql_drift, rollback_migrations
+        from narabi import Database
+        from narabi.database import identifier
+        from narabi.migrations import apply_pending, migration_history, postgresql_drift, rollback_migrations
 
-        dsn = os.environ["ACTUM_TEST_POSTGRES"]
-        name = f"actum_migrations_{uuid4().hex}"
+        dsn = os.environ["NARABI_TEST_POSTGRES"]
+        name = f"narabi_migrations_{uuid4().hex}"
         namespace = identifier(name)
         owner = Database("postgresql", dsn)
         await owner.execute(f"CREATE SCHEMA {namespace}")

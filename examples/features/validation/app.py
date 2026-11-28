@@ -8,7 +8,7 @@ Use normalize for canonical forms and convert for changes of type.
 
 import asyncio
 
-from record import Length, Range, convert, normalize, record, validate
+from narabi import Length, Range, convert, normalize, record, validate
 
 
 @record

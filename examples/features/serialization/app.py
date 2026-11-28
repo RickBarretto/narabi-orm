@@ -6,7 +6,7 @@ structured data.
 A smaller record class makes a useful projection when callers need only selected fields.
 """
 
-from record import record
+from narabi import record
 
 
 @record

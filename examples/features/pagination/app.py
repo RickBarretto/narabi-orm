@@ -6,7 +6,7 @@ Apply a stable ordering before slicing so pages are reproducible for the same da
 """
 
 from examples.features._support import Item, run_demo
-from record import it
+from narabi import it
 
 async def demo(db):
     page = await Item.where(db=db).order_by(-it.quantity)[1:3]

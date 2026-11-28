@@ -13,7 +13,7 @@ MODELS = """
 from __future__ import annotations
 
 from datetime import datetime
-from record import Factory, Increment, Length, Now, Primary, Ref, Relation, has_many, it, record, scope, table
+from narabi import Factory, Increment, Length, Now, Primary, Ref, Relation, has_many, it, record, scope, table
 
 def label() -> str:
     return "test"
@@ -62,7 +62,7 @@ from typing import assert_type
 from datetime import datetime
 from decimal import Decimal
 from models import Entry, Note, Summary, label
-from record import Relation, ValidationResult, it
+from narabi import Relation, ValidationResult, it
 
 async def check() -> None:
     summary = Summary("Ada", tags=["test"])
@@ -140,7 +140,7 @@ class StubTests(unittest.TestCase):
 
     def generate(self):
         result = subprocess.run(
-            [sys.executable, "-B", "-m", "record", "stubs", "models"],
+            [sys.executable, "-B", "-m", "narabi", "stubs", "models"],
             cwd=self.directory, env={**os.environ, "PYTHONPATH": str(ROOT)},
             capture_output=True, check=True, text=True,
         )

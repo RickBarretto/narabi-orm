@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from record import Database, Increment, Primary, Ref, Relation, ValidationError, has_many, it, scope, table
+from narabi import Database, Increment, Primary, Ref, Relation, ValidationError, has_many, it, scope, table
 
 
 @table(name="books")

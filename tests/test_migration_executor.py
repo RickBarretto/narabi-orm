@@ -5,13 +5,13 @@ from types import ModuleType
 import unittest
 
 from examples.domain.library_lending import catalog_locations, initial_migration
-from record import Database
-from record.migrations import MigrationError, apply_migrations, replay, sqlite_drift
+from narabi import Database
+from narabi.migrations import MigrationError, apply_migrations, replay, sqlite_drift
 
 
 def migration(name, body):
     module = ModuleType(name)
-    source = "from record import Primary, migrate, transform\n\n" + body
+    source = "from narabi import Primary, migrate, transform\n\n" + body
     exec(compile(source, name, "exec"), vars(module))
     return module
 

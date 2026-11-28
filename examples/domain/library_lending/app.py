@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from record import (
+from narabi import (
     Database,
     Increment,
     Length,
@@ -31,7 +31,7 @@ from record import (
     scope,
     table,
 )
-from record.migrations import apply_pending, migration_history
+from narabi.migrations import apply_pending, migration_history
 
 
 @table(name="authors")

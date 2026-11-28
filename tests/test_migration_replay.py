@@ -1,7 +1,7 @@
 from types import ModuleType
 import unittest
 
-from record.migrations.replay import replay
+from narabi.migrations.replay import replay
 
 
 class MigrationReplayTests(unittest.IsolatedAsyncioTestCase):
@@ -9,7 +9,7 @@ class MigrationReplayTests(unittest.IsolatedAsyncioTestCase):
         first = ModuleType("first_migration")
         exec(
             """
-from record.migrations.decorators import migrate, rollback, seed, transform, verify
+from narabi.migrations.decorators import migrate, rollback, seed, transform, verify
 
 @migrate
 async def z_create_authors(query):
@@ -45,7 +45,7 @@ alias = z_create_authors
         second.imported = first.z_create_authors
         exec(
             """
-from record.migrations.decorators import migrate
+from narabi.migrations.decorators import migrate
 
 @migrate
 async def create_books(query):
@@ -63,7 +63,7 @@ async def create_books(query):
         module = ModuleType("broken_migration")
         exec(
             """
-from record.migrations.decorators import migrate
+from narabi.migrations.decorators import migrate
 
 @migrate
 async def create_books(query):
@@ -86,7 +86,7 @@ async def create_books(query):
         first = ModuleType("books_migration")
         exec(
             """
-from record.migrations.decorators import migrate
+from narabi.migrations.decorators import migrate
 
 @migrate
 async def create_books(query):
@@ -98,8 +98,8 @@ async def create_books(query):
         second = ModuleType("authors_migration")
         exec(
             """
-from record import Primary
-from record.migrations.decorators import migrate
+from narabi import Primary
+from narabi.migrations.decorators import migrate
 
 @migrate
 async def create_authors(query):

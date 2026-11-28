@@ -12,8 +12,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from record import Database, Increment, Primary, Ref, Relation, has_many, it, scope, table
-from record.migrations import schema_from_models
+from narabi import Database, Increment, Primary, Ref, Relation, has_many, it, scope, table
+from narabi.migrations import schema_from_models
 
 
 @table
@@ -85,7 +85,7 @@ def cli(root, *args, input=None, check=True):
     # Use the module entry point so the demos also work directly from a checkout.
     repository = str(Path(__file__).resolve().parents[2])
     result = subprocess.run(
-        [sys.executable, "-m", "record", *args], cwd=root, text=True,
+        [sys.executable, "-m", "narabi", *args], cwd=root, text=True,
         input=input, capture_output=True, check=check,
         env={**os.environ, "PYTHONPATH": os.pathsep.join(
             filter(None, (repository, os.environ.get("PYTHONPATH")))

@@ -1,4 +1,4 @@
-from record import Increment, Personal, Primary, table
+from narabi import Increment, Personal, Primary, table
 
 
 @table

@@ -2,12 +2,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from record import Database
-from record.migrations import MigrationError, apply_pending, migration_history
+from narabi import Database
+from narabi.migrations import MigrationError, apply_pending, migration_history
 
 
 _INITIAL = """
-from record import Primary, migrate, seed
+from narabi import Primary, migrate, seed
 
 @migrate
 async def create_users(query):
@@ -36,7 +36,7 @@ class HistoricalMigrationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_backfill_and_verify_before_requiring_historical_column(self):
         upgrade = self.write("0002_add_role.py", """
-from record import migrate, transform, verify
+from narabi import migrate, transform, verify
 
 @migrate
 async def add_role(query):
@@ -70,7 +70,7 @@ async def require_role(query):
     async def test_data_queries_decode_values_and_bind_historical_names(self):
         records = self.write("0002_settings.py", """
 from datetime import UTC, datetime
-from record import Primary, migrate, seed, verify
+from narabi import Primary, migrate, seed, verify
 
 STAMP = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -102,7 +102,7 @@ async def check_settings(query):
     async def test_failed_verification_rolls_back_data_schema_and_history(self):
         await apply_pending(self.database, self.initial)
         upgrade = self.write("0002_rejected.py", """
-from record import migrate, transform, verify
+from narabi import migrate, transform, verify
 
 @migrate
 async def alter_users(query):
@@ -125,7 +125,7 @@ async def reject_upgrade(query):
 
     async def test_verify_cannot_write(self):
         upgrade = self.write("0002_mutating_check.py", """
-from record import verify
+from narabi import verify
 
 @verify
 async def mutate_users(query):
@@ -138,7 +138,7 @@ async def mutate_users(query):
 
     async def test_transform_cannot_access_columns_from_future_steps(self):
         upgrade = self.write("0002_early_read.py", """
-from record import migrate, transform
+from narabi import migrate, transform
 
 @transform
 async def read_early(query):
@@ -156,7 +156,7 @@ async def add_role(query):
     async def test_child_task_cannot_escape_the_migration_transaction(self):
         upgrade = self.write("0002_child_task.py", """
 import asyncio
-from record import transform
+from narabi import transform
 
 @transform
 async def update_outside_task(query):
@@ -168,7 +168,7 @@ async def update_outside_task(query):
 
     async def test_verify_cannot_reuse_an_earlier_write_query(self):
         upgrade = self.write("0002_escaped_relation.py", """
-from record import transform, verify
+from narabi import transform, verify
 
 previous_step = None
 

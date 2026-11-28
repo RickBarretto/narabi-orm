@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from record import Database, Length, Personal, Private, Sensitive, record
+from narabi import Database, Length, Personal, Private, Sensitive, record
 
 
 @record

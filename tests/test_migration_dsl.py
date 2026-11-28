@@ -1,10 +1,10 @@
 from datetime import datetime
 import unittest
 
-from record import Indexed, Primary, Unique
-from record.migrations.decorators import migrate, rollback, seed, transform, verify
-from record.migrations.dsl import StructuralQuery
-from record.migrations.schema import Column, Index, Reference, Schema, Table
+from narabi import Indexed, Primary, Unique
+from narabi.migrations.decorators import migrate, rollback, seed, transform, verify
+from narabi.migrations.dsl import StructuralQuery
+from narabi.migrations.schema import Column, Index, Reference, Schema, Table
 
 
 class MigrationDSLTests(unittest.IsolatedAsyncioTestCase):

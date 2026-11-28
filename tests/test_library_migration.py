@@ -6,8 +6,8 @@ import unittest
 from unittest.mock import patch
 
 from examples.domain.library_lending import app, catalog_locations, initial_migration
-from record import Database
-from record.migrations import replay
+from narabi import Database
+from narabi.migrations import replay
 
 
 class LibraryMigrationTests(unittest.IsolatedAsyncioTestCase):

@@ -4,7 +4,7 @@ import json
 import unittest
 from datetime import datetime, timezone
 
-from record import AutoIncrement, Length, Primary, record, table
+from narabi import AutoIncrement, Length, Primary, record, table
 
 
 @record

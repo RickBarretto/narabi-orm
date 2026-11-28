@@ -7,7 +7,7 @@ application boundary.
 """
 
 from examples.features._support import run_demo
-from record import Increment, Primary, table
+from narabi import Increment, Primary, table
 
 
 @table.timestamps

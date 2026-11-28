@@ -138,7 +138,7 @@ async def _rebuild(database, edit):
             "SELECT seq FROM sqlite_sequence WHERE name = ?", (after.name,), fetch=True,
         )
 
-    temporary_name = f"_actum_rebuild_{uuid4().hex}"
+    temporary_name = f"_narabi_rebuild_{uuid4().hex}"
     temporary = identifier(temporary_name)
     create, = _table_sql(replace(after, name=temporary_name, indexes=()), "sqlite")
     await database.execute(create)

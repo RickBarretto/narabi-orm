@@ -74,9 +74,9 @@ class Database:
         self._active = ContextVar("record_connection", default=None)
 
     @classmethod
-    def from_config(cls, path="records.toml", *, profile=None):
+    def from_config(cls, path="narabi.toml", *, profile=None):
         path = Path(path).resolve()
-        profile = profile or os.getenv("RECORDS_ENV", "dev")
+        profile = profile or os.getenv("NARABI_ENV", "dev")
         settings = tomllib.loads(path.read_text(encoding="utf-8"))[profile]
         backend = settings.get("backend", "sqlite")
         target = (
@@ -193,7 +193,7 @@ def default_database():
         return transaction.database
     if _default is not None:
         return _default
-    key = (Path.cwd(), os.getenv("RECORDS_ENV", "dev"))
+    key = (Path.cwd(), os.getenv("NARABI_ENV", "dev"))
     if key not in _configured:
         _configured[key] = Database.from_config(profile=key[1])
     return _configured[key]

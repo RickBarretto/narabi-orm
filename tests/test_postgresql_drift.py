@@ -5,9 +5,9 @@ import os
 import unittest
 from uuid import uuid4
 
-from record.database import Database, identifier
-from record.migrations.postgresql import normalize_check, postgresql_drift
-from record.migrations.schema import Column, Index, Reference, Schema, Table
+from narabi.database import Database, identifier
+from narabi.migrations.postgresql import normalize_check, postgresql_drift
+from narabi.migrations.schema import Column, Index, Reference, Schema, Table
 
 
 _EXPECTED = Schema((
@@ -147,10 +147,10 @@ class PostgreSQLDriftTests(unittest.IsolatedAsyncioTestCase):
 
 
 class PostgreSQLDriftIntegrationTests(unittest.IsolatedAsyncioTestCase):
-    @unittest.skipUnless(os.getenv("ACTUM_TEST_POSTGRES"), "requires a PostgreSQL test database")
+    @unittest.skipUnless(os.getenv("NARABI_TEST_POSTGRES"), "requires a PostgreSQL test database")
     async def test_inspects_actual_catalog_in_current_schema(self):
-        database = Database("postgresql", os.environ["ACTUM_TEST_POSTGRES"])
-        namespace = identifier(f"actum_drift_{uuid4().hex}")
+        database = Database("postgresql", os.environ["NARABI_TEST_POSTGRES"])
+        namespace = identifier(f"narabi_drift_{uuid4().hex}")
 
         class Cleanup(Exception):
             pass

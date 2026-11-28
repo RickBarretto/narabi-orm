@@ -13,7 +13,7 @@ payloads.
 import asyncio
 from datetime import datetime
 
-from record import Factory, Length, Now, Personal, Private, Range, UUID4, on, record, validate
+from narabi import Factory, Length, Now, Personal, Private, Range, UUID4, on, record, validate
 
 
 @record

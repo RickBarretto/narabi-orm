@@ -1,7 +1,7 @@
 from dataclasses import FrozenInstanceError
 import unittest
 
-from record.migrations.schema import Column, Index, Reference, Schema, Table
+from narabi.migrations.schema import Column, Index, Reference, Schema, Table
 
 
 class MigrationSchemaTests(unittest.TestCase):

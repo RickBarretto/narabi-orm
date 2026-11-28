@@ -1,3 +1,4 @@
+from contextlib import chdir
 from datetime import UTC, datetime
 import os
 from pathlib import Path
@@ -7,9 +8,9 @@ import unittest
 from unittest.mock import patch
 
 from examples.toml_schema.app import Post, User
-from record import Database, belongs_to, has_many, it, record, table
-from record.fields import Primary
-from record.schema import generate_sql
+from narabi import Database, belongs_to, has_many, it, record, table
+from narabi.fields import Primary
+from narabi.schema import generate_sql
 
 
 SCHEMA = tomllib.loads(
@@ -125,7 +126,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(draft.created_at)
         self.assertIsNone(draft.updated_at)
 
-        with patch("record.utc_now", side_effect=[created, updated, cancelled, cancelled]):
+        with patch("narabi.utc_now", side_effect=[created, updated, cancelled, cancelled]):
             await draft.save(db=database)
             self.assertEqual((draft.created_at, draft.updated_at), (created, created))
             draft.created_at = cancelled
@@ -182,17 +183,19 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         with TemporaryDirectory() as directory:
             await self.exercise_backend(Database("sqlite", Path(directory) / "test.sqlite3"))
 
-    @unittest.skipUnless(os.getenv("ACTUM_TEST_POSTGRES"), "requires an empty PostgreSQL test database")
+    @unittest.skipUnless(os.getenv("NARABI_TEST_POSTGRES"), "requires an empty PostgreSQL test database")
     async def test_postgresql(self):
-        await self.exercise_backend(Database("postgresql", os.environ["ACTUM_TEST_POSTGRES"]))
+        await self.exercise_backend(Database("postgresql", os.environ["NARABI_TEST_POSTGRES"]))
 
     def test_config_profiles(self):
         with TemporaryDirectory() as directory:
-            path = Path(directory) / "records.toml"
+            path = Path(directory) / "narabi.toml"
             path.write_text('[dev]\ndatabase="dev.db"\n[prod]\ndatabase="prod.db"\n')
             for profile in ("dev", "prod"):
                 database = Database.from_config(path, profile=profile)
                 self.assertEqual(database.database, path.parent / f"{profile}.db")
+            with chdir(directory), patch.dict(os.environ, {"NARABI_ENV": "prod"}):
+                self.assertEqual(Database.from_config().database, path.parent / "prod.db")
 
 
 if __name__ == "__main__":

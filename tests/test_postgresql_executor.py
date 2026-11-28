@@ -2,8 +2,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from record.migrations.postgres_executor import apply_postgresql_edit, finish_postgresql_edits
-from record.migrations.schema import Column, Index, Reference, Table
+from narabi.migrations.postgres_executor import apply_postgresql_edit, finish_postgresql_edits
+from narabi.migrations.schema import Column, Index, Reference, Table
 
 
 class PostgreSQLExecutorTests(unittest.IsolatedAsyncioTestCase):
@@ -61,7 +61,7 @@ class PostgreSQLExecutorTests(unittest.IsolatedAsyncioTestCase):
             SimpleNamespace(kind="u", fields=("capacity",), name="custom unique", check=None),
             SimpleNamespace(kind="c", fields=("capacity",), name="custom check", check="(capacity <> '')"),
         )
-        with patch("record.migrations.postgres_executor.constraints", return_value=catalog_rows):
+        with patch("narabi.migrations.postgres_executor.constraints", return_value=catalog_rows):
             await apply_postgresql_edit(self.database, edit)
         self.assertEqual(self.statements()[1:], [
             'ALTER TABLE "shelves" DROP CONSTRAINT "custom unique"',

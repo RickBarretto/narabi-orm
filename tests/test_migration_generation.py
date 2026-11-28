@@ -4,9 +4,9 @@ from types import ModuleType
 import unittest
 
 from examples.domain.library_lending import catalog_locations, initial_migration
-from record import Database
-from record.migrations import diff, generate_migration, preview_sql, replay, sqlite_drift
-from record.migrations.schema import Column, Index, Reference, Schema, Table
+from narabi import Database
+from narabi.migrations import diff, generate_migration, preview_sql, replay, sqlite_drift
+from narabi.migrations.schema import Column, Index, Reference, Schema, Table
 
 
 def generated_module(name, changes):

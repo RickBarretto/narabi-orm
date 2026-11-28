@@ -1,6 +1,6 @@
 """Add shelf locations to the lending catalog."""
 
-from record import migrate
+from narabi import migrate
 
 
 @migrate

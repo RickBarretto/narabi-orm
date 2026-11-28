@@ -9,8 +9,8 @@ from asyncio import run
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from record import Database
-from record.migrations import apply_pending
+from narabi import Database
+from narabi.migrations import apply_pending
 
 
 async def main():

@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import unittest
 
-from record import Length, Primary, Unique, record, table
-from record.fields import Field, describe
+from narabi import Length, Primary, Unique, record, table
+from narabi.fields import Field, describe
 
 
 class RecordTests(unittest.TestCase):

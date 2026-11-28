@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import AsyncMock
 
-from record import (
+from narabi import (
     AutoIncrement, Length, Primary, Range, ValidationError, convert, normalize,
     record, table, validate,
 )

@@ -3,7 +3,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from record import Database, Primary, Relation, it, record, scope, table
+from narabi import Database, Primary, Relation, it, record, scope, table
 
 
 @table
@@ -37,7 +37,7 @@ class RelationTests(unittest.IsolatedAsyncioTestCase):
             execute = AsyncMock(return_value=[(1, "Ada", True)])
 
         database = RecordingDatabase()
-        with patch("record.relation.default_database", return_value=database) as resolve:
+        with patch("narabi.relation.default_database", return_value=database) as resolve:
             root = Entry.all
             filtered = root.where(active=True)
             explicit = Entry.where(db=database, active=True)
@@ -192,7 +192,7 @@ class RelationTests(unittest.IsolatedAsyncioTestCase):
             execute = AsyncMock(return_value=[(4, "Ada", True)])
 
         database = RecordingDatabase()
-        with patch("record.relation.default_database", return_value=database) as resolve:
+        with patch("narabi.relation.default_database", return_value=database) as resolve:
             implicit = Entry.enabled.recent.since(2, inclusive=False)
             base = Entry.where(db=database, name="Ada")
             explicit = base.since(2).enabled
@@ -232,7 +232,7 @@ class RelationTests(unittest.IsolatedAsyncioTestCase):
         class Missing:
             other: str
 
-        with patch("record.relation.default_database") as resolve:
+        with patch("narabi.relation.default_database") as resolve:
             with self.assertRaisesRegex(ValueError, "Unknown field: other"):
                 await Entry.select(Missing)
             with self.assertRaisesRegex(TypeError, "non-persistent"):

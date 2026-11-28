@@ -9,7 +9,7 @@ requires-python = ">=3.12"
 dependencies = ["attrs>=23.2", "cattrs>=24.1", "cyclopts>=4,<5"]
 
 [project.scripts]
-narabi = "record.cli:main"
+narabi = "narabi.cli:main"
 
 [project.optional-dependencies]
 sqlite = ["aiosqlite"]
@@ -20,4 +20,4 @@ test = ["aiosqlite", "pytest"]
 examples = ["fastapi", "httpx", "pydantic>=2", "uvicorn"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["record"]
+packages = ["narabi"]

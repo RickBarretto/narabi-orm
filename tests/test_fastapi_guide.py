@@ -64,7 +64,7 @@ class FastAPIExampleTests(unittest.IsolatedAsyncioTestCase):
         from httpx import ASGITransport, AsyncClient
 
         from examples.domain.maintenance_api.app import create_app
-        from record import Database
+        from narabi import Database
 
         with TemporaryDirectory() as directory:
             path = Path(directory) / "tickets.sqlite3"

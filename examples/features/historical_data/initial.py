@@ -1,4 +1,4 @@
-from record import Primary, migrate, seed, transform, verify
+from narabi import Primary, migrate, seed, transform, verify
 
 
 @migrate

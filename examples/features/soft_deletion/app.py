@@ -7,7 +7,7 @@ Use with_deleted to look up archived rows. destroy() permanently removes the row
 """
 
 from examples.features._support import run_demo
-from record import Increment, Primary, table
+from narabi import Increment, Primary, table
 
 
 @table.soft_delete

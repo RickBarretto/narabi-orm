@@ -138,7 +138,7 @@ def generate_migration(changes: Iterable[Change]) -> str:
     source = [
         "from datetime import datetime",
         "",
-        "from record import Primary, Unique, migrate",
+        "from narabi import Primary, Unique, migrate",
         "",
         "",
         "@migrate",

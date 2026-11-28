@@ -56,7 +56,7 @@ def _load(sources):
     modules = []
     try:
         for source in sources:
-            module = ModuleType(f"_actum_migration_{uuid4().hex}")
+            module = ModuleType(f"_narabi_migration_{uuid4().hex}")
             module.__file__ = str(source.path)
             modules.append(module)
             sys.modules[module.__name__] = module

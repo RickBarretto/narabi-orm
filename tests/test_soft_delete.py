@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from record import Database, Increment, Primary, Ref, Relation, has_many, table
+from narabi import Database, Increment, Primary, Ref, Relation, has_many, table
 
 
 @table.soft_delete(name="soft_folders")

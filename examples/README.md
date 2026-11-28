@@ -32,7 +32,7 @@ with:
 ```sh
 uv sync --no-install-project --extra sqlite
 cd examples/features/migration_apply
-PYTHONPATH=../../.. uv run --project ../../.. --no-sync python -m record migrate --dry-run
+PYTHONPATH=../../.. uv run --project ../../.. --no-sync python -m narabi migrate --dry-run
 ```
 
 ### Models and data

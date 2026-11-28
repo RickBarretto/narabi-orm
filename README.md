@@ -69,7 +69,7 @@ checks configuration, model discovery, and database connectivity.
 Use `@record` for data objects and `@table` for models backed by a database.
 
 ```python
-from record import Primary, record, table
+from narabi import Primary, record, table
 
 @record
 class UserSummary:
@@ -127,7 +127,7 @@ for a JSON string. Both omit internal persistence state and fields marked
 ### Classify fields
 
 ```python
-from record import Personal, Private, Sensitive, record
+from narabi import Personal, Private, Sensitive, record
 
 @record
 class SupplierContact:
@@ -177,7 +177,7 @@ produce diagnostics.
 
 Define structural changes in a Python module with `@migrate` and
 `async with query.create("table_name")`. To reconstruct a schema, import
-the migration modules and pass them to `await record.migrations.replay(...)`
+the migration modules and pass them to `await narabi.migrations.replay(...)`
 in migration order. Call `schema.to_sql("sqlite")` or
 `schema.to_sql("postgresql")` to inspect the resulting schema.
 
@@ -200,7 +200,7 @@ models they reference. The adapter uses table fields, keys, references, managed
 timestamps, and field-level indexes and uniqueness.
 
 ```python
-from record.migrations import diff, replay, schema_from_models
+from narabi.migrations import diff, replay, schema_from_models
 
 history = await replay(initial_migration, catalog_locations)
 pending = diff(history, schema_from_models(Author, Book))
@@ -212,7 +212,7 @@ for a confirmed column rename. If you intentionally remove and add fields in
 the same table, pass `allow_drop_add=True`.
 
 Use `await sqlite_drift(db, history)` or `await postgresql_drift(db, history)`
-from `record.migrations` to compare a live schema with replayed history. The
+from `narabi.migrations` to compare a live schema with replayed history. The
 inspectors support the table, column, reference, index, and check definitions
 Narabi generates. Unsupported definitions, such as partial indexes, produce
 an error. PostgreSQL checks the current schema.
@@ -223,7 +223,7 @@ Pass a diff to `generate_migration()` to get editable Python source. Save the
 source as the next module in your application's migration history.
 
 ```python
-from record.migrations import generate_migration, preview_sql
+from narabi.migrations import generate_migration, preview_sql
 
 source = generate_migration(pending)
 preview = preview_sql(pending, "sqlite")
@@ -238,12 +238,12 @@ ordering dependent operations.
 
 ## Apply migrations
 
-Use `await apply_migrations(db, *migration_modules)` from `record.migrations`
+Use `await apply_migrations(db, *migration_modules)` from `narabi.migrations`
 to bootstrap an empty SQLite database or PostgreSQL schema. For an upgrade,
 pass the already-applied modules as `previous`, in their original order.
 
 ```python
-from record.migrations import apply_migrations
+from narabi.migrations import apply_migrations
 
 await apply_migrations(db, initial_migration)
 await apply_migrations(db, catalog_locations, previous=(initial_migration,))
@@ -261,7 +261,7 @@ For durable history, pass the complete ordered list of standalone Python
 migration files to `apply_pending()`.
 
 ```python
-from record.migrations import apply_pending, migration_history
+from narabi.migrations import apply_pending, migration_history
 
 await apply_pending(db, "migrations/0001_catalog.py", "migrations/0002_shelves.py")
 applied = await migration_history(db)
@@ -281,7 +281,7 @@ models have since changed. For example, add a nullable column, backfill
 it with `@transform`, verify the result, then make it required.
 
 ```python
-from record import transform, verify
+from narabi import transform, verify
 
 @transform
 async def assign_shelves(query):
@@ -302,7 +302,7 @@ Pass the same ordered files to `rollback_migrations()` to reverse the most
 recent migration. Set `steps` to reverse more than one in the same transaction.
 
 ```python
-from record.migrations import rollback_migrations
+from narabi.migrations import rollback_migrations
 
 await rollback_migrations(db, "migrations/0001_catalog.py", "migrations/0002_shelves.py")
 ```
@@ -335,7 +335,7 @@ Run these commands from the repository root with uv.
 
 ```sh
 uv sync --no-install-project --extra sqlite
-uv run --no-sync python -m record schema examples/toml_schema/schema.toml --dialect sqlite > /tmp/narabi-schema.sql
+uv run --no-sync python -m narabi schema examples/toml_schema/schema.toml --dialect sqlite > /tmp/narabi-schema.sql
 sqlite3 dev.sqlite3 < /tmp/narabi-schema.sql
 uv run --no-sync python -m examples.toml_schema.app
 ```
@@ -344,9 +344,9 @@ Run the example against a fresh database. The schema makes email addresses uniqu
 
 ## Database settings
 
-[records.toml](records.toml) defaults to `[dev]`, which uses a local SQLite file.
+[narabi.toml](narabi.toml) defaults to `[dev]`, which uses a local SQLite file.
 To use `[prod]`, install `.[postgresql]`, set `DATABASE_URL` to your PostgreSQL
-connection string, and set `RECORDS_ENV=prod`. Generate the PostgreSQL schema
+connection string, and set `NARABI_ENV=prod`. Generate the PostgreSQL schema
 with `--dialect postgresql` and apply it with `psql`. Either profile can use
 either backend. SQLite paths are relative to the settings file.
 
@@ -444,7 +444,7 @@ either relation to load matching rows, or call its existing `.all()` method.
 A relation without an explicit `db=` uses the active database when executed.
 
 ```python
-from record import it
+from narabi import it
 
 users = await User.where(it.active & it.email.contains("@example.com")).order_by(-it.id)
 ```
@@ -523,8 +523,8 @@ complete example.
 ## Run the checks
 
 For pytest projects, install `.[test]` and add
-`pytest_plugins = ["record.pytest"]` to your top-level `conftest.py`.
-Request the `actum_db` fixture for a fresh SQLite database per test and apply
+`pytest_plugins = ["narabi.pytest"]` to your top-level `conftest.py`.
+Request the `narabi_db` fixture for a fresh SQLite database per test and apply
 the schema needed by the test.
 
 Run the test suite from the repository root:
@@ -535,4 +535,4 @@ uv run --no-sync --with pyright==1.1.408 python -m unittest discover -s tests -v
 ```
 
 To run the PostgreSQL cases too, add `--extra postgresql` to the `uv sync` command
-and set `ACTUM_TEST_POSTGRES` to a disposable, empty test database.
+and set `NARABI_TEST_POSTGRES` to a disposable, empty test database.

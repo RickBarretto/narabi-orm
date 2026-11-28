@@ -6,7 +6,7 @@ Use an after-commit hook when a side effect should happen only after the write c
 """
 
 from examples.features._support import run_demo
-from record import Increment, Primary, after, before, on, table
+from narabi import Increment, Primary, after, before, on, table
 
 events = []
 

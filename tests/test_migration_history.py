@@ -6,12 +6,12 @@ import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 
-from record import Database
-from record.migrations import MigrationError, apply_pending, migration_history, sqlite_drift
+from narabi import Database
+from narabi.migrations import MigrationError, apply_pending, migration_history, sqlite_drift
 
 
 INITIAL = """
-from record import Primary, migrate
+from narabi import Primary, migrate
 
 @migrate
 async def create_books(query):
@@ -21,7 +21,7 @@ async def create_books(query):
 """
 
 SHELF = """
-from record import migrate
+from narabi import migrate
 
 @migrate
 async def add_shelf(query):
@@ -87,7 +87,7 @@ class MigrationHistoryTests(unittest.IsolatedAsyncioTestCase):
         entries = await migration_history(self.database)
         await self.database.execute("INSERT INTO books VALUES (1, 'Earthsea')")
         third = self.write("0003_require_shelf.py", """
-from record import migrate
+from narabi import migrate
 
 @migrate
 async def require_shelf(query):
@@ -114,7 +114,7 @@ async def require_shelf(query):
 
     async def test_concurrent_runners_apply_a_file_only_once(self):
         seeded = self.write("0002_seed.py", """
-from record import seed
+from narabi import seed
 
 @seed
 async def add_book(query):

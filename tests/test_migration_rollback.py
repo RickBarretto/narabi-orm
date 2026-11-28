@@ -2,12 +2,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from record import Database, rollback
-from record.migrations import MigrationError, apply_pending, migration_history, rollback_migrations, sqlite_drift
+from narabi import Database, rollback
+from narabi.migrations import MigrationError, apply_pending, migration_history, rollback_migrations, sqlite_drift
 
 
 INITIAL = """
-from record import Primary, migrate
+from narabi import Primary, migrate
 
 @migrate
 async def create_catalog(query):
@@ -17,7 +17,7 @@ async def create_catalog(query):
 """
 
 LOCATIONS = """
-from record import migrate
+from narabi import migrate
 
 @migrate
 async def add_shelf(query):
@@ -58,7 +58,7 @@ class MigrationRollbackTests(unittest.IsolatedAsyncioTestCase):
         original = await apply_pending(self.database, self.first)
         await self.database.execute("INSERT INTO books VALUES (1, 'Earthsea')")
         second = self.write("0002_rename.py", """
-from record import migrate, rollback
+from narabi import migrate, rollback
 
 @migrate
 async def rename_title(query):
@@ -99,7 +99,7 @@ async def stage_title(query):
 
     async def test_irreversible_forward_edit_needs_explicit_rollback(self):
         destructive = self.write("0003_drop_shelf.py", """
-from record import migrate
+from narabi import migrate
 
 @migrate
 async def drop_shelf(query):
@@ -116,7 +116,7 @@ async def drop_shelf(query):
         original = await apply_pending(self.database, self.first)
         await self.database.execute("INSERT INTO books VALUES (1, 'Earthsea')")
         renamed = self.write("0002_rename.py", """
-from record import migrate
+from narabi import migrate
 
 @migrate
 async def rename_title(query):
@@ -129,7 +129,7 @@ async def rename_title(query):
 
     async def test_explicit_rollback_must_restore_the_previous_schema(self):
         incorrect = self.write("0002_incorrect.py", LOCATIONS + """
-from record import rollback
+from narabi import rollback
 
 @rollback
 async def wrong_undo(query):
@@ -152,7 +152,7 @@ async def wrong_undo(query):
 
     async def test_data_migration_requires_an_explicit_reversal(self):
         changed = self.write("0002_data.py", """
-from record import transform
+from narabi import transform
 
 @transform
 async def rename_book(query):
@@ -171,7 +171,7 @@ async def rename_book(query):
         await apply_pending(self.database, self.first)
         await self.database.execute("INSERT INTO books VALUES (1, 'Draft title')")
         changed = self.write("0002_data.py", """
-from record import migrate, rollback, transform
+from narabi import migrate, rollback, transform
 
 @migrate
 async def change_column(query):

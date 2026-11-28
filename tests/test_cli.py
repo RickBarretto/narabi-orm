@@ -15,7 +15,7 @@ class CLITests(unittest.TestCase):
 
             def cli(*args, input=None, code=0):
                 process = subprocess.run(
-                    [sys.executable, "-m", "record", *args], cwd=root, input=input,
+                    [sys.executable, "-m", "narabi", *args], cwd=root, input=input,
                     env={**os.environ, "PYTHONPATH": pythonpath},
                     capture_output=True, text=True, timeout=15,
                 )
@@ -30,7 +30,7 @@ class CLITests(unittest.TestCase):
             ))
             models = root / "models.py"
             models.write_text(
-                "from record import Increment, Personal, Primary, table\n"
+                "from narabi import Increment, Personal, Primary, table\n"
                 "@table\n"
                 "class Entry:\n"
                 "    id: Primary[int] = Increment()\n"

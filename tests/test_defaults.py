@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from unittest.mock import patch
 from uuid import RFC_4122, UUID
 
-from record import AutoIncrement, Factory, Increment, Now, Primary, UUID4, UUID7, record, table
+from narabi import AutoIncrement, Factory, Increment, Now, Primary, UUID4, UUID7, record, table
 
 
 @record
@@ -39,7 +39,7 @@ class DefaultsTests(unittest.TestCase):
 
     def test_uuid_defaults_have_expected_versions_and_timestamp(self):
         milliseconds = 1_800_000_000_000
-        with patch("record.defaults.time_ns", return_value=milliseconds * 1_000_000):
+        with patch("narabi.defaults.time_ns", return_value=milliseconds * 1_000_000):
             first = Entry("first")
             second = Entry.from_dict({"label": "second"})
 

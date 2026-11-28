@@ -2,7 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from record import Database, Increment, Length, Primary, ValidationError, after, before, normalize, on, table, validate
+from narabi import Database, Increment, Length, Primary, ValidationError, after, before, normalize, on, table, validate
 
 
 class LifecycleTests(unittest.IsolatedAsyncioTestCase):

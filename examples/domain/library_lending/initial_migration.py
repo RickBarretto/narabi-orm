@@ -3,8 +3,8 @@
 import asyncio
 import sys
 
-from record import Primary, migrate
-from record.migrations import replay
+from narabi import Primary, migrate
+from narabi.migrations import replay
 
 
 @migrate

@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel
 
-from record import Database, Increment, Length, Personal, Primary, ValidationError, after, normalize, table
+from narabi import Database, Increment, Length, Personal, Primary, ValidationError, after, normalize, table
 
 
 logger = logging.getLogger("uvicorn.error")

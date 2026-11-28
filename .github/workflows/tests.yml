@@ -9,18 +9,18 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_USER: actum
-          POSTGRES_PASSWORD: actum
-          POSTGRES_DB: actum_test
+          POSTGRES_USER: narabi
+          POSTGRES_PASSWORD: narabi
+          POSTGRES_DB: narabi_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U actum -d actum_test"
+          --health-cmd "pg_isready -U narabi -d narabi_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
     env:
-      ACTUM_TEST_POSTGRES: postgresql://actum:actum@localhost:5432/actum_test
+      NARABI_TEST_POSTGRES: postgresql://narabi:narabi@localhost:5432/narabi_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,8 +28,8 @@ jobs:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
       - run: uv sync --locked --no-install-project --extra postgresql --extra test --group examples
-      - run: uv run --no-sync python -m record --help
+      - run: uv run --no-sync python -m narabi --help
       - name: Replay the library schema from source
         working-directory: examples/domain/library_lending
-        run: PYTHONPATH="$GITHUB_WORKSPACE" uv run --project ../../.. --no-sync python -m record schema --dialect sqlite
+        run: PYTHONPATH="$GITHUB_WORKSPACE" uv run --project ../../.. --no-sync python -m narabi schema --dialect sqlite
       - run: uv run --no-sync --with pyright==1.1.408 python -m unittest discover -s tests -v

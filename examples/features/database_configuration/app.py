@@ -1,26 +1,26 @@
-"""Inputs: A records.toml profile specifies a relative SQLite filename.
+"""Inputs: A narabi.toml profile specifies a relative SQLite filename.
 
 Output: The script confirms the resolved path and that a second Database has no tables.
 
-Relative database paths are resolved next to records.toml.
+Relative database paths are resolved next to narabi.toml.
 """
 
 from asyncio import run
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from record import Database, use_database
+from narabi import Database, use_database
 
 
 async def main():
     with TemporaryDirectory() as directory:
         root = Path(directory)
-        config = root / "records.toml"
+        config = root / "narabi.toml"
         config.write_text('[demo]\ndatabase = "demo.sqlite3"\n')
         db = Database.from_config(config, profile="demo")
         assert db.database == root / "demo.sqlite3"
         use_database(db)
-        from record.database import default_database
+        from narabi.database import default_database
 
         assert default_database() is db
         other = Database("sqlite", root / "other.sqlite3")

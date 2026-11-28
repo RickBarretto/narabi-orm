@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import asyncio
 
-from record import belongs_to, has_many, table
-from record.fields import Increment, Primary
+from narabi import belongs_to, has_many, table
+from narabi.fields import Increment, Primary
 
 
 @table

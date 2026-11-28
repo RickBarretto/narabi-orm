@@ -1,4 +1,4 @@
-from record import migrate
+from narabi import migrate
 
 
 @migrate

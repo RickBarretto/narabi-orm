@@ -7,7 +7,7 @@ Increment() lets the database assign the primary key when the row is inserted.
 
 from examples.features._support import Item, run_demo
 
-from record import record
+from narabi import record
 
 
 @record

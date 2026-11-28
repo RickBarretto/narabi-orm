@@ -3,9 +3,9 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from examples.domain.library_lending import catalog_locations, initial_migration
-from record import Database
-from record.migrations import replay, sqlite_drift
-from record.migrations.schema import Column, Index, Schema, Table
+from narabi import Database
+from narabi.migrations import replay, sqlite_drift
+from narabi.migrations.schema import Column, Index, Schema, Table
 
 
 class SQLiteDriftTests(unittest.IsolatedAsyncioTestCase):

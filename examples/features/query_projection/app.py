@@ -8,7 +8,7 @@ Use a projection to fetch just the fields a list or response actually needs.
 
 from examples.features._support import Item, run_demo
 
-from record import record
+from narabi import record
 
 
 @record

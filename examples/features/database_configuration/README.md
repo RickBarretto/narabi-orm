@@ -9,4 +9,4 @@ uv sync --no-install-project --extra sqlite
 uv run --no-sync python -m examples.features.database_configuration.app
 ```
 
-The configured path resolves relative to records.toml. A second Database opens independent storage.
+The configured path resolves relative to narabi.toml. A second Database opens independent storage.

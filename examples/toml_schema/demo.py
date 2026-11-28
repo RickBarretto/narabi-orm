@@ -16,8 +16,8 @@ import sqlite3
 from tempfile import TemporaryDirectory
 import tomllib
 
-from record import Database, use_database
-from record.schema import generate_sql
+from narabi import Database, use_database
+from narabi.schema import generate_sql
 
 from .app import main
 

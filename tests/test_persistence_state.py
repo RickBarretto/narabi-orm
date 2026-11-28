@@ -2,7 +2,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from record import Database, Increment, Length, Primary, ValidationError, table
+from narabi import Database, Increment, Length, Primary, ValidationError, table
 
 
 @table(name="entries")
