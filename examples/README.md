@@ -32,6 +32,7 @@ Each feature has a standalone runnable demo and instructions.
 - [Query aggregates](features/aggregates/README.md)
 - [Composable query scopes](features/scopes/README.md)
 - [References and relationships](features/relationships/README.md)
+- [Eager loading](features/eager_loading/README.md)
 
 
 
