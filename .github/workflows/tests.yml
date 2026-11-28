@@ -1,0 +1,36 @@
+name: Tests
+
+on: [push, pull_request]
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: actum
+          POSTGRES_PASSWORD: actum
+          POSTGRES_DB: actum_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U actum -d actum_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ACTUM_TEST_POSTGRES: postgresql://actum:actum@localhost:5432/actum_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip wheel --no-deps --wheel-dir dist .
+      - run: |
+          wheel=$(realpath dist/actum-*.whl)
+          python -m pip install "${wheel}[sqlite,postgresql]" fastapi httpx
+          cd "$RUNNER_TEMP"
+          python -c 'from record import Database, record'
+          python -m record schema "$GITHUB_WORKSPACE/schema.toml" --dialect sqlite
+      - run: python -m unittest discover -s tests -v

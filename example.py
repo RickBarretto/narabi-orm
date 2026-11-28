@@ -26,7 +26,6 @@ class Post:
 
     @belongs_to
     async def user(self) -> User:
-        # Same as belongs_to(User, via="user_id")
         pass
 
 

@@ -5,13 +5,42 @@ import tomllib
 import unittest
 
 from example import Post, User
-from record import Database
+from record import Database, belongs_to, has_many, record
+from record.fields import Primary
 from record.schema import generate_sql
 
 
 SCHEMA = tomllib.loads(
     (Path(__file__).resolve().parents[1] / "schema.toml").read_text()
 )
+
+
+@record(table="accounts")
+class Member:
+    code: Primary[str]
+
+    @has_many
+    async def badges(self) -> list["Badge"]:
+        pass
+
+    @has_many(via="reviewer")
+    async def reviews(self) -> list["Badge"]:
+        pass
+
+
+@record
+class Badge:
+    id: Primary[int]
+    account_code: str
+    reviewer: str
+
+    @belongs_to
+    async def member(self) -> Member:
+        pass
+
+    @belongs_to
+    async def missing(self) -> User:
+        pass
 
 
 class IntegrationTests(unittest.IsolatedAsyncioTestCase):
@@ -49,6 +78,25 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         user_id = user.id
         self.assertTrue(await user.delete())
         self.assertIsNone(await User.find(user_id, db=database))
+
+    async def test_relationship_inference(self):
+        with TemporaryDirectory() as directory:
+            db = Database("sqlite", Path(directory) / "relationships.sqlite3")
+            await db.execute("CREATE TABLE accounts (code TEXT PRIMARY KEY)")
+            await db.execute(
+                "CREATE TABLE badge (id INTEGER PRIMARY KEY, account_code TEXT, reviewer TEXT)"
+            )
+            owner = Member(code="owner")
+            reviewer = Member(code="reviewer")
+            badge = Badge(id=1, account_code=owner.code, reviewer=reviewer.code)
+            await owner.save(db=db)
+            await reviewer.save(db=db)
+            await badge.save(db=db)
+            self.assertEqual(await owner.badges(), [badge])
+            self.assertEqual(await badge.member(), owner)
+            self.assertEqual(await reviewer.reviews(), [badge])
+            with self.assertRaisesRegex(ValueError, "Could not find a field linking Badge to User"):
+                await badge.missing()
 
     async def test_sqlite(self):
         with TemporaryDirectory() as directory:
