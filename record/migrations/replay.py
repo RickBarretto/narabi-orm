@@ -27,7 +27,8 @@ async def replay_steps(query, steps):
         try:
             await step(query)
         except Exception as error:
-            error.add_note(f"While replaying {module.__name__}.{step.__name__}")
+            location = getattr(module, "__file__", module.__name__)
+            error.add_note(f"While replaying {location}.{step.__name__}")
             raise
     query.schema.validate()
     return query.schema

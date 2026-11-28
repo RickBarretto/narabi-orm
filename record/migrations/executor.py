@@ -13,7 +13,7 @@ from .dsl import StructuralQuery
 from .preview import _index_sql, _table_sql
 from .replay import migration_steps, replay, replay_steps
 from .schema import Schema, Table
-from .sqlite import sqlite_drift
+from .sqlite import HISTORY_TABLE, sqlite_drift
 
 
 class MigrationError(RuntimeError):
@@ -189,32 +189,48 @@ async def _apply_edit(database, edit):
         await _rebuild(database, edit)
 
 
-async def apply_migrations(
-    database: Database, *modules: ModuleType,
-    previous: Iterable[ModuleType] = (), allow_destructive: bool = False,
-) -> Schema:
-    """Apply structural migration modules transactionally to SQLite."""
+def _require_sqlite(database):
     if database.backend != "sqlite":
         raise MigrationError("Migration execution currently supports SQLite")
+
+
+async def _prepare(modules, previous, *, allow_destructive):
     existing = await replay(*previous)
     steps = list(migration_steps(modules))
     for module, step, kind in steps:
         if kind not in ("migrate", "rollback"):
-            raise MigrationError(f"{module.__name__}.{step.__name__}: @{kind} execution is not supported yet")
+            location = getattr(module, "__file__", module.__name__)
+            raise MigrationError(f"{location}.{step.__name__}: @{kind} execution is not supported yet")
 
     query = _RecordingQuery(existing)
     desired = await replay_steps(query, steps)
+    names = [table.name for table in existing.tables] + [edit.name for edit in query.edits]
+    if any(name.casefold() == HISTORY_TABLE for name in names):
+        raise MigrationError(f"The table {HISTORY_TABLE!r} is reserved for migration history")
     for edit in query.edits:
         if edit.destructive and not allow_destructive:
             raise MigrationError(f"{edit.name}: destructive migration requires allow_destructive=True")
+    return existing, desired, query.edits
 
+
+async def _execute(database, existing, desired, edits):
+    if await sqlite_drift(database, existing):
+        raise MigrationError("Live SQLite schema differs from the supplied migration history")
+    for edit in edits:
+        await _apply_edit(database, edit)
+    if await database.execute("PRAGMA foreign_key_check", fetch=True):
+        raise MigrationError("Migration would leave broken SQLite foreign keys")
+    if await sqlite_drift(database, desired):
+        raise MigrationError("SQLite migration did not produce the replayed schema")
+
+
+async def apply_migrations(
+    database: Database, *modules: ModuleType,
+    previous: Iterable[ModuleType] = (), allow_destructive: bool = False,
+) -> Schema:
+    """Apply structural migration modules with caller-supplied history."""
+    _require_sqlite(database)
+    plan = await _prepare(modules, previous, allow_destructive=allow_destructive)
     async with database.transaction(_migration=True):
-        if await sqlite_drift(database, existing):
-            raise MigrationError("Live SQLite schema differs from the supplied migration history")
-        for edit in query.edits:
-            await _apply_edit(database, edit)
-        if await database.execute("PRAGMA foreign_key_check", fetch=True):
-            raise MigrationError("Migration would leave broken SQLite foreign keys")
-        if await sqlite_drift(database, desired):
-            raise MigrationError("SQLite migration did not produce the replayed schema")
-    return desired
+        await _execute(database, *plan)
+    return plan[1]

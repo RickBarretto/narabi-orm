@@ -171,8 +171,24 @@ nullability and type changes. Pass `allow_destructive=True` after reviewing
 a table drop, column drop, or type change.
 
 This API handles structural steps in SQLite. It rejects batches containing
-data transformations, seeds, or verification steps. Automatic migration
-history and PostgreSQL execution are planned separately.
+data transformations, seeds, or verification steps. PostgreSQL execution is
+planned separately.
+
+For durable history, pass the complete ordered list of standalone Python
+migration files to `apply_pending()`.
+
+```python
+from record.migrations import apply_pending, migration_history
+
+await apply_pending(db, "migrations/0001_catalog.py", "migrations/0002_shelves.py")
+applied = await migration_history(db)
+```
+
+Each file's stem identifies the migration. The executor verifies the names,
+order, and SHA-256 checksums of applied files before running the pending files.
+A successful batch records its schema changes and UTC history timestamps in
+the same transaction. Use `apply_migrations()` when the caller manages
+applied history explicitly.
 
 ## Run the examples
 

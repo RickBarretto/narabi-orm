@@ -7,6 +7,9 @@ from .diff import Change, diff
 from .schema import Column, Index, Reference, Schema, Table
 
 
+HISTORY_TABLE = "_actum_migrations"
+
+
 _TYPES = {"INTEGER": "integer", "TEXT": "text", "BOOLEAN": "boolean", "REAL": "real"}
 _TOKENS = re.compile(
     r"""--[^\n]*|/\*.*?\*/|'(?:''|[^'])*'|"(?:""|[^"])*"|\[[^\]]*\]|`(?:``|[^`])*`|[A-Za-z_][\w$]*|[()]""",
@@ -120,7 +123,8 @@ async def sqlite_drift(database: Database, expected: Schema) -> tuple[Change, ..
     async with database._operation():
         rows = await database.execute(
             "SELECT name, sql FROM sqlite_schema WHERE type = 'table' "
-            "AND name NOT GLOB 'sqlite_*' ORDER BY name", fetch=True,
+            "AND name NOT GLOB 'sqlite_*' AND lower(name) <> ? ORDER BY name",
+            (HISTORY_TABLE,), fetch=True,
         )
         for name, sql in rows:
             tables.append(await _table(database, name, sql, datetime_columns))
