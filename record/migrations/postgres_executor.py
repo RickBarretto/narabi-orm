@@ -1,0 +1,239 @@
+"""Apply structural edits using PostgreSQL DDL."""
+
+from collections import Counter
+from dataclasses import dataclass, replace
+
+from ..database import identifier
+from ..schema import _field_sql
+from .diff import _indexes
+from .errors import MigrationError
+from .postgresql import constraints, normalize_check
+from .preview import _index_sql, _table_sql
+from .schema import Column, Reference
+
+
+@dataclass(frozen=True, slots=True)
+class _ForeignKey:
+    table: str
+    column: str
+    reference: Reference
+
+
+async def finish_postgresql_edits(database, deferred):
+    for key in deferred:
+        reference = key.reference
+        await database.execute(
+            f"ALTER TABLE {identifier(key.table)} ADD FOREIGN KEY ({identifier(key.column)}) "
+            f"REFERENCES {identifier(reference.table)} ({identifier(reference.field)})"
+        )
+    deferred.clear()
+
+
+def _physical_renames(edit):
+    live = {column.name: column.name for column in edit.before.columns}
+    retained = {source for _, source in edit.origins}
+    for old, new in edit.renames:
+        original = live.pop(old)
+        live[new] = original
+        if original in retained:
+            yield old, new
+
+
+def _rename_links(deferred, table, renames):
+    for old, new in renames:
+        for position, key in enumerate(deferred):
+            source = new if key.table == table and key.column == old else key.column
+            target = key.reference
+            if target.table == table and target.field == old:
+                target = replace(target, field=new)
+            deferred[position] = _ForeignKey(key.table, source, target)
+
+
+def _column_changes(before, after, origins):
+    old_columns = {column.name: column for column in before.columns}
+    new_columns = {column.name: column for column in after.columns}
+    names = {source: destination for destination, source in origins}
+    for old, new in names.items():
+        previous = old_columns[old]
+        reference = previous.references
+        if reference is not None and reference.table == before.name and reference.field in names:
+            reference = replace(reference, field=names[reference.field])
+        yield previous, replace(previous, name=new, references=reference), new_columns[new]
+
+
+async def _drop_constraints(database, table, keys, checks):
+    if not keys and not checks:
+        return
+    discovered = await constraints(database, table)
+    seen = set()
+    for constraint in discovered:
+        key = (constraint.kind, constraint.fields)
+        if key in keys:
+            seen.add(key)
+        elif constraint.kind == "c":
+            normalized = normalize_check(constraint.check)
+            if not checks[normalized]:
+                continue
+            checks[normalized] -= 1
+        else:
+            continue
+        await database.execute(
+            f"ALTER TABLE {identifier(table)} DROP CONSTRAINT {identifier(constraint.name)}"
+        )
+    if keys - seen or +checks:
+        raise MigrationError(f"{table}: could not find the constraints required by the migration")
+
+
+async def _defer_incoming(database, table, columns, deferred):
+    if columns is not None and not columns:
+        return
+    rows = await database.execute(
+        """
+        SELECT source.relname, source_col.attname, c.conname, target_col.attname
+        FROM pg_catalog.pg_constraint AS c
+        JOIN pg_catalog.pg_class AS source ON source.oid = c.conrelid
+        JOIN pg_catalog.pg_class AS target ON target.oid = c.confrelid
+        JOIN pg_catalog.pg_namespace AS source_ns ON source_ns.oid = source.relnamespace
+        JOIN pg_catalog.pg_namespace AS target_ns ON target_ns.oid = target.relnamespace
+        JOIN pg_catalog.pg_attribute AS source_col
+          ON source_col.attrelid = source.oid AND source_col.attnum = c.conkey[1]
+        JOIN pg_catalog.pg_attribute AS target_col
+          ON target_col.attrelid = target.oid AND target_col.attnum = c.confkey[1]
+        WHERE c.contype = 'f' AND cardinality(c.conkey) = 1
+          AND source_ns.nspname = current_schema() AND target_ns.nspname = current_schema()
+          AND target.relname = %s
+        ORDER BY source.relname, c.conname
+        """,
+        (table,), fetch=True,
+    )
+    for source, column, constraint, referenced in rows:
+        if columns is not None and referenced not in columns:
+            continue
+        await database.execute(f"ALTER TABLE {identifier(source)} DROP CONSTRAINT {identifier(constraint)}")
+        deferred.append(_ForeignKey(source, column, Reference(table, referenced)))
+
+
+async def _alter_column(database, table, previous: Column, current: Column):
+    column = identifier(current.name)
+    alter = f"ALTER TABLE {identifier(table)} ALTER COLUMN {column}"
+    if previous.auto_increment and not current.auto_increment:
+        await database.execute(f"{alter} DROP IDENTITY")
+    if previous.kind != current.kind:
+        kind = "TIMESTAMPTZ" if current.kind == "datetime" else current.kind.upper()
+        await database.execute(f"{alter} TYPE {kind} USING {column}::{kind}")
+    if previous.nullable != current.nullable:
+        action = "DROP" if current.nullable else "SET"
+        await database.execute(f"{alter} {action} NOT NULL")
+    if current.auto_increment and not previous.auto_increment:
+        await database.execute(f"{alter} ADD GENERATED BY DEFAULT AS IDENTITY")
+        rows = await database.execute(f"SELECT MAX({column}) FROM {identifier(table)}", fetch=True)
+        next_value = max(1, (rows[0][0] or 0) + 1)
+        await database.execute(f"{alter} RESTART WITH {next_value}")
+    if current.primary and not previous.primary:
+        await database.execute(f"ALTER TABLE {identifier(table)} ADD PRIMARY KEY ({column})")
+    if current.unique and not previous.unique:
+        await database.execute(f"ALTER TABLE {identifier(table)} ADD UNIQUE ({column})")
+
+
+async def apply_postgresql_edit(database, edit, *, deferred=None):
+    """Apply an edit, optionally saving new foreign keys until the batch finishes."""
+    own_queue = deferred is None
+    deferred = [] if own_queue else deferred
+    before, after = edit.before, edit.after
+    table = edit.name
+
+    if before is None:
+        columns = tuple(replace(column, references=None) for column in after.columns)
+        for statement in _table_sql(replace(after, columns=columns), "postgresql"):
+            await database.execute(statement)
+        deferred.extend(
+            _ForeignKey(table, column.name, column.references)
+            for column in after.columns if column.references is not None
+        )
+    elif after is None:
+        await _defer_incoming(database, table, None, deferred)
+        await database.execute(f"DROP TABLE {identifier(table)}")
+        deferred[:] = [key for key in deferred if key.table != table]
+    else:
+        await _edit_table(database, edit, deferred)
+
+    if own_queue:
+        await finish_postgresql_edits(database, deferred)
+
+
+async def _edit_table(database, edit, deferred):
+    before, after = edit.before, edit.after
+    table = edit.name
+    alter = f"ALTER TABLE {identifier(table)}"
+    retained = {source for _, source in edit.origins}
+    renamed = {source: target for target, source in edit.origins}
+    removed = [column.name for column in before.columns if column.name not in retained]
+    changes = tuple(_column_changes(before, after, edit.origins))
+
+    affected = set(removed)
+    for old, previous, current in changes:
+        if (
+            previous.kind != current.kind or (old.primary and not current.primary)
+            or (old.unique and not current.unique)
+        ):
+            affected.add(old.name)
+    await _defer_incoming(database, table, affected, deferred)
+    pending = {key.column for key in deferred if key.table == table}
+    canceled = set(removed)
+    drops = set()
+    for old, previous, current in changes:
+        if old.primary and not current.primary:
+            drops.add(("p", (old.name,)))
+        if old.unique and not current.unique:
+            drops.add(("u", (old.name,)))
+        if previous.references != current.references:
+            canceled.add(old.name)
+            if previous.references is not None and old.name not in pending:
+                drops.add(("f", (old.name,)))
+
+    original_checks = Counter(map(normalize_check, before.checks))
+    final_checks = Counter(map(normalize_check, after.checks))
+    await _drop_constraints(database, table, drops, original_checks - final_checks)
+
+    original_indexes = _indexes(before)
+    final_indexes = _indexes(after)
+    renamed_indexes = {
+        name: replace(index, fields=tuple(renamed.get(field, field) for field in index.fields))
+        for name, index in original_indexes.items()
+    }
+    retained_indexes = {
+        name for name, index in renamed_indexes.items()
+        if not set(original_indexes[name].fields).intersection(removed) and final_indexes.get(name) == index
+    }
+    for name in sorted(original_indexes.keys() - retained_indexes):
+        await database.execute(f"DROP INDEX {identifier(name)}")
+    for column in removed:
+        await database.execute(f"{alter} DROP COLUMN {identifier(column)}")
+
+    deferred[:] = [key for key in deferred if key.table != table or key.column not in canceled]
+    renames = tuple(_physical_renames(edit))
+    for old, new in renames:
+        await database.execute(f"{alter} RENAME COLUMN {identifier(old)} TO {identifier(new)}")
+    _rename_links(deferred, table, renames)
+
+    for _, previous, current in changes:
+        await _alter_column(database, table, previous, current)
+        if current.references is not None and previous.references != current.references:
+            deferred.append(_ForeignKey(table, current.name, current.references))
+    for column in after.columns:
+        if column.name in renamed.values():
+            continue
+        definition = _field_sql(replace(column, references=None)._definition(), "postgresql")
+        await database.execute(f"{alter} ADD COLUMN {definition}")
+        if column.references is not None:
+            deferred.append(_ForeignKey(table, column.name, column.references))
+
+    new_checks = final_checks - original_checks
+    for expression in after.checks:
+        normalized = normalize_check(expression)
+        if new_checks[normalized]:
+            await database.execute(f"{alter} ADD CHECK ({expression})")
+            new_checks[normalized] -= 1
+    for name, index in final_indexes.items():
+        if name not in retained_indexes:
+            await database.execute(_index_sql(table, index, name=name))
