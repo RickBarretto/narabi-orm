@@ -51,6 +51,7 @@ Each feature has a standalone runnable demo and instructions.
 - [Detect live schema drift](features/schema_drift/README.md)
 - [Dry run and tracked migration apply](features/migration_apply/README.md)
 - [Historical data transformations and verification](features/historical_data/README.md)
+- [Rollback a reversible migration](features/migration_rollback/README.md)
 
 
 ## TOML schema quickstart
