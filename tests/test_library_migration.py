@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from examples.library_lending import app, catalog_locations, initial_migration
+from examples.library_lending import app, catalog_locations, initial_migration, migrations_demo
 from record import Database
 from record.migrations import replay
 
@@ -47,3 +47,15 @@ class LibraryMigrationTests(unittest.IsolatedAsyncioTestCase):
                 await app.run(database)
             self.assertIn("Applied migrations: initial_migration, catalog_locations", output.getvalue())
             self.assertIn("Available copies after refresh: 3", output.getvalue())
+
+
+    async def test_migration_walkthrough_upgrades_and_restores_legacy_rows(self):
+        with TemporaryDirectory() as directory:
+            database = Database("sqlite", Path(directory) / "walkthrough.sqlite3")
+            output = StringIO()
+            with redirect_stdout(output):
+                await migrations_demo.run(database)
+            text = output.getvalue()
+            self.assertIn("Schema drift: ()", text)
+            self.assertIn("('The Dispossessed', 'UNSORTED')", text)
+            self.assertIn("After rollback: [('A Wizard of Earthsea', 'SF-A'), ('The Dispossessed', None)]", text)
