@@ -23,6 +23,7 @@ Each feature has a standalone runnable demo and instructions.
 - [Conversion, normalization, and validation](features/validation/README.md)
 - [Nested serialization and projections](features/serialization/README.md)
 - [Classified fields and private serialization](features/privacy/README.md)
+- [Generate model typing stubs](features/typing_stubs/README.md)
 
 
 
