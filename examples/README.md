@@ -12,6 +12,18 @@ python -m pip install -e '.[sqlite]'
 - [Maintenance ticket API](domain/maintenance_api/README.md)
 - [Supplier order import](domain/order_import/README.md)
 
+## Feature examples
+
+Each feature has a standalone runnable demo and instructions.
+
+### Models and data
+
+- [Data records and table persistence](features/persistence/README.md)
+
+
+
+
+
 ## TOML schema quickstart
 
 See the [installation and running instructions](../README.md#run-the-examples).
