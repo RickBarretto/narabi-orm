@@ -5,7 +5,7 @@ import tomllib
 import unittest
 
 from example import Post, User
-from record import Database, belongs_to, has_many, record
+from record import Database, belongs_to, has_many, table
 from record.fields import Primary
 from record.schema import generate_sql
 
@@ -15,7 +15,7 @@ SCHEMA = tomllib.loads(
 )
 
 
-@record(table="accounts")
+@table(name="accounts")
 class Member:
     code: Primary[str]
 
@@ -28,7 +28,7 @@ class Member:
         pass
 
 
-@record
+@table
 class Badge:
     id: Primary[int]
     account_code: str

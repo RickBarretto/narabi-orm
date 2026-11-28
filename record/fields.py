@@ -1,4 +1,6 @@
-from typing import Generic, TypeVar
+from dataclasses import dataclass, replace
+from types import UnionType
+from typing import Generic, TypeVar, Union, get_args, get_origin
 
 T = TypeVar("T")
 
@@ -9,3 +11,42 @@ class Primary(Generic[T]):
 
 class AutoIncrement:
     """Let the database assign the ID when a record is saved."""
+
+
+class Unique(Generic[T]):
+    """Mark a unique field for schema tooling."""
+
+
+class Indexed(Generic[T]):
+    """Mark an indexed field for schema tooling."""
+
+
+Minimum = TypeVar("Minimum")
+Maximum = TypeVar("Maximum")
+
+
+class Length(Generic[T, Minimum, Maximum]):
+    """Describe minimum and maximum lengths."""
+
+
+class Range(Generic[T, Minimum, Maximum]):
+    """Describe minimum and maximum values."""
+
+
+@dataclass(frozen=True)
+class Field:
+    type: object
+    markers: tuple[tuple[object, ...], ...] = ()
+    nullable: bool = False
+
+
+def describe(hint):
+    origin = get_origin(hint)
+    args = get_args(hint)
+    if origin in (Union, UnionType) and len(args) == 2 and type(None) in args:
+        inner = next(arg for arg in args if arg is not type(None))
+        return replace(describe(inner), nullable=True)
+    if origin in (Primary, Unique, Indexed, Length, Range):
+        inner = describe(args[0])
+        return replace(inner, markers=((origin, *args[1:]), *inner.markers))
+    return Field(hint)

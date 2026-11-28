@@ -1,8 +1,29 @@
 # Actum
 
 Actum is a standalone Active Record library for Python 3.12+. Models use
-ordinary type annotations and the `@record` decorator. See
+ordinary type annotations and the `@table` decorator. See
 [example.py](example.py) for a complete example.
+
+## Declare data and persistent models
+
+Use `@record` for data objects and `@table` for models backed by a database.
+
+```python
+from record import Primary, record, table
+
+@record
+class UserSummary:
+    name: str
+    active: bool = True
+
+@table(name="users")
+class User:
+    id: Primary[int]
+    name: str
+```
+
+Existing persistent classes declared with `@record` and a `Primary` field
+keep their behavior. Use `@table` for new persistent models.
 
 ## Run the example
 

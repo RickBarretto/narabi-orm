@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import asyncio
 
-from record import belongs_to, has_many, record
+from record import belongs_to, has_many, table
 from record.fields import AutoIncrement, Primary
 
 
-@record
+@table
 class User:
     email: str
     active: bool = True
@@ -18,7 +18,7 @@ class User:
         pass
 
 
-@record
+@table
 class Post:
     user_id: int
     title: str

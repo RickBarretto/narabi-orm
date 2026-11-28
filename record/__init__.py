@@ -4,9 +4,12 @@ from typing import get_args, get_type_hints, get_origin
 import attrs
 
 from .database import Database, default_database, identifier, use_database
-from .fields import AutoIncrement, Primary
+from .fields import AutoIncrement, Indexed, Length, Primary, Range, Unique, describe
 
-__all__ = ["Database", "belongs_to", "has_many", "record", "use_database"]
+__all__ = [
+    "AutoIncrement", "Database", "Indexed", "Length", "Primary", "Range", "Unique",
+    "belongs_to", "has_many", "record", "table", "use_database",
+]
 
 
 @attrs.frozen
@@ -74,110 +77,129 @@ class Query:
 
 
 def record(model=None, *, table=None):
+    """Construct a data record, with compatibility for existing primary-key models."""
+
     def decorate(cls):
         hints = get_type_hints(cls)
-        keys = [name for name, hint in hints.items() if get_origin(hint) is Primary]
-        if len(keys) != 1:
-            raise TypeError(f"{cls.__name__} needs exactly one Primary field")
-        key = keys[0]
-        automatic = isinstance(getattr(cls, key, None), AutoIncrement)
-        if automatic:
-            setattr(cls, key, attrs.field(default=None, kw_only=True, alias=key))
-        cls = attrs.define(cls, slots=False, auto_attribs=True)
-        names = tuple(field.name for field in attrs.fields(cls) if field.init)
-        aliases = {field.name: field.alias for field in attrs.fields(cls) if field.init}
-        cls._record_fields = names
-        cls._record_table_name = table if table is not None else cls.__name__.lower()
-        cls._record_table = identifier(cls._record_table_name)
-        cls._record_key = key
-        primary = identifier(key)
-
-        def restore_on_rollback(instance, database, state, value):
-            def restore():
-                instance._record_state = state
-                setattr(instance, key, value)
-
-            database._on_rollback(restore)
-
-        @classmethod
-        def from_row(cls, row, database):
-            values = {
-                aliases[name]: bool(value) if hints[name] is bool and value is not None else value
-                for name, value in zip(names, row)
-            }
-            result = cls(**values)
-            result._record_state = (database, getattr(result, key))
-            return result
-
-        @classmethod
-        def where(cls, *, db=None, **values):
-            return Query(cls, db or default_database()).where(**values)
-
-        @classmethod
-        async def find(cls, value, *, db=None):
-            return await cls.where(db=db, **{key: value}).first()
-
-        async def save(self, *, db=None):
-            state = getattr(self, "_record_state", None)
-            database = _database_for(state, db)
-            placeholder = database.placeholder
-            values = {name: getattr(self, name) for name in names}
-            current_key = values[key]
-            if state is None:
-                if automatic and current_key is None:
-                    del values[key]
-                if values:
-                    columns = ", ".join(map(identifier, values))
-                    markers = ", ".join([placeholder] * len(values))
-                    insert = f"({columns}) VALUES ({markers})"
-                else:
-                    insert = "DEFAULT VALUES"
-                rows = await database.execute(
-                    f"INSERT INTO {cls._record_table} {insert} RETURNING {primary}",
-                    tuple(values.values()), fetch=True,
-                )
-                restore_on_rollback(self, database, state, current_key)
-                setattr(self, key, rows[0][0])
-            else:
-                if current_key != state[1]:
-                    raise ValueError("The ID of a saved record cannot change")
-                del values[key]
-                if values:
-                    assignments = ", ".join(
-                        f"{identifier(name)} = {placeholder}" for name in values
-                    )
-                    affected = await database.execute(
-                        f"UPDATE {cls._record_table} SET {assignments} "
-                        f"WHERE {primary} = {placeholder}",
-                        (*values.values(), current_key),
-                    )
-                    if not affected:
-                        raise LookupError("The saved record no longer exists")
-            self._record_state = (database, getattr(self, key))
-
-        async def delete(self, *, db=None):
-            state = getattr(self, "_record_state", None)
-            if state is None:
-                return False
-            database = _database_for(state, db)
-            affected = await database.execute(
-                f"DELETE FROM {cls._record_table} WHERE {primary} = {database.placeholder}",
-                (state[1],),
-            )
-            restore_on_rollback(self, database, state, getattr(self, key))
-            self._record_state = None
-            if automatic:
-                setattr(self, key, None)
-            return bool(affected)
-
-        cls._record_from_row = from_row
-        cls.where = where
-        cls.find = find
-        cls.save = save
-        cls.delete = delete
-        return cls
+        metadata = {name: describe(hint) for name, hint in hints.items()}
+        if table is not None or any((Primary,) in field.markers for field in metadata.values()):
+            return _persistent(cls, table, metadata)
+        return attrs.define(cls, slots=False, auto_attribs=True)
 
     return decorate if model is None else decorate(model)
+
+
+def table(model=None, *, name=None):
+    """Declare a persistent model."""
+
+    def decorate(cls):
+        metadata = {field: describe(hint) for field, hint in get_type_hints(cls).items()}
+        return _persistent(cls, name, metadata)
+
+    return decorate if model is None else decorate(model)
+
+
+def _persistent(cls, table, metadata):
+    keys = [name for name, field in metadata.items() if (Primary,) in field.markers]
+    if len(keys) != 1:
+        raise TypeError(f"{cls.__name__} needs exactly one Primary field")
+    key = keys[0]
+    automatic = isinstance(getattr(cls, key, None), AutoIncrement)
+    if automatic:
+        setattr(cls, key, attrs.field(default=None, kw_only=True, alias=key))
+    cls = attrs.define(cls, slots=False, auto_attribs=True)
+    names = tuple(field.name for field in attrs.fields(cls) if field.init)
+    aliases = {field.name: field.alias for field in attrs.fields(cls) if field.init}
+    cls._record_fields = names
+    cls._record_table_name = table if table is not None else cls.__name__.lower()
+    cls._record_table = identifier(cls._record_table_name)
+    cls._record_key = key
+    primary = identifier(key)
+
+    def restore_on_rollback(instance, database, state, value):
+        def restore():
+            instance._record_state = state
+            setattr(instance, key, value)
+
+        database._on_rollback(restore)
+
+    @classmethod
+    def from_row(cls, row, database):
+        values = {
+            aliases[name]: bool(value) if metadata[name].type is bool and value is not None else value
+            for name, value in zip(names, row)
+        }
+        result = cls(**values)
+        result._record_state = (database, getattr(result, key))
+        return result
+
+    @classmethod
+    def where(cls, *, db=None, **values):
+        return Query(cls, db or default_database()).where(**values)
+
+    @classmethod
+    async def find(cls, value, *, db=None):
+        return await cls.where(db=db, **{key: value}).first()
+
+    async def save(self, *, db=None):
+        state = getattr(self, "_record_state", None)
+        database = _database_for(state, db)
+        placeholder = database.placeholder
+        values = {name: getattr(self, name) for name in names}
+        current_key = values[key]
+        if state is None:
+            if automatic and current_key is None:
+                del values[key]
+            if values:
+                columns = ", ".join(map(identifier, values))
+                markers = ", ".join([placeholder] * len(values))
+                insert = f"({columns}) VALUES ({markers})"
+            else:
+                insert = "DEFAULT VALUES"
+            rows = await database.execute(
+                f"INSERT INTO {cls._record_table} {insert} RETURNING {primary}",
+                tuple(values.values()), fetch=True,
+            )
+            restore_on_rollback(self, database, state, current_key)
+            setattr(self, key, rows[0][0])
+        else:
+            if current_key != state[1]:
+                raise ValueError("The ID of a saved record cannot change")
+            del values[key]
+            if values:
+                assignments = ", ".join(
+                    f"{identifier(name)} = {placeholder}" for name in values
+                )
+                affected = await database.execute(
+                    f"UPDATE {cls._record_table} SET {assignments} "
+                    f"WHERE {primary} = {placeholder}",
+                    (*values.values(), current_key),
+                )
+                if not affected:
+                    raise LookupError("The saved record no longer exists")
+        self._record_state = (database, getattr(self, key))
+
+    async def delete(self, *, db=None):
+        state = getattr(self, "_record_state", None)
+        if state is None:
+            return False
+        database = _database_for(state, db)
+        affected = await database.execute(
+            f"DELETE FROM {cls._record_table} WHERE {primary} = {database.placeholder}",
+            (state[1],),
+        )
+        restore_on_rollback(self, database, state, getattr(self, key))
+        self._record_state = None
+        if automatic:
+            setattr(self, key, None)
+        return bool(affected)
+
+    cls._record_from_row = from_row
+    cls.where = where
+    cls.find = find
+    cls.save = save
+    cls.delete = delete
+    return cls
 
 
 def _database_for(state, requested):
