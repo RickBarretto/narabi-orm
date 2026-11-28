@@ -104,9 +104,10 @@ def _scope_method(member, relation, *, receiver, decorator):
 def _model_body(node, cls, render, scope_declarations, relation_name):
     metadata = cls._record_metadata
     fields = {field.name: field for field in attrs.fields(cls) if field.init}
+    managed_fields = vars(cls).get("_record_managed_fields", ())
     automatic_key = vars(cls).get("_record_automatic_key")
     annotations = {}
-    declarations = []
+    declarations = [f"{name}: {_annotation(metadata[name], render)}" for name in managed_fields]
     references = vars(cls).get("_record_references", {})
     for name in fields:
         reference = references.get(name)

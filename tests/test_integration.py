@@ -1,8 +1,10 @@
+from datetime import UTC, datetime
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import tomllib
 import unittest
+from unittest.mock import patch
 
 from example import Post, User
 from record import Database, belongs_to, has_many, it, record, table
@@ -13,6 +15,23 @@ from record.schema import generate_sql
 SCHEMA = tomllib.loads(
     (Path(__file__).resolve().parents[1] / "schema.toml").read_text()
 )
+
+
+SCHEMA["tables"].append({
+    "name": "timestamps_entry",
+    "fields": [
+        {"name": "id", "type": "integer", "primary": True},
+        {"name": "name", "type": "text"},
+        {"name": "created_at", "type": "datetime"},
+        {"name": "updated_at", "type": "datetime"},
+    ],
+})
+
+
+@table.timestamps(name="timestamps_entry")
+class TimestampEntry:
+    id: Primary[int]
+    name: str
 
 
 @table(name="accounts")
@@ -56,6 +75,8 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
                 if statement.strip():
                     await database.execute(statement)
 
+        await self.exercise_timestamps(database)
+
         user = await User.create(email="ada'o@example.com", db=database)
         self.assertIsNotNone(user.id)
         self.assertIs((await User.require(user.id, db=database)).active, True)
@@ -95,6 +116,48 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         user_id = user.id
         self.assertTrue(await user.delete())
         self.assertIsNone(await User.find(user_id, db=database))
+
+    async def exercise_timestamps(self, database):
+        created = datetime(2026, 1, 1, tzinfo=UTC)
+        updated = datetime(2026, 1, 2, tzinfo=UTC)
+        cancelled = datetime(2026, 1, 3, tzinfo=UTC)
+        draft = TimestampEntry(1, "draft")
+        self.assertIsNone(draft.created_at)
+        self.assertIsNone(draft.updated_at)
+
+        with patch("record.utc_now", side_effect=[created, updated, cancelled, cancelled]):
+            await draft.save(db=database)
+            self.assertEqual((draft.created_at, draft.updated_at), (created, created))
+            draft.created_at = cancelled
+            await draft.update(name="saved")
+            self.assertEqual((draft.created_at, draft.updated_at), (created, updated))
+            self.assertFalse(draft.changed)
+            self.assertEqual(
+                await TimestampEntry.where(it.updated_at >= updated, db=database), [draft],
+            )
+            self.assertEqual(
+                await TimestampEntry.find_by(updated_at=updated, db=database), draft,
+            )
+            self.assertEqual(TimestampEntry.from_dict(draft.to_dict()), draft)
+
+            new = TimestampEntry(2, "new")
+            with self.assertRaisesRegex(RuntimeError, "cancelled"):
+                async with database.transaction():
+                    await draft.update(name="cancelled")
+                    self.assertEqual(draft.updated_at, cancelled)
+                    await new.save()
+                    raise RuntimeError("cancelled")
+
+        self.assertEqual((draft.created_at, draft.updated_at), (created, updated))
+        self.assertEqual(draft.changes, {"name": ("saved", "cancelled")})
+        self.assertIsNone(new.created_at)
+        self.assertIsNone(new.updated_at)
+        self.assertFalse(new.persisted)
+        self.assertIsNone(await TimestampEntry.find(2, db=database))
+        await draft.refresh()
+        self.assertEqual((draft.name, draft.created_at, draft.updated_at), ("saved", created, updated))
+        self.assertIs(draft.created_at.tzinfo, UTC)
+        self.assertIs(draft.updated_at.tzinfo, UTC)
 
     async def test_relationship_inference(self):
         with TemporaryDirectory() as directory:

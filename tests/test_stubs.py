@@ -47,7 +47,7 @@ class Entry:
     @has_many
     def notes(self) -> Relation[Note]: ...
 
-@table
+@table(timestamps=True)
 class Note:
     id: Primary[int]
     entry: Ref[Entry]
@@ -77,6 +77,8 @@ async def check() -> None:
     entry = Entry("first", id=None)
     assert_type(entry.id, int | None)
     note = Note(1, entry)
+    assert_type(note.created_at, datetime | None)
+    assert_type(note.updated_at, datetime | None)
     assert_type(note.entry.id, int)
     assert_type(await note.entry, Entry)
     note.entry = 1

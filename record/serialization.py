@@ -7,6 +7,7 @@ import attrs
 from cattrs.preconf.json import make_converter
 
 from .references import field_value
+from .timestamps import decode_datetime
 
 
 _converter = make_converter()
@@ -19,8 +20,9 @@ def from_values(target: type[T], values: Mapping[str, object]) -> T:
 
 
 def configure_serialization(cls, metadata, *, automatic_key=None):
+    managed_fields = getattr(cls, "_record_managed_fields", ())
     fields = {
-        field.name: field for field in attrs.fields(cls) if field.init
+        field.name: field for field in attrs.fields(cls) if field.init or field.name in managed_fields
     }
 
     def unstructure(instance):
@@ -36,6 +38,7 @@ def configure_serialization(cls, metadata, *, automatic_key=None):
             raise ValueError(f"Unexpected fields for {target.__name__}")
 
         values = {}
+        managed = {}
         for name, attribute in fields.items():
             value = data.get(name, _missing)
             if value is _missing:
@@ -44,7 +47,9 @@ def configure_serialization(cls, metadata, *, automatic_key=None):
                 continue
             field = metadata[name]
             try:
-                if value is None and (
+                if name in managed_fields:
+                    managed[name] = decode_datetime(value)
+                elif value is None and (
                     field.nullable or field.type in (Any, type(None))
                     or type(None) in get_args(field.type) or name == automatic_key
                 ):
@@ -60,7 +65,10 @@ def configure_serialization(cls, metadata, *, automatic_key=None):
                     values[attribute.alias] = _converter.structure(value, value_type)
             except (TypeError, ValueError, KeyError, OverflowError, ExceptionGroup) as error:
                 raise ValueError(f"Invalid field {target.__name__}.{name}") from error
-        return target(**values)
+        instance = target(**values)
+        for name, value in managed.items():
+            setattr(instance, name, value)
+        return instance
 
     # Dispatch explicitly so cattrs does not resolve model annotations at import time.
     def matches(target):

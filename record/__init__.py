@@ -13,6 +13,7 @@ from .relation import Relation
 from .relationships import has_many, relationship_field
 from .scopes import scope
 from .serialization import configure_serialization
+from .timestamps import PERSISTENCE_TIMESTAMPS, add_managed_datetimes, decode_datetime, encode_datetime, utc_now
 from .validation import FieldError, ValidationError, ValidationResult, configure_validation
 from .validation import convert, normalize, validate
 
@@ -56,14 +57,25 @@ def record(model=None, *, table=None):
     return decorate if model is None else decorate(model)
 
 
-def table(model=None, *, name=None):
-    """Declare a persistent model."""
+@attrs.frozen
+class _Table:
+    _timestamps: bool = False
 
-    def decorate(cls):
-        metadata = model_fields(cls)
-        return _persistent(cls, name, metadata)
+    @property
+    def timestamps(self):
+        return attrs.evolve(self, timestamps=True)
 
-    return decorate if model is None else decorate(model)
+    def __call__(self, model=None, *, name=None, timestamps=None):
+        """Declare a persistent model."""
+        enabled = self._timestamps if timestamps is None else timestamps
+
+        def decorate(cls):
+            return _persistent(cls, name, model_fields(cls), timestamps=enabled)
+
+        return decorate if model is None else decorate(model)
+
+
+table = _Table()
 
 
 @attrs.frozen
@@ -73,7 +85,10 @@ class _PersistenceState:
     original: dict
 
 
-def _persistent(cls, table, metadata):
+def _persistent(cls, table, metadata, *, timestamps=False):
+    timestamps = timestamps or "created_at" in getattr(cls, "_record_managed_fields", ())
+    managed_fields = PERSISTENCE_TIMESTAMPS if timestamps else ()
+    add_managed_datetimes(cls, metadata, managed_fields)
     keys = [name for name, field in metadata.items() if (Primary,) in field.markers]
     if len(keys) != 1:
         raise TypeError(f"{cls.__name__} needs exactly one Primary field")
@@ -84,11 +99,12 @@ def _persistent(cls, table, metadata):
     configure_defaults(cls, metadata)
     cls = attrs.define(cls, slots=False, auto_attribs=True)
     cls._record_metadata = metadata
+    cls._record_managed_fields = managed_fields
     automatic_key = key if automatic else None
     cls._record_automatic_key = automatic_key
     prepare = configure_validation(cls, metadata, automatic_key=automatic_key)
     configure_serialization(cls, metadata, automatic_key=automatic_key)
-    names = tuple(field.name for field in attrs.fields(cls) if field.init)
+    names = tuple(field.name for field in attrs.fields(cls) if field.init or field.name in managed_fields)
     aliases = {field.name: field.alias for field in attrs.fields(cls) if field.init}
     cls._record_fields = names
     references = {
@@ -158,20 +174,23 @@ def _persistent(cls, table, metadata):
         self._record_state = fresh._record_state
         clear_relationship_cache(self)
 
-    def restore_on_rollback(instance, database, state, value):
+    def restore_on_rollback(instance, database, state, value, managed=None):
         def restore():
             instance._record_state = state
             setattr(instance, key, value)
+            if managed:
+                apply_values(instance, managed)
 
         database._on_rollback(restore)
 
     @classmethod
     def from_row(cls, row, database):
-        values = {
-            aliases[name]: bool(value) if metadata[name].type is bool and value is not None else value
-            for name, value in zip(names, row)
-        }
-        result = cls(**values)
+        values = dict(zip(names, row))
+        result = cls(**{
+            alias: bool(values[name]) if metadata[name].type is bool and values[name] is not None else values[name]
+            for name, alias in aliases.items()
+        })
+        apply_values(result, {name: decode_datetime(values[name]) for name in managed_fields})
         result._record_state = _PersistenceState(
             database, getattr(result, key), deepcopy(field_values(result)),
         )
@@ -234,7 +253,22 @@ def _persistent(cls, table, metadata):
         database = database_for(state, db)
         placeholder = database.placeholder
         current_key = values[key]
+        previous_timestamps = {name: getattr(self, name) for name in PERSISTENCE_TIMESTAMPS} if timestamps else {}
+        if timestamps:
+            now = utc_now()
+            if state is None:
+                values["created_at"] = now
+            values["updated_at"] = now
         original = deepcopy(values)
+        if timestamps and state is not None:
+            original["created_at"] = state.original["created_at"]
+
+        def parameters():
+            return tuple(
+                encode_datetime(value, database.backend) if name in managed_fields else value
+                for name, value in values.items()
+            )
+
         if state is None:
             if automatic and current_key is None:
                 del values[key]
@@ -246,9 +280,9 @@ def _persistent(cls, table, metadata):
                 insert = "DEFAULT VALUES"
             rows = await database.execute(
                 f"INSERT INTO {cls._record_table} {insert} RETURNING {primary}",
-                tuple(values.values()), fetch=True,
+                parameters(), fetch=True,
             )
-            restore_on_rollback(self, database, state, getattr(self, key))
+            restore_on_rollback(self, database, state, getattr(self, key), previous_timestamps)
             setattr(self, key, rows[0][0])
         else:
             if current_key != state.key:
@@ -261,13 +295,15 @@ def _persistent(cls, table, metadata):
                 affected = await database.execute(
                     f"UPDATE {cls._record_table} SET {assignments} "
                     f"WHERE {primary} = {placeholder}",
-                    (*values.values(), current_key),
+                    (*parameters(), current_key),
                 )
                 if not affected:
                     raise LookupError("The saved record no longer exists")
-            restore_on_rollback(self, database, state, getattr(self, key))
+            restore_on_rollback(self, database, state, getattr(self, key), previous_timestamps)
         values.pop(key, None)
         apply_values(self, values)
+        if timestamps and state is not None:
+            self.created_at = state.original["created_at"]
         saved_key = getattr(self, key)
         original[key] = saved_key
         self._record_state = _PersistenceState(database, saved_key, original)

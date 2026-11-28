@@ -11,6 +11,7 @@ from .expressions import Descending, Field, Predicate, compile_predicate
 from .references import cached_relationship, clear_relationship_cache, reference_for
 from .scopes import Scope
 from .serialization import from_values
+from .timestamps import encode_datetime
 
 if TYPE_CHECKING:
     from .prefetch import Include
@@ -168,12 +169,19 @@ class Relation(Generic[T]):
             params.append(value)
             return database.placeholder
 
+        def field_parameter(name, value):
+            value = self._field_value(name, value)
+            if name in self.model._record_managed_fields:
+                value = encode_datetime(value, database.backend)
+            return value
+
         predicates = [
-            f"{self._field(name)} IS NULL" if value is None else f"{self._field(name)} = {bind(value)}"
+            f"{self._field(name)} IS NULL" if value is None
+            else f"{self._field(name)} = {bind(field_parameter(name, value))}"
             for name, value in self.filters
         ]
         predicates.extend(
-            compile_predicate(expression, self._field, bind, database.backend, self._field_value)
+            compile_predicate(expression, self._field, bind, database.backend, field_parameter)
             for expression in self.expressions
         )
         if self._membership is not None:

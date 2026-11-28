@@ -37,6 +37,14 @@ uses a factory when the field is omitted. On a table, `Increment()`
 leaves an omitted primary key for the database to assign. The
 `AutoIncrement()` spelling remains available.
 
+Use `@table.timestamps` or `@table(timestamps=True)` for managed
+`created_at` and `updated_at` fields. They start as `None` before insertion.
+Actum sets both to the same UTC datetime on insert, then updates only
+`updated_at` on subsequent saves. Rollback restores the prior timestamp
+values. Declare both fields as `type = "datetime"` in the TOML schema.
+Existing SQLite tables need matching text columns, and PostgreSQL tables
+need `TIMESTAMPTZ` columns.
+
 ## Validate input
 
 Use `@convert("field")` for type conversion and `@normalize("field")`
