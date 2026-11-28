@@ -80,6 +80,8 @@ async def check() -> None:
     relation: Relation[Entry] = Entry.all
     assert_type(await relation, list[Entry])
     assert_type(await Entry.enabled.since(1), list[Entry])
+    assert_type(await Entry.select(Summary), list[Summary])
+    assert_type(await Entry.enabled.since(1)[:3].select(Summary), list[Summary])
     assert_type(await Entry.since(1).enabled.where(title="first"), list[Entry])
     assert_type(await Entry.all, list[Entry])
     assert_type(await Entry.all[1:3], list[Entry])

@@ -3,7 +3,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from record import Database, Primary, Relation, it, scope, table
+from record import Database, Primary, Relation, it, record, scope, table
 
 
 @table
@@ -23,6 +23,11 @@ class Entry:
     @scope
     def since(q, minimum: int, *, inclusive: bool = True):
         return q.where(it.id >= minimum if inclusive else it.id > minimum)
+
+
+@record
+class EntryLabel:
+    name: str | None
 
 
 class RelationTests(unittest.IsolatedAsyncioTestCase):
@@ -203,3 +208,33 @@ class RelationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('"id" > ?', first.args[0])
         self.assertEqual(first.args[1], [True, 2])
         self.assertEqual(second.args[1], ["Ada", True, 2])
+
+    async def test_projection_selects_only_declared_columns(self):
+        class RecordingDatabase:
+            backend = "sqlite"
+            placeholder = "?"
+            execute = AsyncMock(return_value=[("Ada",), (None,)])
+
+        database = RecordingDatabase()
+        selection = Entry.where(db=database).enabled.order_by(-it.id)[1:3]
+        self.assertEqual(await selection.select(EntryLabel), [EntryLabel("Ada"), EntryLabel(None)])
+        database.execute.assert_awaited_once_with(
+            'SELECT "name" FROM "entry" WHERE "active" = ? ORDER BY "id" DESC LIMIT ? OFFSET ?',
+            [True, 2, 1], fetch=True,
+        )
+
+        database.execute.reset_mock()
+        self.assertEqual(await Entry.select(EntryLabel, db=database), [EntryLabel("Ada"), EntryLabel(None)])
+        database.execute.assert_awaited_once()
+
+    async def test_projection_rejects_invalid_targets_before_database_access(self):
+        @record
+        class Missing:
+            other: str
+
+        with patch("record.relation.default_database") as resolve:
+            with self.assertRaisesRegex(ValueError, "Unknown field: other"):
+                await Entry.select(Missing)
+            with self.assertRaisesRegex(TypeError, "non-persistent"):
+                await Entry.select(Entry)
+            resolve.assert_not_called()

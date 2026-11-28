@@ -1,7 +1,7 @@
 """Map record fields to and from JSON-compatible data."""
 
 from collections.abc import Mapping
-from typing import Any, get_args
+from typing import Any, TypeVar, get_args
 
 import attrs
 from cattrs.preconf.json import make_converter
@@ -9,6 +9,11 @@ from cattrs.preconf.json import make_converter
 
 _converter = make_converter()
 _missing = object()
+T = TypeVar("T")
+
+
+def from_values(target: type[T], values: Mapping[str, object]) -> T:
+    return _converter.structure(_converter.unstructure(values), target)
 
 
 def configure_serialization(cls, metadata, *, automatic_key=None):

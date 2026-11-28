@@ -5,7 +5,7 @@ import tomllib
 import unittest
 
 from example import Post, User
-from record import Database, belongs_to, has_many, it, table
+from record import Database, belongs_to, has_many, it, record, table
 from record.fields import Primary
 from record.schema import generate_sql
 
@@ -43,6 +43,12 @@ class Badge:
         pass
 
 
+@record
+class UserSummary:
+    email: str
+    active: bool
+
+
 class IntegrationTests(unittest.IsolatedAsyncioTestCase):
     async def exercise_backend(self, database):
         async with database.transaction():
@@ -61,6 +67,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await query[:0].exists)
         self.assertEqual(await query.avg(it.id), user.id)
         self.assertEqual(await query.sum(it.id), user.id)
+        self.assertEqual(await query[:1].select(UserSummary), [UserSummary(user.email, True)])
         self.assertEqual((await query.first()).email, user.email)
         self.assertEqual(await query.limit(0).all(), [])
         self.assertEqual(await User.where(db=database)[:1], [user])

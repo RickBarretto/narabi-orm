@@ -161,6 +161,18 @@ def since(q, minimum_id: int):
 
 With those scopes on `User`, use `await User.enabled.since(10)`.
 
+Project queries into a standalone `@record` with `select()`. Its constructor
+fields must match table field names. The query fetches those columns and
+preserves filters, ordering, and slices.
+
+```python
+@record
+class UserEmail:
+    email: str
+
+emails = await User.where(active=True).order_by(it.id)[:10].select(UserEmail)
+```
+
 Use `await User.count` and `await User.exists` for table-wide checks.
 The same properties work on filtered or sliced relations, and `.count()`
 remains available. Use `await User.avg(it.age)` and `await User.sum(it.age)`

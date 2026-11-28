@@ -179,6 +179,10 @@ def _persistent(cls, table, metadata):
         return await Relation(cls, db).sum(field)
 
     @classmethod
+    async def select(cls, target, *, db=None):
+        return await Relation(cls, db).select(target)
+
+    @classmethod
     async def find(cls, value, *, db=None):
         return await cls.where(db=db, **{key: value}).first()
 
@@ -274,6 +278,7 @@ def _persistent(cls, table, metadata):
     cls.exists = _RelationProperty("exists")
     cls.avg = avg
     cls.sum = sum
+    cls.select = select
     cls.where = where
     cls.order_by = order_by
     cls.find = find

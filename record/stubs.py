@@ -15,11 +15,14 @@ _API = """
 from decimal import Decimal as _RecordDecimal
 from collections.abc import Mapping as _RecordMapping
 from typing import Any as _RecordAny, ClassVar as _RecordClassVar, Self as _RecordSelf
+from typing import TypeVar as _RecordTypeVar
 from record import Database as _RecordDatabase, Relation as _RecordRelation
 from record import ValidationResult as _RecordValidation
 from record.expressions import Descending as _RecordDescending, Field as _RecordField
 from record.expressions import Predicate as _RecordPredicate
 from record.relation import _Scalar as _RecordScalar
+
+_RecordProjection = _RecordTypeVar("_RecordProjection")
 """
 
 _RECORD_METHODS = """
@@ -44,6 +47,8 @@ async def sum(cls, field: str | _RecordField, *, db: _RecordDatabase | None = No
 def where(cls, *predicates: _RecordPredicate, db: _RecordDatabase | None = None, **values: object) -> {method_relation}: ...
 @classmethod
 def order_by(cls, name: str | _RecordField | _RecordDescending, *, descending: bool = False, db: _RecordDatabase | None = None) -> {method_relation}: ...
+@classmethod
+async def select(cls, target: type[_RecordProjection], *, db: _RecordDatabase | None = None) -> list[_RecordProjection]: ...
 @classmethod
 async def find(cls, value: {key_type}, *, db: _RecordDatabase | None = None) -> _RecordSelf | None: ...
 @classmethod

@@ -9,10 +9,12 @@ import attrs
 from .database import Database, default_database, identifier
 from .expressions import Descending, Field, Predicate, compile_predicate
 from .scopes import Scope
+from .serialization import from_values
 
 
 T = TypeVar("T")
 S = TypeVar("S")
+P = TypeVar("P")
 
 
 @attrs.frozen
@@ -134,6 +136,17 @@ class Relation(Generic[T]):
         sql, params = self._select(database)
         rows = await database.execute(sql, params, fetch=True)
         return [self.model._record_from_row(row, database) for row in rows]
+
+    async def select(self, target: type[P]) -> list[P]:
+        """Fetch just the columns declared by a data record."""
+        if not isinstance(target, type) or "_record_metadata" not in vars(target) or hasattr(target, "_record_key"):
+            raise TypeError("select() expects a non-persistent @record class")
+        names = tuple(field.name for field in attrs.fields(target) if field.init)
+        columns = ", ".join(map(self._field, names)) or "1"
+        database = self.database if self.database is not None else default_database()
+        sql, params = self._select(database, columns)
+        rows = await database.execute(sql, params, fetch=True)
+        return [from_values(target, dict(zip(names, row))) for row in rows]
 
     async def first(self) -> T | None:
         rows = await self.limit(0 if self.maximum == 0 else 1).all()
