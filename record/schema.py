@@ -106,6 +106,13 @@ def generate_sql(schema, dialect):
 
     statements = []
     for name in order.static_order():
+        checks = tables[name].get("checks", ())
+        if not isinstance(checks, (list, tuple)):
+            raise ValueError(f"{name}: checks must be a sequence of SQL expressions")
+        for check in checks:
+            if not isinstance(check, str) or not check.strip() or "\0" in check:
+                raise ValueError(f"{name}: check must be a nonempty SQL expression")
+            definitions[name].append(f"CHECK ({check})")
         body = ",\n    ".join(definitions[name])
         statements.append(f"CREATE TABLE {identifier(name)} (\n    {body}\n);")
         for number, index in enumerate(tables[name].get("indexes", []), 1):
