@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-from typing import Annotated
 
 from .prototype import Primary, Ref, Relation, Unique, has_many, table
 
 
 @table.timestamps
 class Author:
-    id: Annotated[str, Primary]
-    email: Annotated[str, Unique]
+    id: Primary[str]
+    email: Unique[str]
 
     @has_many
     def books(self) -> Relation[Book]: ...
@@ -16,7 +15,7 @@ class Author:
 
 @table
 class Book:
-    id: Annotated[str, Primary]
+    id: Primary[str]
     author: Ref[Author]
     title: str
     published: bool = False

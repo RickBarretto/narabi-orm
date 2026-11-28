@@ -3,7 +3,7 @@ import sys
 from dataclasses import dataclass, replace
 from types import UnionType
 from typing import (
-    Annotated, Any, ClassVar, Generic, Literal, Self, TypeVar, Union,
+    Any, ClassVar, Generic, Literal, Self, TypeVar, Union,
     dataclass_transform, get_args, get_origin, get_type_hints,
 )
 
@@ -46,9 +46,6 @@ def field(hint: Any) -> Field:
     args = get_args(hint)
     if origin in (UnionType, Union) and len(args) == 2 and type(None) in args:
         return replace(field(next(arg for arg in args if arg is not type(None))), nullable=True)
-    if origin is Annotated:
-        inner = field(args[0])
-        return replace(inner, metadata=(*inner.metadata, *args[1:]))
     if origin in (Primary, Unique, Personal, Length, Ref):
         inner = field(args[0])
         bounds = tuple(

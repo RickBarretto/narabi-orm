@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import unittest
-from typing import Annotated
 from unittest.mock import patch
 
 from .models import Author, Book
@@ -18,7 +17,6 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         class Entry:
             id: Primary[int]
             name: Personal[Unique[Length[str, 2, 20]]] | None = None
-            alias: Annotated[str, Personal, Unique, (Length, 2, 20)] | None = None
 
         self.assertIs(table.timestamps(Entry), Entry)
         self.assertTrue(Entry._timestamps)
@@ -26,7 +24,6 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         metadata = fields(Entry)
         self.assertEqual(metadata["id"], Field(int, (Primary,)))
         self.assertEqual(metadata["name"], Field(str, (Personal, Unique, (Length, 2, 20)), True))
-        self.assertEqual(metadata["name"], metadata["alias"])
 
     def test_reverse_declaration_order(self):
         @table
