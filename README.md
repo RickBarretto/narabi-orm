@@ -96,6 +96,13 @@ the migration modules and pass them to `await record.migrations.replay(...)`
 in migration order. Call `schema.to_sql("sqlite")` or
 `schema.to_sql("postgresql")` to inspect the resulting schema.
 
+Use `async with query.table("books")` to edit a table created by an
+earlier step. The editor supports adding, renaming, changing, and removing
+columns, along with `require()`, `optional()`, `index()`, and `unique()`.
+Renames update index columns and foreign-key references. Removing a column
+also removes its indexes. Use `drop_check()` and `check()` to replace
+a dependent SQL check before and after a rename or removal.
+
 Structural steps should produce the same declarations on every run. Offline
 replay executes those steps and skips data transformations, seeds, verification,
 and rollback handlers. Only import migration modules you trust. See the

@@ -66,6 +66,96 @@ class MigrationDSLTests(unittest.IsolatedAsyncioTestCase):
             Column("published_at", "datetime", nullable=True),
         ))
 
+    async def test_alterations_preserve_order_and_update_local_and_external_references(self):
+        query = StructuralQuery(Schema())
+        async with query.create("authors") as table:
+            table.add("code", Primary[str])
+            table.add("mentor_code", str | None, references=("authors", "code"))
+            table.index("code", "mentor_code", name="mentorship")
+        async with query.create("books") as table:
+            table.add("title", str)
+            table.add("edition", str | None)
+            table.add("author_code", str, references=("authors", "code"))
+            table.add("legacy", Indexed[str])
+
+        original = query.schema
+        async with query.table("authors") as table:
+            table.rename("code", to="author_key")
+        async with query.table("books") as table:
+            table.change("edition", int | None)
+            table.require("edition")
+            table.optional("title")
+            table.unique("title")
+            table.add("isbn", str | None)
+            table.unique("author_code", "isbn")
+            table.remove("legacy")
+
+        query.schema.validate()
+        self.assertEqual(original.table("authors").columns[0].name, "code")
+        authors = query.schema.table("authors")
+        self.assertEqual(authors.columns[1].references, Reference("authors", "author_key"))
+        self.assertEqual(authors.indexes, (Index(("author_key", "mentor_code"), name="mentorship"),))
+        self.assertEqual(query.schema.table("books"), Table("books", (
+            Column("title", "text", nullable=True, unique=True),
+            Column("edition", "integer"),
+            Column("author_code", "text", references=Reference("authors", "author_key")),
+            Column("isbn", "text", nullable=True),
+        ), (Index(("author_code", "isbn"), name="books_idx_2", unique=True),)))
+
+    async def test_invalid_alteration_leaves_the_original_schema_intact(self):
+        query = StructuralQuery(Schema((Table("books", (
+            Column("id", "integer", primary=True),
+            Column("title", "text"),
+        )),)))
+        original = query.schema
+        with self.assertRaisesRegex(ValueError, "Unknown table"):
+            async with query.table("missing"):
+                self.fail("Missing table editor opened")
+        with self.assertRaisesRegex(ValueError, "unknown column"):
+            async with query.table("books") as table:
+                table.add("isbn", str | None)
+                table.require("missing")
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            async with query.table("books") as table:
+                table.rename("title", to="id")
+        with self.assertRaisesRegex(ValueError, "primary columns cannot be nullable"):
+            async with query.table("books") as table:
+                table.optional("id")
+        self.assertIs(query.schema, original)
+
+    async def test_replacing_a_dependent_check_is_explicit(self):
+        query = StructuralQuery(Schema())
+        old_check = '"copy count" >= 0'
+        async with query.create("books") as table:
+            table.add("copy count", int)
+            table.add("title", str)
+            table.check(old_check)
+        with self.assertRaisesRegex(ValueError, "dependent CHECK"):
+            async with query.table("books") as table:
+                table.remove("copy count")
+        async with query.table("books") as table:
+            table.drop_check(old_check)
+            table.rename("copy count", to="copies")
+            table.check("copies >= 0")
+        self.assertEqual(query.schema.table("books").checks, ("copies >= 0",))
+        self.assertIn("CHECK (copies >= 0)", query.schema.to_sql("sqlite"))
+
+    async def test_removing_a_column_preserves_unrelated_index_names(self):
+        query = StructuralQuery(Schema())
+        async with query.create("books") as table:
+            table.add("obsolete", Indexed[str])
+            table.add("title", Indexed[str])
+            table.add("author", str)
+
+        async with query.table("books") as table:
+            table.remove("obsolete")
+            table.index("author")
+
+        sql = query.schema.to_sql("sqlite")
+        self.assertNotIn("books_idx_1", sql)
+        self.assertIn('CREATE INDEX "books_idx_2" ON "books" ("title")', sql)
+        self.assertIn('CREATE INDEX "books_idx_3" ON "books" ("author")', sql)
+
     def test_decorators_preserve_function_identity_and_classify_steps(self):
         for decorator, kind in [
             (migrate, "migrate"), (transform, "transform"), (seed, "seed"),
