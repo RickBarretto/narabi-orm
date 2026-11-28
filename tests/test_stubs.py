@@ -1,0 +1,108 @@
+import ast
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+
+MODELS = """
+from __future__ import annotations
+
+from datetime import datetime
+from record import Factory, Increment, Length, Now, Primary, has_many, record, table
+
+def label() -> str:
+    return "test"
+
+@record
+class Summary:
+    tags: list[str] = Factory(list)
+    title: Length[str, 1, 100]
+    created_at: datetime | None = Now()
+
+    @property
+    def display(self) -> str:
+        return self.title.upper()
+
+@table
+class Entry:
+    id: Primary[int] = Increment()
+    title: str
+
+    @has_many
+    async def children(self) -> list[Entry]: ...
+"""
+
+CALLER = """
+from typing import assert_type
+from datetime import datetime
+from models import Entry, Summary, label
+from record import ValidationResult
+
+async def check() -> None:
+    summary = Summary("Ada", tags=["test"])
+    assert_type(summary.title, str)
+    assert_type(summary.created_at, datetime | None)
+    assert_type(summary.display, str)
+    assert_type(label(), str)
+    assert_type(await summary.validate(), ValidationResult)
+    assert_type(Summary.from_record(summary), Summary)
+    assert_type(Summary.from_dict(summary.to_dict()), Summary)
+    assert_type(summary.to_json(), str)
+    entry = Entry("first", id=None)
+    assert_type(entry.id, int | None)
+    assert_type(await entry.save(), None)
+    assert_type(await entry.delete(), bool)
+    assert_type(await Entry.find(1), Entry | None)
+    assert_type(await entry.children(db=None), list[Entry])
+    assert_type(await Entry.where(title="first").limit(1).all(), list[Entry])
+"""
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class StubTests(unittest.TestCase):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.directory = Path(temporary.name)
+        (self.directory / "models.py").write_text(MODELS, encoding="utf-8")
+        self.stub = self.directory / "models.pyi"
+
+    def generate(self):
+        result = subprocess.run(
+            [sys.executable, "-B", "-m", "record", "stubs", "models"],
+            cwd=self.directory, env={**os.environ, "PYTHONPATH": str(ROOT)},
+            capture_output=True, check=True, text=True,
+        )
+        self.stub.write_text(result.stdout, encoding="utf-8")
+        return result.stdout
+
+    def test_cli_emits_only_declarations_and_keeps_keyword_defaults(self):
+        stub = self.generate()
+        ast.parse(stub)
+        self.assertIn("def __init__(self, title: str, *, tags: list[str]=...", stub)
+        self.assertIn("id: int | None=...", stub)
+        self.assertNotIn("Length[str, 1, 100]", stub)
+        self.assertEqual(self.generate(), stub)
+
+    @unittest.skipUnless(shutil.which("pyright"), "requires Pyright")
+    def test_pyright_checks_the_imported_model_api(self):
+        self.generate()
+        caller = self.directory / "caller.py"
+        config = self.directory / "pyrightconfig.json"
+        config.write_text(json.dumps({"extraPaths": [str(ROOT)]}), encoding="utf-8")
+        command = ["pyright", "--pythonpath", sys.executable, "--pythonversion", "3.12", caller.name]
+        caller.write_text(CALLER, encoding="utf-8")
+        result = subprocess.run(command, cwd=self.directory, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+        caller.write_text(CALLER + '\n    Summary(1)\n    Entry("first", 1)\n', encoding="utf-8")
+        result = subprocess.run(command, cwd=self.directory, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("reportArgumentType", result.stdout)
+        self.assertIn("reportCallIssue", result.stdout)

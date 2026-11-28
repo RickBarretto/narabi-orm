@@ -62,6 +62,24 @@ raise errors. `Model.from_record(source)` copies the fields declared by the
 destination model, which makes it useful for building projections.
 Call `await model.validate()` to run validation on a reconstructed object.
 
+## Generate model typing stubs
+
+Run the generator from a directory where the model module is importable.
+
+```sh
+python -m record stubs app.models > app/models.pyi
+```
+
+Regenerate the sibling stub after changing the model module. The generator
+imports the module and executes its top-level code, so use it with trusted
+modules that are safe to import. The stub describes top-level Actum models
+and preserves source declarations for helpers. Keep explicit annotations on
+public helpers that importing code needs to type-check.
+
+Pyright uses the sibling stub for imports. When it checks the original model
+source, bracket-style annotations such as `Length[str, 1, 120]` can still
+produce diagnostics.
+
 ## Run the example
 
 ```sh

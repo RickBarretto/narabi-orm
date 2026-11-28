@@ -1,0 +1,164 @@
+"""Emit typing declarations for source modules containing Actum models."""
+
+import ast
+import inspect
+from collections.abc import Callable
+from typing import get_args, get_origin
+
+import attrs
+
+
+_API = """
+from collections.abc import Mapping as _RecordMapping
+from typing import Any as _RecordAny, Generic as _RecordGeneric, Self as _RecordSelf
+from typing import TypeVar as _RecordTypeVar
+from record import Database as _RecordDatabase, ValidationResult as _RecordValidation
+
+_RecordT = _RecordTypeVar("_RecordT")
+class _RecordQuery(_RecordGeneric[_RecordT]):
+    def where(self, **values: object) -> _RecordSelf: ...
+    def order_by(self, name: str, *, descending: bool = False) -> _RecordSelf: ...
+    def limit(self, amount: int) -> _RecordSelf: ...
+    async def all(self) -> list[_RecordT]: ...
+    async def first(self) -> _RecordT | None: ...
+    async def count(self) -> int: ...
+"""
+
+_RECORD_METHODS = """
+async def validate(self) -> _RecordValidation: ...
+def to_dict(self) -> dict[str, _RecordAny]: ...
+def to_json(self) -> str: ...
+@classmethod
+def from_dict(cls, data: _RecordMapping[str, _RecordAny]) -> _RecordSelf: ...
+@classmethod
+def from_record(cls, source: object) -> _RecordSelf: ...
+"""
+
+_TABLE_METHODS = """
+@classmethod
+def where(cls, *, db: _RecordDatabase | None = None, **values: object) -> _RecordQuery[_RecordSelf]: ...
+@classmethod
+async def find(cls, value: {key_type}, *, db: _RecordDatabase | None = None) -> _RecordSelf | None: ...
+async def save(self, *, db: _RecordDatabase | None = None) -> None: ...
+async def delete(self, *, db: _RecordDatabase | None = None) -> bool: ...
+"""
+
+
+class _Declarations(ast.NodeTransformer):
+    def visit_FunctionDef(self, node):
+        node.body = [ast.Expr(value=ast.Constant(value=Ellipsis))]
+        return node
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+
+
+def _annotation(field, render: Callable[[object], str], *, nullable=False) -> str:
+    annotation = render(field.type)
+    return f"{annotation} | None" if field.nullable or nullable else annotation
+
+
+def _model_body(node, cls, render):
+    metadata = cls._record_metadata
+    fields = {field.name: field for field in attrs.fields(cls) if field.init}
+    automatic_key = vars(cls).get("_record_automatic_key")
+    annotations = {
+        name: _annotation(metadata[name], render, nullable=name == automatic_key)
+        for name in fields
+    }
+    declarations = [f"{name}: {annotation}" for name, annotation in annotations.items()]
+    if not any(isinstance(member, ast.FunctionDef) and member.name == "__init__" for member in node.body):
+        aliases = {field.alias: field.name for field in fields.values()}
+        parameters = ["self"]
+        keyword_only = False
+        for name, parameter in inspect.signature(cls).parameters.items():
+            if parameter.kind is inspect.Parameter.KEYWORD_ONLY and not keyword_only:
+                parameters.append("*")
+                keyword_only = True
+            declaration = f"{name}: {annotations[aliases[name]]}"
+            if parameter.default is not inspect.Parameter.empty:
+                declaration += " = ..."
+            parameters.append(declaration)
+        declarations.append(f"def __init__({', '.join(parameters)}) -> None: ...")
+    generated = ast.parse("\n".join(declarations) + _RECORD_METHODS).body
+    if "_record_key" in vars(cls):
+        key_type = render(metadata[cls._record_key].type)
+        generated.extend(ast.parse(_TABLE_METHODS.format(key_type=key_type)).body)
+    replaced = {
+        member.name if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef) else member.target.id
+        for member in generated
+    }
+    for member in node.body:
+        if isinstance(member, ast.AnnAssign) and isinstance(member.target, ast.Name):
+            if member.target.id in replaced:
+                continue
+        if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef):
+            if member.name in replaced or getattr(vars(cls).get(member.name), "_record_rules", ()):
+                continue
+            # Existing relationship methods expose an optional explicit database.
+            actual = vars(cls).get(member.name)
+            if getattr(actual, "_record_relationship", False):
+                member.decorator_list = []
+                member.args.kwonlyargs.append(ast.arg(arg="db", annotation=ast.parse(
+                    "_RecordDatabase | None", mode="eval",
+                ).body))
+                member.args.kw_defaults.append(ast.Constant(value=None))
+                if isinstance(member, ast.FunctionDef):
+                    member = ast.AsyncFunctionDef(**vars(member))
+        generated.append(member)
+    return generated
+
+
+def generate_stub(module) -> str:
+    """Return a sibling .pyi declaration for a trusted, importable source module."""
+    tree = ast.parse(inspect.getsource(module))
+    imports = {}
+
+    class QualifiedTypes(ast.NodeTransformer):
+        def visit_Attribute(self, node):
+            owner = ast.unparse(node.value)
+            if owner == module.__name__:
+                return ast.Name(id=node.attr)
+            if owner in imports:
+                return ast.Attribute(value=ast.Name(id=imports[owner]), attr=node.attr)
+            return self.generic_visit(node)
+
+    def render(annotation):
+        def collect(item):
+            owner = getattr(get_origin(item) or item, "__module__", None)
+            if owner and owner not in ("builtins", "types", module.__name__):
+                if owner not in imports:
+                    imports[owner] = f"_RecordType{len(imports)}"
+            for argument in get_args(item):
+                collect(argument)
+
+        collect(annotation)
+        expression = ast.parse(inspect.formatannotation(annotation, base_module=module.__name__), mode="eval")
+        return ast.unparse(QualifiedTypes().visit(expression))
+
+    found = False
+    for node in tree.body:
+        if not isinstance(node, ast.ClassDef):
+            continue
+        cls = vars(module).get(node.name)
+        if isinstance(cls, type) and "_record_metadata" in vars(cls):
+            node.body = _model_body(node, cls, render)
+            node.decorator_list = []
+            found = True
+    if not found:
+        raise ValueError(f"No Actum models declared in {module.__name__}")
+
+    index = 0
+    if isinstance(tree.body[0], ast.Expr) and isinstance(tree.body[0].value, ast.Constant):
+        index = 1
+    while index < len(tree.body):
+        node = tree.body[index]
+        if not isinstance(node, ast.ImportFrom) or node.module != "__future__":
+            break
+        index += 1
+    prelude = "".join(f"import {name} as {alias}\n" for name, alias in imports.items()) + _API
+    tree.body[index:index] = ast.parse(prelude).body
+    tree.body = [
+        node for node in tree.body
+        if not (isinstance(node, ast.If) and ast.unparse(node.test) == "__name__ == '__main__'")
+    ]
+    return "# Generated by python -m record stubs.\n" + ast.unparse(_Declarations().visit(tree)) + "\n"

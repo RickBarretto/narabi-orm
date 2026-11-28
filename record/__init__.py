@@ -92,6 +92,7 @@ def record(model=None, *, table=None):
             return _persistent(cls, table, metadata)
         configure_defaults(cls, metadata)
         cls = attrs.define(cls, slots=False, auto_attribs=True)
+        cls._record_metadata = metadata
         configure_validation(cls, metadata)
         configure_serialization(cls, metadata)
         return cls
@@ -119,7 +120,9 @@ def _persistent(cls, table, metadata):
         setattr(cls, key, attrs.field(default=None, kw_only=True, alias=key))
     configure_defaults(cls, metadata)
     cls = attrs.define(cls, slots=False, auto_attribs=True)
+    cls._record_metadata = metadata
     automatic_key = key if automatic else None
+    cls._record_automatic_key = automatic_key
     prepare = configure_validation(cls, metadata, automatic_key=automatic_key)
     configure_serialization(cls, metadata, automatic_key=automatic_key)
     names = tuple(field.name for field in attrs.fields(cls) if field.init)
@@ -263,6 +266,7 @@ def has_many(method=None, *, via=None):
             database = _database_for(getattr(self, "_record_state", None), db)
             return await target.where(db=database, **{field: value}).all()
 
+        fetch._record_relationship = True
         return fetch
 
     return decorate if method is None else decorate(method)
@@ -286,6 +290,7 @@ def belongs_to(method=None, *, via=None):
             database = _database_for(getattr(self, "_record_state", None), db)
             return await target.find(value, db=database)
 
+        fetch._record_relationship = True
         return fetch
 
     return decorate if method is None else decorate(method)
