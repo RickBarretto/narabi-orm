@@ -3,14 +3,14 @@ from __future__ import annotations
 import asyncio
 
 from record import belongs_to, has_many, table
-from record.fields import AutoIncrement, Primary
+from record.fields import Increment, Primary
 
 
 @table
 class User:
     email: str
     active: bool = True
-    id: Primary[int] = AutoIncrement()
+    id: Primary[int] = Increment()
 
     @has_many
     async def posts(self) -> list[Post]:
@@ -22,7 +22,7 @@ class User:
 class Post:
     user_id: int
     title: str
-    id: Primary[int] = AutoIncrement()
+    id: Primary[int] = Increment()
 
     @belongs_to
     async def user(self) -> User:

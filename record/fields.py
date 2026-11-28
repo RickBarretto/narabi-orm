@@ -9,8 +9,11 @@ class Primary(Generic[T]):
     """Mark the field used to find a record."""
 
 
-class AutoIncrement:
+class Increment:
     """Let the database assign the ID when a record is saved."""
+
+
+AutoIncrement = Increment
 
 
 class Unique(Generic[T]):

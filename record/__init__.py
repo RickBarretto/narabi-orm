@@ -4,13 +4,15 @@ from typing import get_args, get_type_hints, get_origin
 import attrs
 
 from .database import Database, default_database, identifier, use_database
-from .fields import AutoIncrement, Indexed, Length, Primary, Range, Unique, describe
+from .defaults import Factory, Now, UUID4, UUID7, configure_defaults
+from .fields import AutoIncrement, Increment, Indexed, Length, Primary, Range, Unique, describe
 from .serialization import configure_serialization
 from .validation import FieldError, ValidationError, ValidationResult, configure_validation
 from .validation import convert, normalize, validate
 
 __all__ = [
-    "AutoIncrement", "Database", "Indexed", "Length", "Primary", "Range", "Unique",
+    "AutoIncrement", "Database", "Factory", "Increment", "Indexed", "Length", "Now",
+    "Primary", "Range", "UUID4", "UUID7", "Unique",
     "FieldError", "ValidationError", "ValidationResult", "belongs_to", "convert", "has_many",
     "normalize", "record", "table", "use_database", "validate",
 ]
@@ -88,6 +90,7 @@ def record(model=None, *, table=None):
         metadata = {name: describe(hint) for name, hint in hints.items()}
         if table is not None or any((Primary,) in field.markers for field in metadata.values()):
             return _persistent(cls, table, metadata)
+        configure_defaults(cls, metadata)
         cls = attrs.define(cls, slots=False, auto_attribs=True)
         configure_validation(cls, metadata)
         configure_serialization(cls, metadata)
@@ -111,9 +114,10 @@ def _persistent(cls, table, metadata):
     if len(keys) != 1:
         raise TypeError(f"{cls.__name__} needs exactly one Primary field")
     key = keys[0]
-    automatic = isinstance(getattr(cls, key, None), AutoIncrement)
+    automatic = isinstance(getattr(cls, key, None), Increment)
     if automatic:
         setattr(cls, key, attrs.field(default=None, kw_only=True, alias=key))
+    configure_defaults(cls, metadata)
     cls = attrs.define(cls, slots=False, auto_attribs=True)
     automatic_key = key if automatic else None
     prepare = configure_validation(cls, metadata, automatic_key=automatic_key)

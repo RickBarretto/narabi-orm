@@ -25,6 +25,18 @@ class User:
 Existing persistent classes declared with `@record` and a `Primary` field
 keep their behavior. Use `@table` for new persistent models.
 
+## Declare defaults
+
+`Factory(fn)` calls a zero-argument function for each instance. Use
+`Factory(list)` or `Factory(dict)` for mutable defaults and `Now()` for
+a timezone-aware UTC timestamp. `UUID4()` and `UUID7()` generate UUID
+strings for fields declared as `str`, including `Primary[str]`.
+
+Pass a keyword argument to override a generated default. Deserialization
+uses a factory when the field is omitted. On a table, `Increment()`
+leaves an omitted primary key for the database to assign. The
+`AutoIncrement()` spelling remains available.
+
 ## Validate input
 
 Use `@convert("field")` for type conversion and `@normalize("field")`
