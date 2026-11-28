@@ -16,6 +16,10 @@ class Increment:
 AutoIncrement = Increment
 
 
+class Ref(Generic[T]):
+    """Reference a persistent model by its primary key."""
+
+
 class Unique(Generic[T]):
     """Mark a unique field for schema tooling."""
 
@@ -49,7 +53,7 @@ def describe(hint):
     if origin in (Union, UnionType) and len(args) == 2 and type(None) in args:
         inner = next(arg for arg in args if arg is not type(None))
         return replace(describe(inner), nullable=True)
-    if origin in (Primary, Unique, Indexed, Length, Range):
+    if origin in (Primary, Unique, Indexed, Length, Range, Ref):
         inner = describe(args[0])
         return replace(inner, markers=((origin, *args[1:]), *inner.markers))
     return Field(hint)

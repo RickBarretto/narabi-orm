@@ -4,10 +4,11 @@ from typing import get_args, get_type_hints, get_origin
 
 import attrs
 
-from .database import Database, default_database, identifier, use_database
+from .database import Database, database_for, identifier, use_database
 from .defaults import Factory, Now, UUID4, UUID7, configure_defaults
 from .expressions import it
-from .fields import AutoIncrement, Increment, Indexed, Length, Primary, Range, Unique, describe
+from .fields import AutoIncrement, Increment, Indexed, Length, Primary, Range, Ref, Unique
+from .references import ReferenceField, field_value, model_fields, register_model
 from .relation import Relation
 from .scopes import scope
 from .serialization import configure_serialization
@@ -16,7 +17,7 @@ from .validation import convert, normalize, validate
 
 __all__ = [
     "AutoIncrement", "Database", "Factory", "Increment", "Indexed", "Length", "Now",
-    "Primary", "Range", "Relation", "UUID4", "UUID7", "Unique",
+    "Primary", "Range", "Ref", "Relation", "UUID4", "UUID7", "Unique",
     "FieldError", "ValidationError", "ValidationResult", "belongs_to", "convert", "has_many", "it",
     "normalize", "record", "scope", "table", "use_database", "validate",
 ]
@@ -39,10 +40,11 @@ def record(model=None, *, table=None):
     """Construct a data record, with compatibility for existing primary-key models."""
 
     def decorate(cls):
-        hints = get_type_hints(cls)
-        metadata = {name: describe(hint) for name, hint in hints.items()}
+        metadata = model_fields(cls)
         if table is not None or any((Primary,) in field.markers for field in metadata.values()):
             return _persistent(cls, table, metadata)
+        if any((Ref,) in field.markers for field in metadata.values()):
+            raise TypeError("Ref fields require a table model")
         configure_defaults(cls, metadata)
         cls = attrs.define(cls, slots=False, auto_attribs=True)
         cls._record_metadata = metadata
@@ -57,7 +59,7 @@ def table(model=None, *, name=None):
     """Declare a persistent model."""
 
     def decorate(cls):
-        metadata = {field: describe(hint) for field, hint in get_type_hints(cls).items()}
+        metadata = model_fields(cls)
         return _persistent(cls, name, metadata)
 
     return decorate if model is None else decorate(model)
@@ -88,13 +90,24 @@ def _persistent(cls, table, metadata):
     names = tuple(field.name for field in attrs.fields(cls) if field.init)
     aliases = {field.name: field.alias for field in attrs.fields(cls) if field.init}
     cls._record_fields = names
+    references = {
+        name: ReferenceField(cls, name, metadata[name])
+        for name in names if (Ref,) in metadata[name].markers
+    }
+    columns = {name: f"{name}_id" if name in references else name for name in names}
+    if key in references or len(set(columns.values())) != len(columns):
+        raise TypeError(f"Conflicting reference columns on {cls.__qualname__}")
+    cls._record_columns = columns
+    cls._record_references = references
+    for name, reference in references.items():
+        setattr(cls, name, reference)
     cls._record_table_name = table if table is not None else cls.__name__.lower()
     cls._record_table = identifier(cls._record_table_name)
     cls._record_key = key
-    primary = identifier(key)
+    primary = identifier(columns[key])
 
     def field_values(instance):
-        return {name: getattr(instance, name) for name in names}
+        return {name: field_value(instance, name) for name in names}
 
     def apply_values(instance, values):
         for name, value in values.items():
@@ -129,7 +142,7 @@ def _persistent(cls, table, metadata):
         state = getattr(self, "_record_state", None)
         if state is None:
             raise LookupError("Cannot refresh an unsaved record")
-        database = _database_for(state, db)
+        database = database_for(state, db)
         fresh = await type(self).find(state.key, db=database)
         if fresh is None:
             raise LookupError("The saved record no longer exists")
@@ -216,7 +229,7 @@ def _persistent(cls, table, metadata):
         values, result = await prepare(self)
         if not result.valid:
             raise ValidationError(result.errors)
-        database = _database_for(state, db)
+        database = database_for(state, db)
         placeholder = database.placeholder
         current_key = values[key]
         original = deepcopy(values)
@@ -224,9 +237,9 @@ def _persistent(cls, table, metadata):
             if automatic and current_key is None:
                 del values[key]
             if values:
-                columns = ", ".join(map(identifier, values))
+                insert_columns = ", ".join(identifier(columns[name]) for name in values)
                 markers = ", ".join([placeholder] * len(values))
-                insert = f"({columns}) VALUES ({markers})"
+                insert = f"({insert_columns}) VALUES ({markers})"
             else:
                 insert = "DEFAULT VALUES"
             rows = await database.execute(
@@ -241,7 +254,7 @@ def _persistent(cls, table, metadata):
             del values[key]
             if values:
                 assignments = ", ".join(
-                    f"{identifier(name)} = {placeholder}" for name in values
+                    f"{identifier(columns[name])} = {placeholder}" for name in values
                 )
                 affected = await database.execute(
                     f"UPDATE {cls._record_table} SET {assignments} "
@@ -261,7 +274,7 @@ def _persistent(cls, table, metadata):
         state = getattr(self, "_record_state", None)
         if state is None:
             return False
-        database = _database_for(state, db)
+        database = database_for(state, db)
         affected = await database.execute(
             f"DELETE FROM {cls._record_table} WHERE {primary} = {database.placeholder}",
             (state.key,),
@@ -293,15 +306,8 @@ def _persistent(cls, table, metadata):
     cls.changes = changes
     cls.discard_changes = discard_changes
     cls.refresh = refresh
+    register_model(cls)
     return cls
-
-
-def _database_for(state, requested):
-    if state is None:
-        return requested or default_database()
-    if requested is not None and requested is not state.database:
-        raise ValueError("Record belongs to another database")
-    return state.database
 
 
 def _relationship_field(model, related):
@@ -335,7 +341,7 @@ def has_many(method=None, *, via=None):
                 raise TypeError("A has_many method must return list[RecordType]")
             target, = get_args(hint)
             field = via or _relationship_field(type(self), target)
-            database = _database_for(getattr(self, "_record_state", None), db)
+            database = database_for(getattr(self, "_record_state", None), db)
             return await target.where(db=database, **{field: value}).all()
 
         fetch._record_relationship = True
@@ -356,10 +362,10 @@ def belongs_to(method=None, *, via=None):
             if not hasattr(target, "_record_key"):
                 raise TypeError("A belongs_to method must return a record type")
             field = via or _relationship_field(target, type(self))
-            value = getattr(self, field)
+            value = field_value(self, field)
             if value is None:
                 return None
-            database = _database_for(getattr(self, "_record_state", None), db)
+            database = database_for(getattr(self, "_record_state", None), db)
             return await target.find(value, db=database)
 
         fetch._record_relationship = True

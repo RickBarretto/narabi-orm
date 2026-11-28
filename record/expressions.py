@@ -108,6 +108,7 @@ def compile_predicate(
     column: Callable[[str], str],
     bind: Callable[[object], str],
     backend: str,
+    field_value: Callable[[str, object], object],
 ) -> str:
     def compile_node(node):
         match node:
@@ -115,6 +116,8 @@ def compile_predicate(
                 return column(name)
             case _Comparison(Field(name), operator, value):
                 left = column(name)
+                if not isinstance(value, Field):
+                    value = field_value(name, value)
                 if value is None:
                     if operator == "=":
                         return f"{left} IS NULL"

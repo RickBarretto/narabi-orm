@@ -7,7 +7,8 @@ from typing import Any, get_origin
 
 import attrs
 
-from .fields import Length, Range
+from .fields import Length, Range, Ref
+from .references import field_value
 
 
 @dataclass(frozen=True)
@@ -55,6 +56,8 @@ def validate(field=None, *, message="Validation failed"):
 
 
 def _constraint_error(name, field, value):
+    if value is None and (Ref,) in field.markers:
+        return FieldError(name, "required", "Reference is required")
     for marker in field.markers:
         kind = marker[0]
         if kind not in (Length, Range):
@@ -85,7 +88,7 @@ def configure_validation(cls, metadata, *, automatic_key=None):
             rules[stage].append((name, method, message))
 
     async def prepare(self):
-        values = {name: getattr(self, name) for name in fields}
+        values = {name: field_value(self, name) for name in fields}
         errors = []
         failed = set()
         for stage in ("convert", "normalize"):

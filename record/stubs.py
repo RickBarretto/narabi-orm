@@ -20,6 +20,7 @@ from record import Database as _RecordDatabase, Relation as _RecordRelation
 from record import ValidationResult as _RecordValidation
 from record.expressions import Descending as _RecordDescending, Field as _RecordField
 from record.expressions import Predicate as _RecordPredicate
+from record.references import Reference as _RecordReference
 from record.relation import _Scalar as _RecordScalar
 
 _RecordProjection = _RecordTypeVar("_RecordProjection")
@@ -102,11 +103,26 @@ def _model_body(node, cls, render, scope_declarations, relation_name):
     metadata = cls._record_metadata
     fields = {field.name: field for field in attrs.fields(cls) if field.init}
     automatic_key = vars(cls).get("_record_automatic_key")
-    annotations = {
-        name: _annotation(metadata[name], render, nullable=name == automatic_key)
-        for name in fields
-    }
-    declarations = [f"{name}: {annotation}" for name, annotation in annotations.items()]
+    annotations = {}
+    declarations = []
+    references = vars(cls).get("_record_references", {})
+    for name in fields:
+        reference = references.get(name)
+        if reference is None:
+            annotations[name] = _annotation(metadata[name], render, nullable=name == automatic_key)
+            declarations.append(f"{name}: {annotations[name]}")
+            continue
+        target = reference.target()
+        model_type = render(target)
+        key_type = render(target._record_metadata[target._record_key].type)
+        suffix = " | None" if metadata[name].nullable else ""
+        annotations[name] = f"{model_type} | {key_type}{suffix}"
+        declarations.extend([
+            "@property",
+            f"def {name}(self) -> _RecordReference[{model_type}{suffix}, {key_type}{suffix}]: ...",
+            f"@{name}.setter",
+            f"def {name}(self, value: {annotations[name]}) -> None: ...",
+        ])
     if not any(isinstance(member, ast.FunctionDef) and member.name == "__init__" for member in node.body):
         aliases = {field.alias: field.name for field in fields.values()}
         parameters = ["self"]

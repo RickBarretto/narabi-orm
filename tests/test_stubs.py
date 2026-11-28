@@ -13,7 +13,7 @@ MODELS = """
 from __future__ import annotations
 
 from datetime import datetime
-from record import Factory, Increment, Length, Now, Primary, has_many, it, record, scope, table
+from record import Factory, Increment, Length, Now, Primary, Ref, has_many, it, record, scope, table
 
 def label() -> str:
     return "test"
@@ -43,13 +43,18 @@ class Entry:
 
     @has_many
     async def children(self) -> list[Entry]: ...
+
+@table
+class Note:
+    id: Primary[int]
+    entry: Ref[Entry]
 """
 
 CALLER = """
 from typing import assert_type
 from datetime import datetime
 from decimal import Decimal
-from models import Entry, Summary, label
+from models import Entry, Note, Summary, label
 from record import Relation, ValidationResult, it
 
 async def check() -> None:
@@ -64,6 +69,10 @@ async def check() -> None:
     assert_type(summary.to_json(), str)
     entry = Entry("first", id=None)
     assert_type(entry.id, int | None)
+    note = Note(1, entry)
+    assert_type(note.entry.id, int)
+    assert_type(await note.entry, Entry)
+    note.entry = 1
     assert_type(await entry.save(), None)
     assert_type(await entry.delete(), bool)
     assert_type(await Entry.find(1), Entry | None)

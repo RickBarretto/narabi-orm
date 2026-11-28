@@ -8,6 +8,7 @@ import attrs
 
 from .database import Database, default_database, identifier
 from .expressions import Descending, Field, Predicate, compile_predicate
+from .references import reference_for
 from .scopes import Scope
 from .serialization import from_values
 
@@ -51,17 +52,26 @@ class Relation(Generic[T]):
         raise AttributeError(name)
 
     def _field(self, name):
-        if name not in self.model._record_fields:
-            raise ValueError(f"Unknown field: {name}")
-        return identifier(name)
+        columns = self.model._record_columns
+        if name in columns:
+            return identifier(columns[name])
+        if name in columns.values():
+            return identifier(name)
+        raise ValueError(f"Unknown field: {name}")
+
+    def _field_value(self, name, value):
+        reference = reference_for(self.model, name)
+        return reference.key(value) if reference is not None else value
 
     def where(self, *predicates: Predicate, **values: object) -> Self:
-        for name in values:
+        filters = []
+        for name, value in values.items():
             self._field(name)
+            filters.append((name, self._field_value(name, value)))
         if any(not isinstance(predicate, Predicate) for predicate in predicates):
             raise TypeError("where() expects query predicates")
         return attrs.evolve(
-            self, filters=self.filters + tuple(values.items()),
+            self, filters=self.filters + tuple(filters),
             expressions=self.expressions + predicates,
         )
 
@@ -95,7 +105,7 @@ class Relation(Generic[T]):
 
     def _select(self, database: Database, columns: str | None = None):
         if columns is None:
-            columns = ", ".join(map(identifier, self.model._record_fields))
+            columns = ", ".join(map(identifier, self.model._record_columns.values()))
         sql = f"SELECT {columns} FROM {self.model._record_table}"
         params = []
 
@@ -104,11 +114,11 @@ class Relation(Generic[T]):
             return database.placeholder
 
         predicates = [
-            f"{identifier(name)} IS NULL" if value is None else f"{identifier(name)} = {bind(value)}"
+            f"{self._field(name)} IS NULL" if value is None else f"{self._field(name)} = {bind(value)}"
             for name, value in self.filters
         ]
         predicates.extend(
-            compile_predicate(expression, self._field, bind, database.backend)
+            compile_predicate(expression, self._field, bind, database.backend, self._field_value)
             for expression in self.expressions
         )
         if predicates:

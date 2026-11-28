@@ -129,6 +129,12 @@ annotation tells Actum which record to fetch. For example, `posts() -> list[Post
 and `user() -> User | None` both use `user_id` to connect a post to a user.
 Use `via="author_id"` on the decorator when the field has a different name.
 
+Declare a single reference with `author: Ref[Author]`. The database stores
+the author's primary key in `author_id`. Pass a saved `Author` or an ID
+when creating a book. Read the key with `book.author.id` or fetch the
+author with `await book.author`. Nullable references use
+`Ref[Author] | None` and return `None` when unset.
+
 Use `await User.create(email="ada@example.com")` to construct and save a
 model. `await user.update(email="ada@new.example")` applies field edits and
 saves them. `find_by()` returns the matching row with the lowest primary key

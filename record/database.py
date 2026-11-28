@@ -139,3 +139,11 @@ def default_database():
     if key not in _configured:
         _configured[key] = Database.from_config(profile=key[1])
     return _configured[key]
+
+
+def database_for(state, requested):
+    if state is None:
+        return requested if requested is not None else default_database()
+    if requested is not None and requested is not state.database:
+        raise ValueError("Record belongs to another database")
+    return state.database

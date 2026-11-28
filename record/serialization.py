@@ -6,6 +6,8 @@ from typing import Any, TypeVar, get_args
 import attrs
 from cattrs.preconf.json import make_converter
 
+from .references import field_value
+
 
 _converter = make_converter()
 _missing = object()
@@ -23,7 +25,7 @@ def configure_serialization(cls, metadata, *, automatic_key=None):
 
     def unstructure(instance):
         return {
-            name: _converter.unstructure(getattr(instance, name))
+            name: _converter.unstructure(field_value(instance, name))
             for name in fields
         }
 
@@ -50,13 +52,22 @@ def configure_serialization(cls, metadata, *, automatic_key=None):
                 elif value is None:
                     raise TypeError("Field does not accept null")
                 else:
-                    values[attribute.alias] = _converter.structure(value, field.type)
+                    reference = getattr(target, "_record_references", {}).get(name)
+                    value_type = field.type
+                    if reference is not None:
+                        related = reference.target()
+                        value_type = related._record_metadata[related._record_key].type
+                    values[attribute.alias] = _converter.structure(value, value_type)
             except (TypeError, ValueError, KeyError, OverflowError, ExceptionGroup) as error:
                 raise ValueError(f"Invalid field {target.__name__}.{name}") from error
         return target(**values)
 
-    _converter.register_unstructure_hook(cls, unstructure)
-    _converter.register_structure_hook(cls, structure)
+    # Dispatch explicitly so cattrs does not resolve model annotations at import time.
+    def matches(target):
+        return target is cls
+
+    _converter.register_unstructure_hook_func(matches, unstructure)
+    _converter.register_structure_hook_func(matches, structure)
 
     def to_dict(self):
         return _converter.unstructure(self)
@@ -72,7 +83,7 @@ def configure_serialization(cls, metadata, *, automatic_key=None):
     def from_record(cls, source):
         data = {}
         for name in fields:
-            value = getattr(source, name, _missing)
+            value = field_value(source, name, _missing)
             if value is not _missing:
                 data[name] = _converter.unstructure(value)
         return cls.from_dict(data)
