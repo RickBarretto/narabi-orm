@@ -20,10 +20,11 @@ uv run app.py
 ```
 
 
-The app uses `apply_migrations()` to bootstrap the temporary database from
+The app uses `apply_pending()` to bootstrap the temporary database from
 [the initial Python migration](initial_migration.py) and
 [the shelf locations migration](catalog_locations.py). The second migration
-adds an optional shelf code and an index. Preview the initial schema without
+adds an optional shelf code and an index. The app prints the recorded
+migration names after applying both files. Preview the initial schema without
 opening a database connection.
 
 ```sh

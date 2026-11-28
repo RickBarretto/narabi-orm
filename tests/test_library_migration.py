@@ -45,4 +45,5 @@ class LibraryMigrationTests(unittest.IsolatedAsyncioTestCase):
             output = StringIO()
             with redirect_stdout(output):
                 await app.run(database)
+            self.assertIn("Applied migrations: initial_migration, catalog_locations", output.getvalue())
             self.assertIn("Available copies after refresh: 3", output.getvalue())

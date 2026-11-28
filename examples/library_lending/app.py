@@ -23,13 +23,7 @@ from record import (
     scope,
     table,
 )
-from record.migrations import apply_migrations
-
-if __package__:
-    from . import catalog_locations, initial_migration
-else:
-    import catalog_locations
-    import initial_migration
+from record.migrations import apply_pending, migration_history
 
 
 @table(name="authors")
@@ -72,7 +66,10 @@ class CancelledCheckout(Exception):
 
 
 async def run(db: Database):
-    await apply_migrations(db, initial_migration, catalog_locations)
+    migrations = Path(__file__).resolve().parent
+    await apply_pending(db, migrations / "initial_migration.py", migrations / "catalog_locations.py")
+    applied = await migration_history(db)
+    print("Applied migrations:", ", ".join(migration.name for migration in applied))
 
     async with db.transaction():
         author = await Author.create(name="Ursula K. Le Guin")
