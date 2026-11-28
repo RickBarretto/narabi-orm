@@ -41,6 +41,7 @@ Each feature has a standalone runnable demo and instructions.
 - [Transactions and rollback](features/transactions/README.md)
 - [Change tracking and refresh](features/change_tracking/README.md)
 - [Managed timestamps](features/timestamps/README.md)
+- [Soft deletion and restore](features/soft_deletion/README.md)
 
 
 
