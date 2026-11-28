@@ -3,6 +3,7 @@
 import attrs
 
 from .database import database_for, identifier
+from .lifecycle import assign_fields
 from .references import clear_relationship_cache
 from .relation import Relation
 from .timestamps import encode_datetime, utc_now
@@ -47,14 +48,12 @@ async def set_deleted(instance, deleted: bool, *, db=None) -> bool:
     previous = {name: getattr(instance, name) for name in values}
 
     def restore():
-        for name, value in previous.items():
-            setattr(instance, name, value)
+        assign_fields(instance, previous)
         instance._record_state = state
         clear_relationship_cache(instance)
 
     database._on_rollback(restore)
-    for name, value in values.items():
-        setattr(instance, name, value)
+    assign_fields(instance, values)
     instance._record_state = attrs.evolve(state, original={**state.original, **values})
     clear_relationship_cache(instance)
     return True

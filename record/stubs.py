@@ -171,9 +171,9 @@ def _model_body(node, cls, render, scope_declarations, relation_name):
             if member.target.id in replaced:
                 continue
         if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef):
-            if member.name in replaced or getattr(vars(cls).get(member.name), "_record_rules", ()):
-                continue
             actual = vars(cls).get(member.name)
+            if member.name in replaced or getattr(actual, "_record_rules", ()) or getattr(actual, "_record_hooks", ()):
+                continue
             if isinstance(actual, HasMany):
                 kind, target = actual.signature(cls)
                 if kind is Relation:

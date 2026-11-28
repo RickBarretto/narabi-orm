@@ -133,6 +133,24 @@ Use `await Model.with_deleted` or append `.with_deleted` to an existing
 relation to include them. Call `await model.restore()` to make a row visible
 again or `await model.destroy()` to remove it permanently.
 
+## Lifecycle hooks
+
+Use `@before.save`, `@before.create`, and `@before.update` to work with
+prepared field values before a write. Actum runs the general save hook
+first and revalidates after the hooks. `@after.create` or `@after.update`
+runs after the write, followed by `@after.save`. Delete operations provide
+`@before.delete` and `@after.delete`.
+
+These hooks may be synchronous or asynchronous. Use `@after.commit` for
+work that must wait until the transaction commits and `@after.rollback`
+for work that runs after rollback has restored in-memory state. Completion
+hooks run once per written instance per transaction. An exception from
+an after-commit hook leaves the committed write in place.
+
+Use synchronous `@on.change("field")` hooks for local reactions to
+assignment. Construction, hydration, and managed field writes skip
+change hooks.
+
 ## Work with records
 
 ```python

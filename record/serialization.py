@@ -6,6 +6,7 @@ from typing import Any, TypeVar, get_args
 import attrs
 from cattrs.preconf.json import make_converter
 
+from .lifecycle import assign_fields
 from .references import field_value
 from .timestamps import decode_datetime
 
@@ -66,8 +67,7 @@ def configure_serialization(cls, metadata, *, automatic_key=None):
             except (TypeError, ValueError, KeyError, OverflowError, ExceptionGroup) as error:
                 raise ValueError(f"Invalid field {target.__name__}.{name}") from error
         instance = target(**values)
-        for name, value in managed.items():
-            setattr(instance, name, value)
+        assign_fields(instance, managed)
         return instance
 
     # Dispatch explicitly so cattrs does not resolve model annotations at import time.

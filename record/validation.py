@@ -8,6 +8,7 @@ from typing import Any, get_origin
 import attrs
 
 from .fields import Length, Range, Ref
+from .lifecycle import assign_fields
 from .references import field_value
 
 
@@ -87,13 +88,14 @@ def configure_validation(cls, metadata, *, automatic_key=None):
                 raise TypeError(f"Unknown field {name!r} in @{stage} on {cls.__name__}")
             rules[stage].append((name, method, message))
 
-    async def prepare(self):
+    async def prepare(self, *, prepared=None):
         values = {name: field_value(self, name) for name in fields}
+        unchanged = {name for name in values if prepared is not None and values[name] == prepared[name]}
         errors = []
         failed = set()
         for stage in ("convert", "normalize"):
             for name, method, _ in rules[stage]:
-                if name in failed or (
+                if name in unchanged or name in failed or (
                     values[name] is None and (fields[name].nullable or name == automatic_key)
                 ):
                     continue
@@ -114,8 +116,7 @@ def configure_validation(cls, metadata, *, automatic_key=None):
 
         if rules["validate"]:
             candidate = copy(self)
-            for name, value in values.items():
-                setattr(candidate, name, value)
+            assign_fields(candidate, values)
             for name, method, message in rules["validate"]:
                 if name in failed or (name is None and failed):
                     continue

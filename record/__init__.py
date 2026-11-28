@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 from copy import deepcopy
 from functools import wraps
 from typing import get_args, get_type_hints, get_origin
@@ -8,6 +9,7 @@ from .database import Database, database_for, identifier, use_database
 from .defaults import Factory, Now, UUID4, UUID7, configure_defaults
 from .expressions import it
 from .fields import AutoIncrement, Increment, Indexed, Length, Primary, Range, Ref, Unique
+from .lifecycle import after, before, configure_lifecycle, on
 from .references import ReferenceField, clear_relationship_cache, field_value, model_fields, register_model
 from .relation import Relation
 from .relationships import has_many, relationship_field
@@ -22,7 +24,7 @@ __all__ = [
     "AutoIncrement", "Database", "Factory", "Increment", "Indexed", "Length", "Now",
     "Primary", "Range", "Ref", "Relation", "UUID4", "UUID7", "Unique",
     "FieldError", "ValidationError", "ValidationResult", "belongs_to", "convert", "has_many", "it",
-    "normalize", "record", "scope", "table", "use_database", "validate",
+    "after", "before", "normalize", "on", "record", "scope", "table", "use_database", "validate",
 ]
 
 
@@ -53,6 +55,7 @@ def record(model=None, *, table=None):
         cls._record_metadata = metadata
         configure_validation(cls, metadata)
         configure_serialization(cls, metadata)
+        configure_lifecycle(cls, {field.name for field in attrs.fields(cls)})
         return cls
 
     return decorate if model is None else decorate(model)
@@ -133,13 +136,15 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False):
     cls._record_table = identifier(cls._record_table_name)
     cls._record_key = key
     primary = identifier(columns[key])
+    hooks = configure_lifecycle(cls, names)
 
     def field_values(instance):
         return {name: field_value(instance, name) for name in names}
 
-    def apply_values(instance, values):
-        for name, value in values.items():
-            setattr(instance, name, value)
+    apply_values = hooks.assign
+
+    def write_operation(database):
+        return database._operation() if hooks.has_persistence_hooks else nullcontext()
 
     @property
     def persisted(self):
@@ -191,7 +196,7 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False):
     def restore_on_rollback(instance, database, state, value, managed=None):
         def restore():
             instance._record_state = state
-            setattr(instance, key, value)
+            apply_values(instance, {key: value})
             if managed:
                 apply_values(instance, managed)
 
@@ -255,16 +260,34 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False):
         for name in values:
             if name not in aliases:
                 raise ValueError(f"Unknown field: {name}")
-        apply_values(self, values)
+        for name, value in values.items():
+            setattr(self, name, value)
         await self.save(db=db)
         return self
 
-    async def save(self, *, db=None):
-        state = getattr(self, "_record_state", None)
-        values, result = await prepare(self)
+    async def validated_values(instance, *, prepared=None):
+        values, result = await prepare(instance, prepared=prepared)
         if not result.valid:
             raise ValidationError(result.errors)
+        return values
+
+    async def save(self, *, db=None):
+        state = getattr(self, "_record_state", None)
+        values = await validated_values(self)
         database = database_for(state, db)
+        event = "create" if state is None else "update"
+        async with write_operation(database):
+            if hooks.has("before", "save", event):
+                prepared = deepcopy(values)
+                apply_values(self, values)
+                await hooks.run(self, "before", "save", event)
+                values = await validated_values(self, prepared=prepared)
+            await write_row(self, state, values, database)
+            if hooks.has_persistence_hooks:
+                hooks.schedule_completion(database, self)
+                await hooks.run(self, "after", event, "save")
+
+    async def write_row(self, state, values, database):
         placeholder = database.placeholder
         current_key = values[key]
         previous_managed = {name: getattr(self, name) for name in managed_fields}
@@ -301,7 +324,7 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False):
                 parameters(), fetch=True,
             )
             restore_on_rollback(self, database, state, getattr(self, key), previous_managed)
-            setattr(self, key, rows[0][0])
+            apply_values(self, {key: rows[0][0]})
         else:
             if current_key != state.key:
                 raise ValueError("The ID of a saved record cannot change")
@@ -321,18 +344,14 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False):
         values.pop(key, None)
         apply_values(self, values)
         if timestamps and state is not None:
-            self.created_at = state.original["created_at"]
+            apply_values(self, {"created_at": state.original["created_at"]})
         if soft_delete and state is not None:
-            setattr(self, DELETED_AT, state.original[DELETED_AT])
+            apply_values(self, {DELETED_AT: state.original[DELETED_AT]})
         saved_key = getattr(self, key)
         original[key] = saved_key
         self._record_state = _PersistenceState(database, saved_key, original)
 
-    async def destroy(self, *, db=None):
-        state = getattr(self, "_record_state", None)
-        if state is None:
-            return False
-        database = database_for(state, db)
+    async def destroy_row(self, state, database):
         affected = await database.execute(
             f"DELETE FROM {cls._record_table} WHERE {primary} = {database.placeholder}",
             (state.key,),
@@ -340,14 +359,41 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False):
         restore_on_rollback(self, database, state, getattr(self, key))
         self._record_state = None
         if automatic:
-            setattr(self, key, None)
+            apply_values(self, {key: None})
         return bool(affected)
 
+    async def remove(self, db, *, hard):
+        state = getattr(self, "_record_state", None)
+        if state is None:
+            return False
+        database = database_for(state, db)
+        async with write_operation(database):
+            await hooks.run(self, "before", "delete")
+            if hard:
+                affected = await destroy_row(self, state, database)
+            else:
+                affected = await set_deleted(self, True, db=database)
+            if affected and hooks.has_persistence_hooks:
+                hooks.schedule_completion(database, self)
+                await hooks.run(self, "after", "delete")
+            return affected
+
     async def delete(self, *, db=None):
-        return await set_deleted(self, True, db=db)
+        return await remove(self, db, hard=not soft_delete)
+
+    async def destroy(self, *, db=None):
+        return await remove(self, db, hard=True)
 
     async def restore(self, *, db=None):
-        return await set_deleted(self, False, db=db)
+        state = getattr(self, "_record_state", None)
+        if state is None:
+            return False
+        database = database_for(state, db)
+        async with write_operation(database):
+            affected = await set_deleted(self, False, db=database)
+            if affected and hooks.has_persistence_hooks:
+                hooks.schedule_completion(database, self)
+            return affected
 
     cls._record_from_row = from_row
     cls.all = _RelationProperty()
@@ -364,7 +410,7 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False):
     cls.create = create
     cls.update = update
     cls.save = save
-    cls.delete = delete if soft_delete else destroy
+    cls.delete = delete
     if soft_delete:
         cls.destroy = destroy
         cls.restore = restore

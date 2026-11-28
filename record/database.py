@@ -5,11 +5,14 @@ from dataclasses import dataclass, field
 import os
 from pathlib import Path
 import tomllib
-from typing import Any, Callable
+from typing import Any, Awaitable, Callable
 
 
 def identifier(name):
     return '"' + name.replace('"', '""') + '"'
+
+
+_Callback = Callable[[], Awaitable[None]]
 
 
 @dataclass
@@ -18,6 +21,21 @@ class _Transaction:
     connection: Any
     owner: Task | None
     undo: list[Callable[[], None]] = field(default_factory=list)
+    completion: dict[object, tuple[_Callback | None, _Callback | None]] = field(default_factory=dict)
+
+    async def finish(self, *, committed):
+        errors = []
+        for commit, rollback in self.completion.values():
+            callback = commit if committed else rollback
+            if callback is not None:
+                try:
+                    await callback()
+                except Exception as error:
+                    errors.append(error)
+        if len(errors) == 1:
+            raise errors[0]
+        if errors:
+            raise ExceptionGroup("Transaction completion hooks failed", errors)
 
 
 _contextual_transaction = ContextVar("record_transaction", default=None)
@@ -81,23 +99,50 @@ class Database:
     async def transaction(self):
         if _owned_transaction(self._active) is not None:
             raise RuntimeError("Nested transactions are unsupported")
-        async with self._connect() as connection:
-            transaction = _Transaction(self, connection, current_task())
-            token = self._active.set(transaction)
-            contextual_token = _contextual_transaction.set(transaction)
-            try:
-                yield self
-                await connection.commit()
-            except BaseException:
+        transaction = None
+        committed = False
+        try:
+            async with self._connect() as connection:
+                transaction = _Transaction(self, connection, current_task())
+                token = self._active.set(transaction)
+                contextual_token = _contextual_transaction.set(transaction)
                 try:
-                    await connection.rollback()
+                    yield self
+                    await connection.commit()
+                    committed = True
+                except BaseException:
+                    try:
+                        await connection.rollback()
+                    finally:
+                        for restore in reversed(transaction.undo):
+                            restore()
+                    raise
                 finally:
-                    for restore in reversed(transaction.undo):
-                        restore()
-                raise
-            finally:
-                _contextual_transaction.reset(contextual_token)
-                self._active.reset(token)
+                    _contextual_transaction.reset(contextual_token)
+                    self._active.reset(token)
+        except BaseException as failure:
+            if transaction is not None:
+                try:
+                    await transaction.finish(committed=committed)
+                except Exception as callback_error:
+                    failure.add_note(f"Transaction completion hook failed: {callback_error!r}")
+            raise
+        else:
+            await transaction.finish(committed=True)
+
+    @asynccontextmanager
+    async def _operation(self):
+        if _owned_transaction(self._active) is not None:
+            yield
+        else:
+            async with self.transaction():
+                yield
+
+    def _on_completion(self, key, *, commit=None, rollback=None):
+        transaction = _owned_transaction(self._active)
+        if transaction is None:
+            raise RuntimeError("Completion hooks require an active transaction")
+        transaction.completion.setdefault(key, (commit, rollback))
 
     def _on_rollback(self, restore):
         transaction = _owned_transaction(self._active)
