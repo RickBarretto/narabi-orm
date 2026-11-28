@@ -1,3 +1,4 @@
+from copy import deepcopy
 from functools import wraps
 from typing import get_args, get_type_hints, get_origin
 
@@ -110,6 +111,13 @@ def table(model=None, *, name=None):
     return decorate if model is None else decorate(model)
 
 
+@attrs.frozen
+class _PersistenceState:
+    database: Database
+    key: object
+    original: dict
+
+
 def _persistent(cls, table, metadata):
     keys = [name for name, field in metadata.items() if (Primary,) in field.markers]
     if len(keys) != 1:
@@ -133,6 +141,56 @@ def _persistent(cls, table, metadata):
     cls._record_key = key
     primary = identifier(key)
 
+    def field_values(instance):
+        return {name: getattr(instance, name) for name in names}
+
+    def apply_values(instance, values):
+        for name, value in values.items():
+            setattr(instance, name, value)
+
+    @property
+    def persisted(self):
+        return getattr(self, "_record_state", None) is not None
+
+    @property
+    def changes(self):
+        state = getattr(self, "_record_state", None)
+        if state is None:
+            return {}
+        return {
+            name: (deepcopy(state.original[name]), deepcopy(value))
+            for name, value in field_values(self).items()
+            if value != state.original[name]
+        }
+
+    @property
+    def changed(self):
+        state = getattr(self, "_record_state", None)
+        return state is not None and field_values(self) != state.original
+
+    def discard_changes(self):
+        state = getattr(self, "_record_state", None)
+        if state is not None:
+            apply_values(self, deepcopy(state.original))
+
+    async def refresh(self, *, db=None):
+        state = getattr(self, "_record_state", None)
+        if state is None:
+            raise LookupError("Cannot refresh an unsaved record")
+        database = _database_for(state, db)
+        fresh = await type(self).find(state.key, db=database)
+        if fresh is None:
+            raise LookupError("The saved record no longer exists")
+        previous = field_values(self)
+
+        def restore():
+            apply_values(self, previous)
+            self._record_state = state
+
+        database._on_rollback(restore)
+        apply_values(self, field_values(fresh))
+        self._record_state = fresh._record_state
+
     def restore_on_rollback(instance, database, state, value):
         def restore():
             instance._record_state = state
@@ -147,7 +205,9 @@ def _persistent(cls, table, metadata):
             for name, value in zip(names, row)
         }
         result = cls(**values)
-        result._record_state = (database, getattr(result, key))
+        result._record_state = _PersistenceState(
+            database, getattr(result, key), deepcopy(field_values(result)),
+        )
         return result
 
     @classmethod
@@ -166,6 +226,7 @@ def _persistent(cls, table, metadata):
         database = _database_for(state, db)
         placeholder = database.placeholder
         current_key = values[key]
+        original = deepcopy(values)
         if state is None:
             if automatic and current_key is None:
                 del values[key]
@@ -182,7 +243,7 @@ def _persistent(cls, table, metadata):
             restore_on_rollback(self, database, state, getattr(self, key))
             setattr(self, key, rows[0][0])
         else:
-            if current_key != state[1]:
+            if current_key != state.key:
                 raise ValueError("The ID of a saved record cannot change")
             del values[key]
             if values:
@@ -196,10 +257,12 @@ def _persistent(cls, table, metadata):
                 )
                 if not affected:
                     raise LookupError("The saved record no longer exists")
-        for name, value in values.items():
-            if name != key:
-                setattr(self, name, value)
-        self._record_state = (database, getattr(self, key))
+            restore_on_rollback(self, database, state, getattr(self, key))
+        values.pop(key, None)
+        apply_values(self, values)
+        saved_key = getattr(self, key)
+        original[key] = saved_key
+        self._record_state = _PersistenceState(database, saved_key, original)
 
     async def delete(self, *, db=None):
         state = getattr(self, "_record_state", None)
@@ -208,7 +271,7 @@ def _persistent(cls, table, metadata):
         database = _database_for(state, db)
         affected = await database.execute(
             f"DELETE FROM {cls._record_table} WHERE {primary} = {database.placeholder}",
-            (state[1],),
+            (state.key,),
         )
         restore_on_rollback(self, database, state, getattr(self, key))
         self._record_state = None
@@ -221,15 +284,20 @@ def _persistent(cls, table, metadata):
     cls.find = find
     cls.save = save
     cls.delete = delete
+    cls.persisted = persisted
+    cls.changed = changed
+    cls.changes = changes
+    cls.discard_changes = discard_changes
+    cls.refresh = refresh
     return cls
 
 
 def _database_for(state, requested):
     if state is None:
         return requested or default_database()
-    if requested is not None and requested is not state[0]:
+    if requested is not None and requested is not state.database:
         raise ValueError("Record belongs to another database")
-    return state[0]
+    return state.database
 
 
 def _relationship_field(model, related):

@@ -122,6 +122,13 @@ Use `via="author_id"` on the decorator when the field has a different name.
 Queries also support `.first()` and `.count()`. Both respect the query limit.
 `await user.delete()` returns whether a row was removed.
 
+A saved or loaded model has `persisted == True`. Its `changes` maps edited
+fields to `(saved_value, current_value)` pairs, and `changed` reports whether
+any fields differ. Unsaved models have no saved baseline. Use
+`discard_changes()` to restore the baseline locally or `await refresh()` to
+reload it from the database. A rolled-back update restores the earlier
+baseline and keeps the edits pending.
+
 Group writes with `async with db.transaction():` and pass the same `db` to
 operations within the block. Keep operations sequential within that block.
 `await db.execute(sql, parameters, fetch=True)` returns rows using the
