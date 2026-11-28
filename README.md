@@ -132,6 +132,25 @@ what the database actually contains compared with the replayed schema. The
 inspector supports the table, column, reference, index, and check definitions
 Actum generates. It reports unsupported definitions such as partial indexes.
 
+## Generate and preview a migration
+
+Pass a diff to `generate_migration()` to get editable Python source. Save the
+source as the next module in your application's migration history.
+
+```python
+from record.migrations import generate_migration, preview_sql
+
+source = generate_migration(pending)
+preview = preview_sql(pending, "sqlite")
+print(preview)
+```
+
+The printable preview includes native SQL, destructive changes, and notes
+about requirements such as backfills. `preview.deferred` lists operations
+that still require planning, including SQLite table rebuilds. Review previews
+as SQL fragments. The migration executor will handle applying changes and
+ordering dependent operations.
+
 ## Run the examples
 
 Each example has its own `pyproject.toml` and instructions.

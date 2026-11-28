@@ -10,6 +10,17 @@ from ..fields import Indexed, Primary, Unique, describe
 from .schema import COLUMN_KINDS, Column, Index, Reference, Schema, Table
 
 
+_UNCHANGED = object()
+
+
+def _reference(value):
+    if value is None:
+        return None
+    if not isinstance(value, tuple) or len(value) != 2:
+        raise TypeError("references must be a (table, field) pair")
+    return Reference(*value)
+
+
 _COLUMN_MARKERS = {(Primary,), (Unique,), (Indexed,)}
 _SQL_NAMES = re.compile(r"""'(?:''|[^'])*'|"(?:""|[^"])*"|\[(?:\]\]|[^\]])*\]|`(?:``|[^`])*`|[^\W\d][\w$]*""")
 
@@ -34,11 +45,6 @@ class TableBuilder:
         if any(column.name == name for column in self._columns):
             raise ValueError(f"{self._name}: column {name!r} already exists")
         field = self._describe(name, annotation)
-        reference = None
-        if references is not None:
-            if not isinstance(references, tuple) or len(references) != 2:
-                raise TypeError("references must be a (table, field) pair")
-            reference = Reference(*references)
         self._columns.append(Column(
             name,
             COLUMN_KINDS[field.type],
@@ -46,7 +52,7 @@ class TableBuilder:
             nullable=field.nullable,
             unique=(Unique,) in field.markers,
             auto_increment=auto_increment,
-            references=reference,
+            references=_reference(references),
         ))
         if (Indexed,) in field.markers:
             self.index(name)
@@ -133,14 +139,20 @@ class TableEditor(TableBuilder):
             return replace(column, references=Reference(self._name, new))
         return column
 
-    def change(self, name: str, annotation: object) -> None:
+    def change(
+        self, name: str, annotation: object, *,
+        primary: bool | None = None, unique: bool | None = None,
+        auto_increment: bool | None = None, references: object = _UNCHANGED,
+    ) -> None:
         position = self._position(name)
         current = self._columns[position]
         field = self._describe(name, annotation)
         self._columns[position] = replace(
             current, kind=COLUMN_KINDS[field.type], nullable=field.nullable,
-            primary=current.primary or (Primary,) in field.markers,
-            unique=current.unique or (Unique,) in field.markers,
+            primary=(current.primary or (Primary,) in field.markers) if primary is None else primary,
+            unique=(current.unique or (Unique,) in field.markers) if unique is None else unique,
+            auto_increment=current.auto_increment if auto_increment is None else auto_increment,
+            references=current.references if references is _UNCHANGED else _reference(references),
         )
         if (Indexed,) in field.markers and not any(index.fields == (name,) for index in self._indexes):
             self.index(name)
@@ -164,9 +176,19 @@ class TableEditor(TableBuilder):
         position = self._position(name)
         self._check_dependencies(name)
         del self._columns[position]
+        self._remove_indexes({number for number, index in enumerate(self._indexes, 1) if name in index.fields})
+
+    def drop_index(self, name: str) -> None:
+        for number, index in enumerate(self._indexes, 1):
+            if (index.name or self._default_index_name(number)) == name:
+                self._remove_indexes({number})
+                return
+        raise ValueError(f"{self._name}: unknown index {name!r}")
+
+    def _remove_indexes(self, removed: set[int]) -> None:
         retained = []
         for number, index in enumerate(self._indexes, 1):
-            if name in index.fields:
+            if number in removed:
                 continue
             if index.name is None and number != len(retained) + 1:
                 index = replace(index, name=self._default_index_name(number))
@@ -174,10 +196,10 @@ class TableEditor(TableBuilder):
         self._indexes = retained
 
     def drop_check(self, expression: str) -> None:
-        try:
-            self._checks.remove(expression)
-        except ValueError as error:
-            raise ValueError(f"{self._name}: unknown CHECK {expression!r}") from error
+        checks = [check for check in self._checks if check.strip() != expression.strip()]
+        if len(checks) == len(self._checks):
+            raise ValueError(f"{self._name}: unknown CHECK {expression!r}")
+        self._checks = checks
 
     def _apply(self, schema: Schema) -> Schema:
         updated = []
@@ -208,6 +230,11 @@ class StructuralQuery:
         yield builder
         self._schema = self._schema.add_table(builder._build())
 
+    def drop(self, name: str) -> None:
+        tables = tuple(table for table in self._schema.tables if table.name != name)
+        if len(tables) == len(self._schema.tables):
+            raise ValueError(f"Unknown table {name!r}")
+        self._schema = replace(self._schema, tables=tables)
 
     @asynccontextmanager
     async def table(self, name: str) -> AsyncIterator[TableEditor]:
