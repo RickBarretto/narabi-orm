@@ -4,7 +4,7 @@ from functools import partial
 from typing import get_args, get_origin, get_type_hints
 
 from .database import database_for
-from .references import model_namespace, reference_for
+from .references import cached_relationship, model_namespace, reference_for
 from .relation import Relation, _Association
 
 
@@ -67,6 +67,9 @@ class HasMany:
             return []
         field = self._field(owner, target)
         database = database_for(getattr(instance, "_record_state", None), db)
+        cached = cached_relationship(instance, self, value, database)
+        if cached is not None:
+            return list(cached.value)
         return await target.where(db=database, **{field: value})
 
     def __get__(self, instance, owner):
@@ -79,7 +82,7 @@ class HasMany:
         state = getattr(instance, "_record_state", None)
         key = state.key if state is not None else None
         database = state.database if state is not None else None
-        relation = Relation(target, database, association=_Association(instance, field, key))
+        relation = Relation(target, database, association=_Association(instance, self, field, key))
         return relation.where(**{field: key})
 
 

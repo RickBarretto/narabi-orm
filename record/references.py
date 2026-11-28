@@ -1,11 +1,12 @@
 """Store reference keys and resolve models when a relationship is used."""
 
 from collections.abc import Generator
+from dataclasses import dataclass
 import sys
 from typing import Any, ForwardRef, Generic, TypeVar, get_type_hints
 from weakref import WeakValueDictionary
 
-from .database import database_for
+from .database import Database, database_for
 from .fields import Ref, describe
 
 
@@ -61,15 +62,21 @@ class Reference(Generic[T, K]):
         return self._field.read(self._instance)
 
     async def _fetch(self) -> T:
-        if self.id is None:
+        key = self.id
+        if key is None:
             if self._field.info.nullable:
                 return None
             raise LookupError(f"Missing reference: {self._field.name}")
         database = database_for(getattr(self._instance, "_record_state", None), None)
         target = self._field.target()
+        cached = cached_relationship(self._instance, self._field, key, database)
+        if cached is not None:
+            if cached.value is None and not self._field.info.nullable:
+                raise LookupError(f"No {target.__name__} record found")
+            return cached.value
         if self._field.info.nullable:
-            return await target.find(self.id, db=database)
-        return await target.require(self.id, db=database)
+            return await target.find(key, db=database)
+        return await target.require(key, db=database)
 
     def __await__(self) -> Generator[Any, None, T]:
         return self._fetch().__await__()
@@ -136,3 +143,34 @@ def reference_for(model, name):
 def field_value(instance, name, *default):
     reference = getattr(type(instance), "_record_references", {}).get(name)
     return reference.read(instance) if reference is not None else getattr(instance, name, *default)
+
+
+@dataclass(frozen=True)
+class _LoadedRelationship:
+    key: object
+    database: Database
+    value: Any
+
+
+def cache_relationship(instance, relationship, key, database, value):
+    cache = vars(instance).setdefault("_record_loaded_relationships", {})
+    entry = _LoadedRelationship(key, database, value)
+    cache[relationship] = entry
+
+    def invalidate():
+        if cache.get(relationship) is entry:
+            del cache[relationship]
+
+    database._on_rollback(invalidate)
+
+
+def cached_relationship(instance, relationship, key, database):
+    cache = vars(instance).get("_record_loaded_relationships", {})
+    entry = cache.get(relationship)
+    if entry is not None and entry.key == key and entry.database is database:
+        return entry
+    return None
+
+
+def clear_relationship_cache(instance):
+    vars(instance).pop("_record_loaded_relationships", None)

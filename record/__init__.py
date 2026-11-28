@@ -8,7 +8,7 @@ from .database import Database, database_for, identifier, use_database
 from .defaults import Factory, Now, UUID4, UUID7, configure_defaults
 from .expressions import it
 from .fields import AutoIncrement, Increment, Indexed, Length, Primary, Range, Ref, Unique
-from .references import ReferenceField, field_value, model_fields, register_model
+from .references import ReferenceField, clear_relationship_cache, field_value, model_fields, register_model
 from .relation import Relation
 from .relationships import has_many, relationship_field
 from .scopes import scope
@@ -156,6 +156,7 @@ def _persistent(cls, table, metadata):
         database._on_rollback(restore)
         apply_values(self, field_values(fresh))
         self._record_state = fresh._record_state
+        clear_relationship_cache(self)
 
     def restore_on_rollback(instance, database, state, value):
         def restore():

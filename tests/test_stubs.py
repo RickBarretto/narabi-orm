@@ -81,6 +81,8 @@ async def check() -> None:
     assert_type(await note.entry, Entry)
     note.entry = 1
     assert_type(await entry.notes, list[Note])
+    assert_type(await Entry.enabled.include("notes")[:1], list[Entry])
+    assert_type(await Note.all.include("entry"), list[Note])
     assert_type(await entry.notes.recent, list[Note])
     assert_type(await entry.notes.count, int)
     assert_type(await entry.notes.create(id=1), Note)

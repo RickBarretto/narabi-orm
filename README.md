@@ -150,6 +150,19 @@ first. `await author.books.create(title="Earthsea")` creates a linked row
 in the saved parent's database. Existing `list[Book]` relationships still
 use the method syntax `await author.books()`.
 
+Use `include()` to preload direct `Ref` and `@has_many` relationships.
+
+```python
+authors = await Author.all.include("books")[:10]
+for author in authors:
+    books = await author.books
+```
+
+For a typical batch, this runs one query for the authors and one for the
+books. Large batches split related queries into groups of 500 keys. Accessing
+a preloaded relationship uses the loaded snapshot. Adding filters to the
+relationship issues a new query.
+
 Use `await User.create(email="ada@example.com")` to construct and save a
 model. `await user.update(email="ada@new.example")` applies field edits and
 saves them. `find_by()` returns the matching row with the lowest primary key

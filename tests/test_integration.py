@@ -78,6 +78,8 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         post = Post(user_id=user.id, title="Hello")
         await post.save(db=database)
         self.assertEqual(await user.posts(), [post])
+        loaded = await User.where(db=database, id=user.id).include("posts").first()
+        self.assertEqual(await loaded.posts(), [post])
         self.assertEqual(await post.user(), user)
         self.assertTrue(await post.delete())
 

@@ -2,15 +2,18 @@
 
 from collections.abc import Callable, Coroutine, Generator
 from decimal import Decimal
-from typing import Any, Generic, Self, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, Self, TypeVar
 
 import attrs
 
 from .database import Database, default_database, identifier
 from .expressions import Descending, Field, Predicate, compile_predicate
-from .references import reference_for
+from .references import cached_relationship, clear_relationship_cache, reference_for
 from .scopes import Scope
 from .serialization import from_values
+
+if TYPE_CHECKING:
+    from .prefetch import Include
 
 
 T = TypeVar("T")
@@ -32,6 +35,7 @@ class _Scalar(Generic[S]):
 @attrs.frozen
 class _Association:
     parent: Any
+    relationship: object
     field: str
     key: object
 
@@ -48,6 +52,30 @@ class Relation(Generic[T]):
     offset: int = 0
     expressions: tuple[Predicate, ...] = ()
     _association: _Association | None = attrs.field(default=None, repr=False, kw_only=True)
+    _membership: tuple[str, tuple[object, ...]] | None = attrs.field(default=None, repr=False, kw_only=True)
+    _includes: tuple["Include", ...] = ()
+
+    def include(self, *names: str) -> Self:
+        """Preload the named direct relationships of the returned rows."""
+        from .prefetch import describe_include
+
+        includes = {item.name: item for item in self._includes}
+        for name in names:
+            if not isinstance(name, str) or name not in includes:
+                item = describe_include(self.model, name)
+                includes[item.name] = item
+        return attrs.evolve(self, includes=tuple(includes.values()))
+
+    def _prefetched_collection(self) -> tuple[T, ...] | None:
+        association = self._association
+        if association is None or (
+            self._includes or self.expressions or self.ordering is not None
+            or self.maximum is not None or self.offset
+            or self.filters != ((association.field, association.key),)
+        ):
+            return None
+        cached = cached_relationship(association.parent, association.relationship, association.key, self.database)
+        return cached.value if cached is not None else None
 
     @property
     def _unbound(self) -> bool:
@@ -64,7 +92,9 @@ class Relation(Generic[T]):
         alias = attrs.fields_dict(self.model)[association.field].alias
         if alias in values:
             raise ValueError(f"The relationship sets {alias}")
-        return await self.model.create(db=self.database, **{alias: association.key, **values})
+        result = await self.model.create(db=self.database, **{alias: association.key, **values})
+        clear_relationship_cache(association.parent)
+        return result
 
     def __getattr__(self, name: str) -> Any:
         model = object.__getattribute__(self, "model")
@@ -146,6 +176,10 @@ class Relation(Generic[T]):
             compile_predicate(expression, self._field, bind, database.backend, self._field_value)
             for expression in self.expressions
         )
+        if self._membership is not None:
+            name, values = self._membership
+            placeholders = ", ".join(map(bind, values))
+            predicates.append(f"{self._field(name)} IN ({placeholders})")
         if predicates:
             sql += " WHERE " + " AND ".join(predicates)
         primary = identifier(self.model._record_key)
@@ -169,10 +203,16 @@ class Relation(Generic[T]):
     async def all(self) -> list[T]:
         if self._unbound:
             return []
+        prefetched = self._prefetched_collection()
+        if prefetched is not None:
+            return list(prefetched)
         database = self.database if self.database is not None else default_database()
         sql, params = self._select(database)
         rows = await database.execute(sql, params, fetch=True)
-        return [self.model._record_from_row(row, database) for row in rows]
+        records = [self.model._record_from_row(row, database) for row in rows]
+        for include in self._includes:
+            await include.load(records, database)
+        return records
 
     async def select(self, target: type[P]) -> list[P]:
         """Fetch just the columns declared by a data record."""
@@ -188,7 +228,8 @@ class Relation(Generic[T]):
         return [from_values(target, dict(zip(names, row))) for row in rows]
 
     async def first(self) -> T | None:
-        rows = await self.limit(0 if self.maximum == 0 else 1).all()
+        prefetched = self._prefetched_collection()
+        rows = prefetched if prefetched is not None else await self.limit(0 if self.maximum == 0 else 1).all()
         return rows[0] if rows else None
 
     @property
@@ -202,11 +243,15 @@ class Relation(Generic[T]):
     async def _count(self) -> int:
         if self._unbound:
             return 0
-        return await self._aggregate("COUNT(*)")
+        prefetched = self._prefetched_collection()
+        return len(prefetched) if prefetched is not None else await self._aggregate("COUNT(*)")
 
     async def _exists(self) -> bool:
         if self._unbound:
             return False
+        prefetched = self._prefetched_collection()
+        if prefetched is not None:
+            return bool(prefetched)
         database = self.database if self.database is not None else default_database()
         sql, params = self._select(database, "1")
         rows = await database.execute(f"SELECT EXISTS ({sql})", params, fetch=True)

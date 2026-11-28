@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from record import Database, Increment, Primary, Ref, Relation, ValidationError, has_many, it, scope, table
 
@@ -109,3 +110,81 @@ class ReferenceTests(unittest.IsolatedAsyncioTestCase):
             await draft.books.create(title="Draft")
         with self.assertRaisesRegex(TypeError, "requires a relationship"):
             await Book.all.create(title="Unlinked")
+
+    async def test_preload_references_matches_keys_and_uses_one_query_per_link(self):
+        async with self.db.transaction():
+            author = await Author.create(code="ukl", name="Ursula K. Le Guin")
+            editor = await Author.create(code="ed", name="Editor")
+            await author.books.create(title="Earthsea", editor=editor)
+            await author.books.create(title="The Dispossessed")
+            await author.books.create(title="Other")
+
+            with patch.object(self.db, "execute", wraps=self.db.execute) as execute:
+                books = await Book.all.include("author", "editor").include("author")[:2]
+                self.assertEqual(execute.await_count, 3)
+                self.assertEqual(execute.await_args_list[1].args[1], ["ukl"])
+                self.assertEqual(execute.await_args_list[2].args[1], ["ed"])
+
+                self.assertEqual(await books[0].author, author)
+                self.assertEqual(await books[1].author, author)
+                self.assertEqual(await books[0].editor, editor)
+                self.assertIsNone(await books[1].editor)
+                self.assertEqual(execute.await_count, 3)
+
+                books[0].author = editor
+                self.assertEqual(await books[0].author, editor)
+                self.assertEqual(execute.await_count, 4)
+
+    async def test_preload_collections_respects_parent_slice_and_caches_empty_lists(self):
+        async with self.db.transaction():
+            excluded = await Author.create(code="a", name="Excluded")
+            await excluded.books.create(title="Excluded")
+            await Author.create(code="b", name="Empty")
+            included = await Author.create(code="c", name="Included")
+            book = await included.books.create(title="Earthsea")
+
+            with patch.object(self.db, "execute", wraps=self.db.execute) as execute:
+                empty, author = await Author.all.include("books")[1:3]
+                self.assertEqual(execute.await_count, 2)
+                self.assertEqual(execute.await_args.args[1], ["b", "c"])
+                self.assertEqual(await empty.books, [])
+                self.assertFalse(await empty.books.exists)
+                self.assertEqual(await author.books.first(), book)
+                self.assertEqual(await author.books.count, 1)
+                result = await author.books
+                result.clear()
+                self.assertEqual(await author.books, [book])
+                self.assertEqual(execute.await_count, 2)
+
+                self.assertEqual(await author.books.where(title="Missing"), [])
+                self.assertEqual(execute.await_count, 3)
+
+    async def test_include_short_circuits_empty_keys_and_invalid_relationships(self):
+        with self.assertRaisesRegex(ValueError, "Unknown relationship Book.title"):
+            Book.all.include("title")
+
+        async with self.db.transaction():
+            author = await Author.create(code="a", name="Author")
+            await author.books.create(title="No editor")
+            with patch.object(self.db, "execute", wraps=self.db.execute) as execute:
+                book, = await Book.all.include("editor")
+                self.assertIsNone(await book.editor)
+                self.assertEqual(execute.await_count, 1)
+                self.assertEqual(await Book.all.include("author")[:0], [])
+                self.assertEqual(execute.await_count, 2)
+
+    async def test_preload_cache_is_invalidated_after_creation_or_rollback(self):
+        author = await Author.create(code="a", name="Author", db=self.db)
+        with self.assertRaisesRegex(RuntimeError, "rollback"):
+            async with self.db.transaction():
+                await author.books.create(title="Transient")
+                loaded, = await Author.all.include("books")
+                self.assertEqual(await loaded.books.count, 1)
+                raise RuntimeError("rollback")
+
+        self.assertEqual(await loaded.books, [])
+        async with self.db.transaction():
+            loaded, = await Author.all.include("books")
+            self.assertEqual(await loaded.books, [])
+            book = await loaded.books.create(title="Permanent")
+            self.assertEqual(await loaded.books, [book])
