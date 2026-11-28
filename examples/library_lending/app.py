@@ -12,6 +12,8 @@ from record import (
     Length,
     Primary,
     Range,
+    Ref,
+    Relation,
     UUID7,
     has_many,
     it,
@@ -28,14 +30,14 @@ class Author:
     name: Length[str, 2, 100]
 
     @has_many
-    async def books(self) -> list[Book]:
-        pass
+    def books(self) -> Relation[Book]:
+        ...
 
 
 @table(name="books")
 class Book:
     id: Primary[str] = UUID7()
-    author_id: int
+    author: Ref[Author]
     title: Length[str, 1, 200]
     copies_available: Range[int, 0, 10_000]
 
@@ -46,10 +48,6 @@ class Book:
     @scope
     def available(q):
         return q.where(it.copies_available > 0)
-
-    @scope
-    def by_author(q, author_id: int):
-        return q.where(author_id=author_id)
 
 
 @record
@@ -79,16 +77,17 @@ async def run(db: Database):
 
     async with db.transaction():
         author = await Author.create(name="Ursula K. Le Guin")
-        book = await Book.create(author_id=author.id, title="  The Dispossessed  ", copies_available=3)
-        await Book.create(author_id=author.id, title="A Wizard of Earthsea", copies_available=2)
-        await Book.create(author_id=author.id, title="The Left Hand of Darkness", copies_available=0)
+        book = await author.books.create(title="  The Dispossessed  ", copies_available=3)
+        await author.books.create(title="A Wizard of Earthsea", copies_available=2)
+        await author.books.create(title="The Left Hand of Darkness", copies_available=0)
 
     async with db.transaction():
-        catalog = Book.available.by_author(author.id).order_by(it.title)
+        catalog = author.books.available.order_by(it.title)
         for entry in await catalog[:5].select(CatalogEntry):
             print(entry.to_json())
         print(f"Available: {await catalog.count} titles, {await catalog.sum(it.copies_available)} copies")
-        print(f"Titles by {author.name}: {len(await author.books())}")
+        print(f"Titles by {author.name}: {await author.books.count}")
+        print(f"Author of {book.title}: {(await book.author).name}")
 
     try:
         async with db.transaction():

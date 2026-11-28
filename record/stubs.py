@@ -8,6 +8,8 @@ from typing import get_args, get_origin
 
 import attrs
 
+from .relation import Relation
+from .relationships import HasMany
 from .scopes import Scope
 
 
@@ -160,9 +162,22 @@ def _model_body(node, cls, render, scope_declarations, relation_name):
         if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef):
             if member.name in replaced or getattr(vars(cls).get(member.name), "_record_rules", ()):
                 continue
-            # Existing relationship methods expose an optional explicit database.
             actual = vars(cls).get(member.name)
-            if getattr(actual, "_record_relationship", False):
+            if isinstance(actual, HasMany):
+                kind, target = actual.signature(cls)
+                if kind is Relation:
+                    if target.__module__ == cls.__module__ and any(
+                        isinstance(value, Scope) for value in vars(target).values()
+                    ):
+                        target_relation = f"_RecordRelationFor{target.__name__}"
+                    else:
+                        target_relation = f"_RecordRelation[{render(target)}]"
+                    generated.extend(ast.parse(
+                        f"@property\ndef {member.name}(self) -> {target_relation}: ...",
+                    ).body)
+                    continue
+            # Existing relationship methods expose an optional explicit database.
+            if isinstance(actual, HasMany) or getattr(actual, "_record_relationship", False):
                 member.decorator_list = []
                 member.args.kwonlyargs.append(ast.arg(arg="db", annotation=ast.parse(
                     "_RecordDatabase | None", mode="eval",

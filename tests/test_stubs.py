@@ -13,7 +13,7 @@ MODELS = """
 from __future__ import annotations
 
 from datetime import datetime
-from record import Factory, Increment, Length, Now, Primary, Ref, has_many, it, record, scope, table
+from record import Factory, Increment, Length, Now, Primary, Ref, Relation, has_many, it, record, scope, table
 
 def label() -> str:
     return "test"
@@ -44,10 +44,17 @@ class Entry:
     @has_many
     async def children(self) -> list[Entry]: ...
 
+    @has_many
+    def notes(self) -> Relation[Note]: ...
+
 @table
 class Note:
     id: Primary[int]
     entry: Ref[Entry]
+
+    @scope
+    def recent(q):
+        return q.order_by(-it.id)
 """
 
 CALLER = """
@@ -73,6 +80,10 @@ async def check() -> None:
     assert_type(note.entry.id, int)
     assert_type(await note.entry, Entry)
     note.entry = 1
+    assert_type(await entry.notes, list[Note])
+    assert_type(await entry.notes.recent, list[Note])
+    assert_type(await entry.notes.count, int)
+    assert_type(await entry.notes.create(id=1), Note)
     assert_type(await entry.save(), None)
     assert_type(await entry.delete(), bool)
     assert_type(await Entry.find(1), Entry | None)

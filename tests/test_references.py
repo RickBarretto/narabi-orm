@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from record import Database, Increment, Primary, Ref, ValidationError, it, table
+from record import Database, Increment, Primary, Ref, Relation, ValidationError, has_many, it, scope, table
 
 
 @table(name="books")
@@ -14,11 +14,27 @@ class Book:
     author: Ref[Author]
     editor: Ref[Author] | None = None
 
+    @scope
+    def earthsea(q):
+        return q.where(it.title.contains("Earthsea"))
+
 
 @table(name="authors")
 class Author:
     code: Primary[str]
     name: str
+
+    @has_many(via="author")
+    def books(self) -> Relation[Book]:
+        ...
+
+    @has_many(via="editor")
+    def edited(self) -> Relation[Book]:
+        ...
+
+    @has_many
+    def ambiguous(self) -> Relation[Book]:
+        ...
 
 
 class ReferenceTests(unittest.IsolatedAsyncioTestCase):
@@ -64,3 +80,32 @@ class ReferenceTests(unittest.IsolatedAsyncioTestCase):
             await book.author
         with self.assertRaisesRegex(ValueError, "expects a saved Author"):
             Book("Unsaved", Author("draft", "Draft"))
+
+    async def test_relationship_properties_compose_and_create_linked_rows(self):
+        async with self.db.transaction():
+            author = await Author.create(code="ukl", name="Ursula K. Le Guin")
+            editor = await Author.create(code="ed", name="Editor")
+            with self.assertRaisesRegex(ValueError, "Specify via"):
+                author.ambiguous
+            book = await author.books.create(title="Earthsea", editor=editor)
+            await author.books.create(title="The Dispossessed")
+            self.assertEqual(await author.books.earthsea, [book])
+            self.assertEqual(await author.books.count, 2)
+            self.assertEqual(await editor.edited, [book])
+            self.assertEqual(await book.author, author)
+            with self.assertRaisesRegex(ValueError, "relationship sets author"):
+                await author.books.create(title="Invalid", author=editor)
+
+        self.assertEqual(await author.books.earthsea, [book])
+
+    async def test_unsaved_relationship_ignores_existing_rows_with_the_same_key(self):
+        author = await Author.create(code="ukl", name="Saved", db=self.db)
+        await author.books.create(title="Earthsea")
+        draft = Author("ukl", "Draft")
+        self.assertEqual(await draft.books, [])
+        self.assertEqual(await draft.books.count, 0)
+        self.assertFalse(await draft.books.exists)
+        with self.assertRaisesRegex(ValueError, "saved parent"):
+            await draft.books.create(title="Draft")
+        with self.assertRaisesRegex(TypeError, "requires a relationship"):
+            await Book.all.create(title="Unlinked")

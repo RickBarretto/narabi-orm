@@ -30,6 +30,13 @@ class _Scalar(Generic[S]):
 
 
 @attrs.frozen
+class _Association:
+    parent: Any
+    field: str
+    key: object
+
+
+@attrs.frozen
 class Relation(Generic[T]):
     """An immutable query that fetches rows when awaited."""
 
@@ -40,6 +47,24 @@ class Relation(Generic[T]):
     maximum: int | None = None
     offset: int = 0
     expressions: tuple[Predicate, ...] = ()
+    _association: _Association | None = attrs.field(default=None, repr=False, kw_only=True)
+
+    @property
+    def _unbound(self) -> bool:
+        return self._association is not None and self._association.key is None
+
+    async def create(self, **values: object) -> T:
+        """Create a row linked to the saved record that owns this relationship."""
+        association = self._association
+        if association is None:
+            raise TypeError("Relation.create() requires a relationship")
+        state = getattr(association.parent, "_record_state", None)
+        if self._unbound or state is None or state.key != association.key or state.database is not self.database:
+            raise ValueError("Relationship creation requires a saved parent")
+        alias = attrs.fields_dict(self.model)[association.field].alias
+        if alias in values:
+            raise ValueError(f"The relationship sets {alias}")
+        return await self.model.create(db=self.database, **{alias: association.key, **values})
 
     def __getattr__(self, name: str) -> Any:
         model = object.__getattribute__(self, "model")
@@ -142,6 +167,8 @@ class Relation(Generic[T]):
         return self.all().__await__()
 
     async def all(self) -> list[T]:
+        if self._unbound:
+            return []
         database = self.database if self.database is not None else default_database()
         sql, params = self._select(database)
         rows = await database.execute(sql, params, fetch=True)
@@ -153,6 +180,8 @@ class Relation(Generic[T]):
             raise TypeError("select() expects a non-persistent @record class")
         names = tuple(field.name for field in attrs.fields(target) if field.init)
         columns = ", ".join(map(self._field, names)) or "1"
+        if self._unbound:
+            return []
         database = self.database if self.database is not None else default_database()
         sql, params = self._select(database, columns)
         rows = await database.execute(sql, params, fetch=True)
@@ -171,9 +200,13 @@ class Relation(Generic[T]):
         return _Scalar(self._exists)
 
     async def _count(self) -> int:
+        if self._unbound:
+            return 0
         return await self._aggregate("COUNT(*)")
 
     async def _exists(self) -> bool:
+        if self._unbound:
+            return False
         database = self.database if self.database is not None else default_database()
         sql, params = self._select(database, "1")
         rows = await database.execute(f"SELECT EXISTS ({sql})", params, fetch=True)
@@ -188,6 +221,8 @@ class Relation(Generic[T]):
         return await self._aggregate(f"SUM({column})", column)
 
     async def _aggregate(self, expression: str, column: str = "1") -> Any:
+        if self._unbound:
+            return None
         database = self.database if self.database is not None else default_database()
         sql, params = self._select(database, column)
         rows = await database.execute(

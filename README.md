@@ -135,6 +135,21 @@ when creating a book. Read the key with `book.author.id` or fetch the
 author with `await book.author`. Nullable references use
 `Ref[Author] | None` and return `None` when unset.
 
+For a collection property, annotate the decorated method with
+`Relation[Book]`.
+
+```python
+@has_many(via="author")
+def books(self) -> Relation[Book]: ...
+```
+
+A single matching `Ref` is inferred. Set `via` to the reference attribute
+when the related model has multiple links to the same table. Use
+`await author.books` to fetch the collection or chain filters and scopes
+first. `await author.books.create(title="Earthsea")` creates a linked row
+in the saved parent's database. Existing `list[Book]` relationships still
+use the method syntax `await author.books()`.
+
 Use `await User.create(email="ada@example.com")` to construct and save a
 model. `await user.update(email="ada@new.example")` applies field edits and
 saves them. `find_by()` returns the matching row with the lowest primary key

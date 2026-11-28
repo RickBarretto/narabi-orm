@@ -10,6 +10,7 @@ from .expressions import it
 from .fields import AutoIncrement, Increment, Indexed, Length, Primary, Range, Ref, Unique
 from .references import ReferenceField, field_value, model_fields, register_model
 from .relation import Relation
+from .relationships import has_many, relationship_field
 from .scopes import scope
 from .serialization import configure_serialization
 from .validation import FieldError, ValidationError, ValidationResult, configure_validation
@@ -310,46 +311,6 @@ def _persistent(cls, table, metadata):
     return cls
 
 
-def _relationship_field(model, related):
-    table = model._record_table_name
-    if table.endswith("ies"):
-        singular = table[:-3] + "y"
-    elif table.endswith(("sses", "shes", "ches", "xes", "zes")):
-        singular = table[:-2]
-    elif table.endswith("s") and not table.endswith("ss"):
-        singular = table[:-1]
-    else:
-        singular = table
-    for prefix in (singular, table):
-        name = f"{prefix}_{model._record_key}"
-        if name in related._record_fields:
-            return name
-    raise ValueError(f"Could not find a field linking {related.__name__} to {model.__name__}")
-
-
-def has_many(method=None, *, via=None):
-    """Fill in an empty method annotated with a list of related records."""
-
-    def decorate(method):
-        @wraps(method)
-        async def fetch(self, *, db=None):
-            value = getattr(self, self._record_key)
-            if value is None:
-                return []
-            hint = get_type_hints(method)["return"]
-            if get_origin(hint) is not list or len(get_args(hint)) != 1:
-                raise TypeError("A has_many method must return list[RecordType]")
-            target, = get_args(hint)
-            field = via or _relationship_field(type(self), target)
-            database = database_for(getattr(self, "_record_state", None), db)
-            return await target.where(db=database, **{field: value}).all()
-
-        fetch._record_relationship = True
-        return fetch
-
-    return decorate if method is None else decorate(method)
-
-
 def belongs_to(method=None, *, via=None):
     """Fill in an empty method annotated with its related record."""
 
@@ -361,7 +322,7 @@ def belongs_to(method=None, *, via=None):
             target = targets[0] if len(targets) == 1 else hint
             if not hasattr(target, "_record_key"):
                 raise TypeError("A belongs_to method must return a record type")
-            field = via or _relationship_field(target, type(self))
+            field = via or relationship_field(target, type(self))
             value = field_value(self, field)
             if value is None:
                 return None
