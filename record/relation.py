@@ -1,0 +1,82 @@
+"""Lazy queries for persistent models."""
+
+from collections.abc import Generator
+from typing import Any, Generic, Self, TypeVar
+
+import attrs
+
+from .database import Database, default_database, identifier
+
+
+T = TypeVar("T")
+
+
+@attrs.frozen
+class Relation(Generic[T]):
+    """An immutable query that fetches rows when awaited."""
+
+    model: type[T]
+    database: Database | None = None
+    filters: tuple[tuple[str, object], ...] = ()
+    ordering: tuple[str, bool] | None = None
+    maximum: int | None = None
+
+    def _field(self, name):
+        if name not in self.model._record_fields:
+            raise ValueError(f"Unknown field: {name}")
+        return identifier(name)
+
+    def where(self, **values: object) -> Self:
+        for name in values:
+            self._field(name)
+        return attrs.evolve(self, filters=self.filters + tuple(values.items()))
+
+    def order_by(self, name: str, *, descending: bool = False) -> Self:
+        return attrs.evolve(self, ordering=(self._field(name), descending))
+
+    def limit(self, amount: int) -> Self:
+        if type(amount) is not int or amount < 0:
+            raise ValueError("Limit must be a nonnegative integer")
+        return attrs.evolve(self, maximum=amount)
+
+    def _select(self, database: Database):
+        names = ", ".join(map(identifier, self.model._record_fields))
+        sql = f"SELECT {names} FROM {self.model._record_table}"
+        params = []
+        predicates = []
+        for name, value in self.filters:
+            if value is None:
+                predicates.append(f"{identifier(name)} IS NULL")
+            else:
+                predicates.append(f"{identifier(name)} = {database.placeholder}")
+                params.append(value)
+        if predicates:
+            sql += " WHERE " + " AND ".join(predicates)
+        if self.ordering:
+            name, descending = self.ordering
+            sql += f" ORDER BY {name}" + (" DESC" if descending else " ASC")
+        if self.maximum is not None:
+            sql += f" LIMIT {database.placeholder}"
+            params.append(self.maximum)
+        return sql, params
+
+    def __await__(self) -> Generator[Any, None, list[T]]:
+        return self.all().__await__()
+
+    async def all(self) -> list[T]:
+        database = self.database if self.database is not None else default_database()
+        sql, params = self._select(database)
+        rows = await database.execute(sql, params, fetch=True)
+        return [self.model._record_from_row(row, database) for row in rows]
+
+    async def first(self) -> T | None:
+        rows = await self.limit(0 if self.maximum == 0 else 1).all()
+        return rows[0] if rows else None
+
+    async def count(self) -> int:
+        database = self.database if self.database is not None else default_database()
+        sql, params = self._select(database)
+        rows = await database.execute(
+            f"SELECT COUNT(*) FROM ({sql}) AS records", params, fetch=True
+        )
+        return rows[0][0]

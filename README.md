@@ -124,7 +124,11 @@ model. `await user.update(email="ada@new.example")` applies field edits and
 saves them. `find_by()` returns the matching row with the lowest primary key
 or `None`. `require(id)` raises `LookupError` when the ID is missing.
 
-Queries also support `.first()` and `.count()`. Both respect the query limit.
+`User.all` and `User.where(active=True)` return immutable relations. Await
+either relation to load matching rows, or call its existing `.all()` method.
+A relation without an explicit `db=` uses the active database when executed.
+
+Relations also support `.first()` and `.count()`. Both respect the query limit.
 `await user.delete()` returns whether a row was removed.
 
 A saved or loaded model has `persisted == True`. Its `changes` maps edited

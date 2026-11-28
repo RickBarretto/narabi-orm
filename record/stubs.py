@@ -10,18 +10,9 @@ import attrs
 
 _API = """
 from collections.abc import Mapping as _RecordMapping
-from typing import Any as _RecordAny, Generic as _RecordGeneric, Self as _RecordSelf
-from typing import TypeVar as _RecordTypeVar
-from record import Database as _RecordDatabase, ValidationResult as _RecordValidation
-
-_RecordT = _RecordTypeVar("_RecordT")
-class _RecordQuery(_RecordGeneric[_RecordT]):
-    def where(self, **values: object) -> _RecordSelf: ...
-    def order_by(self, name: str, *, descending: bool = False) -> _RecordSelf: ...
-    def limit(self, amount: int) -> _RecordSelf: ...
-    async def all(self) -> list[_RecordT]: ...
-    async def first(self) -> _RecordT | None: ...
-    async def count(self) -> int: ...
+from typing import Any as _RecordAny, ClassVar as _RecordClassVar, Self as _RecordSelf
+from record import Database as _RecordDatabase, Relation as _RecordRelation
+from record import ValidationResult as _RecordValidation
 """
 
 _RECORD_METHODS = """
@@ -35,8 +26,9 @@ def from_record(cls, source: object) -> _RecordSelf: ...
 """
 
 _TABLE_METHODS = """
+all: _RecordClassVar[_RecordRelation[{model_name}]]
 @classmethod
-def where(cls, *, db: _RecordDatabase | None = None, **values: object) -> _RecordQuery[_RecordSelf]: ...
+def where(cls, *, db: _RecordDatabase | None = None, **values: object) -> _RecordRelation[_RecordSelf]: ...
 @classmethod
 async def find(cls, value: {key_type}, *, db: _RecordDatabase | None = None) -> _RecordSelf | None: ...
 @classmethod
@@ -97,7 +89,7 @@ def _model_body(node, cls, render):
     generated = ast.parse("\n".join(declarations) + _RECORD_METHODS).body
     if "_record_key" in vars(cls):
         key_type = render(metadata[cls._record_key].type)
-        generated.extend(ast.parse(_TABLE_METHODS.format(key_type=key_type)).body)
+        generated.extend(ast.parse(_TABLE_METHODS.format(key_type=key_type, model_name=cls.__name__)).body)
     replaced = {
         member.name if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef) else member.target.id
         for member in generated

@@ -41,7 +41,7 @@ CALLER = """
 from typing import assert_type
 from datetime import datetime
 from models import Entry, Summary, label
-from record import ValidationResult
+from record import Relation, ValidationResult
 
 async def check() -> None:
     summary = Summary("Ada", tags=["test"])
@@ -68,6 +68,9 @@ async def check() -> None:
     assert_type(entry.discard_changes(), None)
     assert_type(await entry.refresh(), None)
     assert_type(await entry.children(db=None), list[Entry])
+    assert_type(Entry.all, Relation[Entry])
+    assert_type(await Entry.all, list[Entry])
+    assert_type(await Entry.where(title="first").limit(1), list[Entry])
     assert_type(await Entry.where(title="first").limit(1).all(), list[Entry])
 """
 

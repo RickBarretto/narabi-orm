@@ -7,80 +7,26 @@ import attrs
 from .database import Database, default_database, identifier, use_database
 from .defaults import Factory, Now, UUID4, UUID7, configure_defaults
 from .fields import AutoIncrement, Increment, Indexed, Length, Primary, Range, Unique, describe
+from .relation import Relation
 from .serialization import configure_serialization
 from .validation import FieldError, ValidationError, ValidationResult, configure_validation
 from .validation import convert, normalize, validate
 
 __all__ = [
     "AutoIncrement", "Database", "Factory", "Increment", "Indexed", "Length", "Now",
-    "Primary", "Range", "UUID4", "UUID7", "Unique",
+    "Primary", "Range", "Relation", "UUID4", "UUID7", "Unique",
     "FieldError", "ValidationError", "ValidationResult", "belongs_to", "convert", "has_many",
     "normalize", "record", "table", "use_database", "validate",
 ]
 
 
-@attrs.frozen
-class Query:
-    model: type
-    database: Database
-    filters: tuple = ()
-    ordering: tuple | None = None
-    maximum: int | None = None
+# Preserve the previous import name for callers that used it directly.
+Query = Relation
 
-    def _field(self, name):
-        if name not in self.model._record_fields:
-            raise ValueError(f"Unknown field: {name}")
-        return identifier(name)
 
-    def where(self, **values):
-        for name in values:
-            self._field(name)
-        return attrs.evolve(self, filters=self.filters + tuple(values.items()))
-
-    def order_by(self, name, *, descending=False):
-        return attrs.evolve(self, ordering=(self._field(name), descending))
-
-    def limit(self, amount):
-        if type(amount) is not int or amount < 0:
-            raise ValueError("Limit must be a nonnegative integer")
-        return attrs.evolve(self, maximum=amount)
-
-    def _select(self):
-        names = ", ".join(map(identifier, self.model._record_fields))
-        sql = f"SELECT {names} FROM {self.model._record_table}"
-        params = []
-        predicates = []
-        for name, value in self.filters:
-            if value is None:
-                predicates.append(f"{identifier(name)} IS NULL")
-            else:
-                predicates.append(f"{identifier(name)} = {self.database.placeholder}")
-                params.append(value)
-        if predicates:
-            sql += " WHERE " + " AND ".join(predicates)
-        if self.ordering:
-            name, descending = self.ordering
-            sql += f" ORDER BY {name}" + (" DESC" if descending else " ASC")
-        if self.maximum is not None:
-            sql += f" LIMIT {self.database.placeholder}"
-            params.append(self.maximum)
-        return sql, params
-
-    async def all(self):
-        sql, params = self._select()
-        rows = await self.database.execute(sql, params, fetch=True)
-        return [self.model._record_from_row(row, self.database) for row in rows]
-
-    async def first(self):
-        rows = await self.limit(0 if self.maximum == 0 else 1).all()
-        return rows[0] if rows else None
-
-    async def count(self):
-        sql, params = self._select()
-        rows = await self.database.execute(
-            f"SELECT COUNT(*) FROM ({sql}) AS records", params, fetch=True
-        )
-        return rows[0][0]
+class _All:
+    def __get__(self, instance, owner):
+        return Relation(owner)
 
 
 def record(model=None, *, table=None):
@@ -212,7 +158,7 @@ def _persistent(cls, table, metadata):
 
     @classmethod
     def where(cls, *, db=None, **values):
-        return Query(cls, db or default_database()).where(**values)
+        return Relation(cls, db).where(**values)
 
     @classmethod
     async def find(cls, value, *, db=None):
@@ -305,6 +251,7 @@ def _persistent(cls, table, metadata):
         return bool(affected)
 
     cls._record_from_row = from_row
+    cls.all = _All()
     cls.where = where
     cls.find = find
     cls.find_by = find_by
