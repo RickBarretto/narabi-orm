@@ -544,3 +544,7 @@ uv run --no-sync --with pyright==1.1.408 python -m unittest discover -s tests -v
 
 To run the PostgreSQL cases too, add `--extra postgresql` to the `uv sync` command
 and set `NARABI_TEST_POSTGRES` to a disposable, empty test database.
+
+## License
+
+Narabi is distributed under the [BSD 3-Clause License](LICENSE).

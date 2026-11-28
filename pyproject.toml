@@ -6,6 +6,8 @@ build-backend = "hatchling.build"
 name = "narabi-orm"
 version = "0.1.0"
 requires-python = ">=3.12"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
 dependencies = ["attrs>=23.2", "cattrs>=24.1", "cyclopts>=4,<5"]
 
 [project.scripts]
