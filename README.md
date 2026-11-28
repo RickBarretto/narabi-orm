@@ -134,8 +134,10 @@ any fields differ. Unsaved models have no saved baseline. Use
 reload it from the database. A rolled-back update restores the earlier
 baseline and keeps the edits pending.
 
-Group writes with `async with db.transaction():` and pass the same `db` to
-operations within the block. Keep operations sequential within that block.
+Group writes with `async with db.transaction():`. Within that task, implicit
+model operations use the active transaction's database. A model loaded or
+saved earlier keeps its database, and an explicit `db=` selects the database
+for class operations and new models. Child tasks use independent connections.
 `await db.execute(sql, parameters, fetch=True)` returns rows using the
 database's placeholders (`?` for SQLite and `%s` for PostgreSQL).
 

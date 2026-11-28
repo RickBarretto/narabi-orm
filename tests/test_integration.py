@@ -69,7 +69,8 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         rolled_back = User(email="rollback@example.com")
         with self.assertRaisesRegex(RuntimeError, "rollback"):
             async with database.transaction():
-                await rolled_back.save(db=database)
+                await rolled_back.save()
+                self.assertEqual(await User.find(rolled_back.id), rolled_back)
                 self.assertTrue(await user.delete())
                 raise RuntimeError("rollback")
         self.assertIsNone(rolled_back.id)

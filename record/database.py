@@ -1,12 +1,39 @@
+from asyncio import Task, current_task
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass, field
 import os
 from pathlib import Path
 import tomllib
+from typing import Any, Callable
 
 
 def identifier(name):
     return '"' + name.replace('"', '""') + '"'
+
+
+@dataclass
+class _Transaction:
+    database: "Database"
+    connection: Any
+    owner: Task | None
+    undo: list[Callable[[], None]] = field(default_factory=list)
+
+
+_contextual_transaction = ContextVar("record_transaction", default=None)
+
+
+def _owned_transaction(context):
+    transaction = context.get()
+    if transaction is None:
+        return None
+    try:
+        owner = current_task()
+    except RuntimeError:
+        return None
+    if transaction.owner is owner:
+        return transaction
+    return None
 
 
 class Database:
@@ -52,11 +79,12 @@ class Database:
 
     @asynccontextmanager
     async def transaction(self):
-        if self._active.get() is not None:
+        if _owned_transaction(self._active) is not None:
             raise RuntimeError("Nested transactions are unsupported")
         async with self._connect() as connection:
-            undo = []
-            token = self._active.set((connection, undo))
+            transaction = _Transaction(self, connection, current_task())
+            token = self._active.set(transaction)
+            contextual_token = _contextual_transaction.set(transaction)
             try:
                 yield self
                 await connection.commit()
@@ -64,25 +92,25 @@ class Database:
                 try:
                     await connection.rollback()
                 finally:
-                    for restore in reversed(undo):
+                    for restore in reversed(transaction.undo):
                         restore()
                 raise
             finally:
+                _contextual_transaction.reset(contextual_token)
                 self._active.reset(token)
 
     def _on_rollback(self, restore):
-        transaction = self._active.get()
+        transaction = _owned_transaction(self._active)
         if transaction is not None:
-            transaction[1].append(restore)
+            transaction.undo.append(restore)
 
     async def execute(self, sql, params=(), *, fetch=False):
         """Execute SQL with native placeholders and optionally return rows."""
-        transaction = self._active.get()
+        transaction = _owned_transaction(self._active)
         if transaction is None:
             async with self.transaction():
                 return await self.execute(sql, params, fetch=fetch)
-        connection, _ = transaction
-        async with connection.cursor() as cursor:
+        async with transaction.connection.cursor() as cursor:
             if params:
                 await cursor.execute(sql, params)
             else:
@@ -102,6 +130,9 @@ def use_database(database):
 
 
 def default_database():
+    transaction = _owned_transaction(_contextual_transaction)
+    if transaction is not None:
+        return transaction.database
     if _default is not None:
         return _default
     key = (Path.cwd(), os.getenv("RECORDS_ENV", "dev"))
