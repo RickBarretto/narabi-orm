@@ -43,3 +43,54 @@ backfills the missing shelf, verifies the data, and makes the shelf required.
 It prints migration history and drift, then runs the explicit rollback to
 restore both original shelf assignments. The rollback drops the example's
 shelf lookup table after removing its reference from the books table.
+
+### Use the migration API from Python
+
+Run this from the library example directory. Use a fresh SQLite file for the
+first run.
+
+```python
+import asyncio
+from pathlib import Path
+
+from migrations_demo import PATHS
+from record import Database
+from record.migrations import apply_pending, migration_history, rollback_migrations
+
+
+async def main():
+    db = Database("sqlite", Path("catalog.sqlite3"))
+    await apply_pending(db, *PATHS[:2])
+    await apply_pending(db, *PATHS)
+    for entry in await migration_history(db):
+        print(entry.name, entry.applied_at)
+    await rollback_migrations(db, *PATHS, allow_destructive=True)
+
+
+asyncio.run(main())
+```
+
+### Run individual operations from the command line
+
+These commands use the example's CLI wrapper. `preview` and `generate` work
+offline. The generated Python covers the structural diff. The handwritten
+migration also includes the seed, backfill, and reversal.
+
+```sh
+uv run migrations_demo.py preview
+uv run migrations_demo.py generate
+
+db="$(mktemp -d)/library.sqlite3"
+uv run migrations_demo.py --database "$db" apply --through 2
+uv run migrations_demo.py --database "$db" status
+uv run migrations_demo.py --database "$db" apply
+uv run migrations_demo.py --database "$db" history
+uv run migrations_demo.py --database "$db" rollback --allow-destructive
+uv run migrations_demo.py --database "$db" status
+```
+
+Generate typing declarations with Actum's existing CLI.
+
+```sh
+uv run python -m record stubs app > /tmp/actum-library-app.pyi
+```
