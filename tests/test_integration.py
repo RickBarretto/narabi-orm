@@ -197,6 +197,27 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
             with chdir(directory), patch.dict(os.environ, {"NARABI_ENV": "prod"}):
                 self.assertEqual(Database.from_config().database, path.parent / "prod.db")
 
+    def test_pyproject_database_configuration(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            project = root / "pyproject.toml"
+            project.write_text('[tool.narabi.database]\npath = "project.db"\n')
+            child = root / "nested"
+            child.mkdir()
+            with chdir(child):
+                self.assertEqual(Database.from_config().database, root / "project.db")
+                Path("narabi.toml").write_text('[dev]\ndatabase = "local.db"\n')
+                with patch.dict(os.environ, {"NARABI_ENV": "dev"}):
+                    self.assertEqual(Database.from_config().database, child / "local.db")
+
+            project.write_text(
+                '[tool.narabi.database]\nbackend = "postgresql"\nurl_env = "DATABASE_URL"\n'
+            )
+            dsn = "postgresql://localhost/narabi_demo"
+            with patch.dict(os.environ, {"DATABASE_URL": dsn}):
+                database = Database.from_config(project)
+                self.assertEqual((database.backend, database.database), ("postgresql", dsn))
+
 
 if __name__ == "__main__":
     unittest.main()

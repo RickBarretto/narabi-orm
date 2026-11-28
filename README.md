@@ -352,11 +352,27 @@ Run the example against a fresh database. The schema makes email addresses uniqu
 
 ## Database settings
 
-[narabi.toml](narabi.toml) defaults to `[dev]`, which uses a local SQLite file.
+Python applications can use either `narabi.toml` or `pyproject.toml`.
+`Database.from_config()` checks for `narabi.toml` in the working directory
+first, then looks for `[tool.narabi]` in `pyproject.toml` there and in parent
+directories. Pass a file path to select it explicitly. Record operations
+without a database argument use the same lookup.
+
+The checkout's [narabi.toml](narabi.toml) defaults to `[dev]`, which uses a local SQLite file.
 To use `[prod]`, install `.[postgresql]`, set `DATABASE_URL` to your PostgreSQL
 connection string, and set `NARABI_ENV=prod`. Generate the PostgreSQL schema
 with `--dialect postgresql` and apply it with `psql`. Either profile can use
 either backend. SQLite paths are relative to the settings file.
+
+For a project that keeps its settings in `pyproject.toml`, the CLI and Python
+can share this PostgreSQL configuration. Set `DATABASE_URL` and call
+`Database.from_config("pyproject.toml")` from the project directory.
+
+```toml
+[tool.narabi.database]
+backend = "postgresql"
+url_env = "DATABASE_URL"
+```
 
 The [PostgreSQL library demo](examples/domain/library_lending/README.md#run-against-postgresql)
 uses `DATABASE_URL` to connect, apply migrations, and save and load an author.

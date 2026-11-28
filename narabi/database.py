@@ -74,7 +74,13 @@ class Database:
         self._active = ContextVar("record_connection", default=None)
 
     @classmethod
-    def from_config(cls, path="narabi.toml", *, profile=None):
+    def from_config(cls, path=None, *, profile=None):
+        if path is None and Path("narabi.toml").exists():
+            path = "narabi.toml"
+        if path is None or Path(path).name == "pyproject.toml":
+            from .project import Project
+
+            return cls(*Project.load(path).database_settings())
         path = Path(path).resolve()
         profile = profile or os.getenv("NARABI_ENV", "dev")
         settings = tomllib.loads(path.read_text(encoding="utf-8"))[profile]

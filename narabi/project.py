@@ -17,16 +17,19 @@ class Project:
     default_sqlite_path: str = "narabi.sqlite3"
 
     @classmethod
-    def load(cls):
-        for root in (Path.cwd(), *Path.cwd().parents):
-            path = root / "pyproject.toml"
-            if path.is_file():
-                with path.open("rb") as file:
-                    tools = tomllib.load(file).get("tool", {})
+    def load(cls, path=None):
+        root = Path.cwd()
+        paths = (
+            (Path(path).resolve(),) if path is not None
+            else (directory / "pyproject.toml" for directory in (root, *root.parents))
+        )
+        for candidate in paths:
+            if path is not None or candidate.is_file():
+                tools = tomllib.loads(candidate.read_text(encoding="utf-8")).get("tool", {})
                 if "narabi" in tools:
-                    return cls(root, tools["narabi"])
+                    return cls(candidate.parent, tools["narabi"])
                 if "actum" in tools:
-                    return cls(root, tools["actum"], default_sqlite_path="actum.sqlite3")
+                    return cls(candidate.parent, tools["actum"], default_sqlite_path="actum.sqlite3")
         raise FileNotFoundError("No [tool.narabi] configuration found. Run narabi init from your project root.")
 
     @property
@@ -34,6 +37,9 @@ class Project:
         return self.settings.get("database", {}).get("backend", "sqlite")
 
     def database(self):
+        return Database(*self.database_settings())
+
+    def database_settings(self):
         settings = self.settings.get("database", {})
         backend = self.backend
         if "url_env" in settings:
@@ -47,7 +53,7 @@ class Project:
                 raise ValueError("Configure database.url_env for PostgreSQL.")
         if backend == "sqlite":
             target = self.root / target
-        return Database(backend, target)
+        return backend, target
 
     @property
     def migration_dir(self):

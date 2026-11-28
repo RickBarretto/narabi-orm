@@ -1,8 +1,8 @@
-"""Inputs: A narabi.toml profile specifies a relative SQLite filename.
+"""Inputs: narabi.toml and pyproject.toml specify relative SQLite filenames.
 
 Output: The script confirms the resolved path and that a second Database has no tables.
 
-Relative database paths are resolved next to narabi.toml.
+Relative database paths are resolved next to their configuration file.
 """
 
 from asyncio import run
@@ -23,7 +23,9 @@ async def main():
         from narabi.database import default_database
 
         assert default_database() is db
-        other = Database("sqlite", root / "other.sqlite3")
+        project = root / "pyproject.toml"
+        project.write_text('[tool.narabi.database]\npath = "other.sqlite3"\n')
+        other = Database.from_config(project)
         await db.execute("CREATE TABLE demo (name TEXT)")
         assert await other.execute("SELECT name FROM sqlite_schema", fetch=True) == []
         print("Configured and explicit SQLite databases are independent.")
