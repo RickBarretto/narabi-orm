@@ -50,6 +50,7 @@ Each feature has a standalone runnable demo and instructions.
 - [Diff models and generate migrations](features/migration_generation/README.md)
 - [Detect live schema drift](features/schema_drift/README.md)
 - [Dry run and tracked migration apply](features/migration_apply/README.md)
+- [Historical data transformations and verification](features/historical_data/README.md)
 
 
 ## TOML schema quickstart
