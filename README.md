@@ -519,6 +519,11 @@ complete example.
 
 ## Run the checks
 
+For pytest projects, install `.[test]` and add
+`pytest_plugins = ["record.pytest"]` to your top-level `conftest.py`.
+Request the `actum_db` fixture for a fresh SQLite database per test and apply
+the schema needed by the test.
+
 Run `python -m unittest discover -s tests -v`. Install the SQLite extra for
 the default suite. To run the PostgreSQL cases too, install the PostgreSQL
 extra and set `ACTUM_TEST_POSTGRES` to a disposable, empty test database.
