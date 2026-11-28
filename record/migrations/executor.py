@@ -204,19 +204,25 @@ async def _prepare(modules, previous, *, allow_destructive):
 
     query = _RecordingQuery(existing)
     desired = await replay_steps(query, steps)
-    names = [table.name for table in existing.tables] + [edit.name for edit in query.edits]
-    if any(name.casefold() == HISTORY_TABLE for name in names):
-        raise MigrationError(f"The table {HISTORY_TABLE!r} is reserved for migration history")
-    for edit in query.edits:
-        if edit.destructive and not allow_destructive:
-            raise MigrationError(f"{edit.name}: destructive migration requires allow_destructive=True")
+    _validate_edits(existing, query.edits, allow_destructive=allow_destructive)
     return existing, desired, query.edits
 
 
-async def _execute(database, existing, desired, edits):
+def _validate_edits(existing, edits, *, allow_destructive):
+    names = [table.name for table in existing.tables] + [edit.name for edit in edits]
+    if any(name.casefold() == HISTORY_TABLE for name in names):
+        raise MigrationError(f"The table {HISTORY_TABLE!r} is reserved for migration history")
+    for edit in edits:
+        if edit.destructive and not allow_destructive:
+            raise MigrationError(f"{edit.name}: destructive migration requires allow_destructive=True")
+
+
+async def _execute(database, existing, desired, edits, *, before_edit=None):
     if await sqlite_drift(database, existing):
         raise MigrationError("Live SQLite schema differs from the supplied migration history")
     for edit in edits:
+        if before_edit is not None:
+            await before_edit(edit)
         await _apply_edit(database, edit)
     if await database.execute("PRAGMA foreign_key_check", fetch=True):
         raise MigrationError("Migration would leave broken SQLite foreign keys")

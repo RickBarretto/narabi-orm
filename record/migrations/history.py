@@ -68,6 +68,11 @@ def _load(sources):
 
 
 async def _read(database):
+    exists = await database.execute(
+        "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?", (HISTORY_TABLE,), fetch=True,
+    )
+    if not exists:
+        return ()
     rows = await database.execute(
         f"SELECT position, name, checksum, applied_at FROM {_TABLE} ORDER BY position", fetch=True,
     )
@@ -95,10 +100,7 @@ async def migration_history(database: Database) -> tuple[AppliedMigration, ...]:
     """Return recorded migrations in apply order."""
     _require_sqlite(database)
     async with database._operation():
-        exists = await database.execute(
-            "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?", (HISTORY_TABLE,), fetch=True,
-        )
-        return await _read(database) if exists else ()
+        return await _read(database)
 
 
 async def apply_pending(

@@ -190,6 +190,26 @@ A successful batch records its schema changes and UTC history timestamps in
 the same transaction. Use `apply_migrations()` when the caller manages
 applied history explicitly.
 
+### Roll back applied migrations
+
+Pass the same ordered files to `rollback_migrations()` to reverse the most
+recent migration. Set `steps` to reverse more than one in the same transaction.
+
+```python
+from record.migrations import rollback_migrations
+
+await rollback_migrations(db, "migrations/0001_catalog.py", "migrations/0002_shelves.py")
+```
+
+Actum verifies the recorded checksums first. It can undo a rename, remove
+an added column with no stored values, or remove a table with no rows.
+If reversing a change would discard data or Actum cannot infer a reversal,
+define structural `@rollback` steps alongside the forward migration. Actum
+runs them in reverse declaration order and checks that they restore the
+previous schema. Explicit destructive reversals require
+`allow_destructive=True`. A successful rollback removes the affected
+history entries so the files can be applied again.
+
 ## Run the examples
 
 Each example has its own `pyproject.toml` and instructions.

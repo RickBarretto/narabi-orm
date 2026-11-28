@@ -20,9 +20,9 @@ def migration_steps(modules):
                 yield module, step, kind
 
 
-async def replay_steps(query, steps):
+async def replay_steps(query, steps, *, phase="migrate", validate=True):
     for module, step, kind in steps:
-        if kind != "migrate":
+        if kind != phase:
             continue
         try:
             await step(query)
@@ -30,7 +30,8 @@ async def replay_steps(query, steps):
             location = getattr(module, "__file__", module.__name__)
             error.add_note(f"While replaying {location}.{step.__name__}")
             raise
-    query.schema.validate()
+    if validate:
+        query.schema.validate()
     return query.schema
 
 
