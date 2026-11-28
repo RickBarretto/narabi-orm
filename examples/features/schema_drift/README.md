@@ -1,0 +1,11 @@
+# Detect live schema drift
+
+From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
+
+```sh
+python -m examples.features.schema_drift.app
+```
+
+A manual database edit is reported as drift and status exits unsuccessfully. The demo itself exits successfully after verifying the result.
+
+Run `narabi status` to compare the live schema with applied migration history.
