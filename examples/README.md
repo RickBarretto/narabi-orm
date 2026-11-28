@@ -20,6 +20,7 @@ Each feature has a standalone runnable demo and instructions.
 
 - [Data records and table persistence](features/persistence/README.md)
 - [Generated defaults and IDs](features/defaults/README.md)
+- [Conversion, normalization, and validation](features/validation/README.md)
 
 
 
