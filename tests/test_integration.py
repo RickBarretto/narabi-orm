@@ -6,14 +6,14 @@ import tomllib
 import unittest
 from unittest.mock import patch
 
-from example import Post, User
+from examples.toml_schema.app import Post, User
 from record import Database, belongs_to, has_many, it, record, table
 from record.fields import Primary
 from record.schema import generate_sql
 
 
 SCHEMA = tomllib.loads(
-    (Path(__file__).resolve().parents[1] / "schema.toml").read_text()
+    (Path(__file__).resolve().parents[1] / "examples" / "toml_schema" / "schema.toml").read_text()
 )
 
 

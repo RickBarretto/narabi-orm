@@ -53,8 +53,8 @@ flags destructive edits and checks live drift without applying migrations.
 Pass `--rename table.old=new` to both diff and generation for a confirmed
 rename. Apply a reviewed destructive migration with `narabi migrate
 --allow-destructive`. Use `narabi rollback --steps N` to roll back multiple
-applied files. The existing `narabi schema schema.toml --dialect sqlite`
-command still renders TOML schemas.
+applied files. Pass a TOML schema path and `--dialect sqlite` to
+`narabi schema` to render a TOML schema.
 
 `narabi seed` calls the configured asynchronous function with the database
 inside a transaction. Each invocation runs the function again. Use a migration
@@ -328,13 +328,14 @@ Each example has its own `pyproject.toml` and instructions.
 | [Library lending](examples/library_lending/README.md) | SQLite queries, eager loading, automatic timestamps, and rollback. |
 | [Maintenance ticket API](examples/maintenance_api/README.md) | FastAPI, SQLite, soft deletion, and after-commit logging. |
 
-The [TOML schema quickstart](example.py) uses the configured database.
-Install its SQLite dependency with `pip install -e '.[sqlite]'`.
+The [TOML schema quickstart](examples/toml_schema/app.py) uses the configured database.
+Install its SQLite dependency with `pip install -e '.[sqlite]'` and run these
+commands from the repository root.
 
 ```sh
-narabi schema schema.toml --dialect sqlite > /tmp/narabi-schema.sql
+narabi schema examples/toml_schema/schema.toml --dialect sqlite > /tmp/narabi-schema.sql
 sqlite3 dev.sqlite3 < /tmp/narabi-schema.sql
-python example.py
+python -m examples.toml_schema.app
 ```
 
 Run the example against a fresh database. The schema makes email addresses unique.
@@ -508,7 +509,7 @@ database's placeholders (`?` for SQLite and `%s` for PostgreSQL).
 
 ## Change a schema
 
-Edit [schema.toml](schema.toml) to describe a fresh database. The schema
+Edit [schema.toml](examples/toml_schema/schema.toml) to describe a fresh database. The schema
 command prints SQL for review. Apply changes to existing databases with
 handwritten SQL migrations and your database's own tools.
 
