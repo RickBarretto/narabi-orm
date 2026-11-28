@@ -3,7 +3,7 @@ from graphlib import TopologicalSorter
 from math import isfinite
 
 from .database import identifier
-from .timestamps import decode_datetime
+from .models.timestamps import decode_datetime
 
 _TYPES = {"integer": int, "text": str, "boolean": bool, "real": float, "datetime": datetime}
 

@@ -1,11 +1,11 @@
 """Link table models through relationship declarations."""
 
-from functools import partial
+from functools import partial, wraps
 from typing import get_args, get_origin, get_type_hints
 
-from .database import database_for
-from .references import cached_relationship, model_namespace, reference_for
-from .relation import Relation, _Association
+from ..database import database_for
+from .references import cached_relationship, field_value, model_namespace, reference_for
+from ..query.relation import Relation, _Association
 
 
 def relationship_field(model, related):
@@ -91,5 +91,29 @@ def has_many(method=None, *, via=None):
 
     def decorate(function):
         return HasMany(function, via)
+
+    return decorate if method is None else decorate(method)
+
+
+def belongs_to(method=None, *, via=None):
+    """Fill in an empty method annotated with its related record."""
+
+    def decorate(method):
+        @wraps(method)
+        async def fetch(self, *, db=None):
+            hint = get_type_hints(method)["return"]
+            targets = [target for target in get_args(hint) if target is not type(None)]
+            target = targets[0] if len(targets) == 1 else hint
+            if not hasattr(target, "_record_key"):
+                raise TypeError("A belongs_to method must return a record type")
+            field = via or relationship_field(target, type(self))
+            value = field_value(self, field)
+            if value is None:
+                return None
+            database = database_for(getattr(self, "_record_state", None), db)
+            return await target.find(value, db=database)
+
+        fetch._record_relationship = True
+        return fetch
 
     return decorate if method is None else decorate(method)

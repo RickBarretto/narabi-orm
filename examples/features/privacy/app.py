@@ -7,7 +7,8 @@ Only use include_private=True when the output destination is meant to receive pr
 fields.
 """
 
-from narabi import Personal, Private, Sensitive, record
+from narabi import record
+from narabi.fields import Personal, Private, Sensitive
 
 
 @record

@@ -2,10 +2,10 @@
 
 import attrs
 
-from .database import database_for, identifier
+from ..database import database_for, identifier
 from .lifecycle import assign_fields
-from .references import clear_relationship_cache
-from .relation import Relation
+from ..relations.references import clear_relationship_cache
+from ..query.relation import Relation
 from .timestamps import encode_datetime, utc_now
 
 

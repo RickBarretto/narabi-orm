@@ -3,7 +3,7 @@
 from contextvars import ContextVar
 from inspect import isawaitable, iscoroutine, iscoroutinefunction
 
-from .references import field_value
+from ..relations.references import field_value
 
 
 def _hook(stage, event):

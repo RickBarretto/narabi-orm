@@ -6,15 +6,15 @@ from typing import TYPE_CHECKING, Any, Generic, Self, TypeVar
 
 import attrs
 
-from .database import Database, default_database, identifier
+from ..database import Database, default_database, identifier
+from ..models.serialization import from_values
+from ..models.timestamps import encode_datetime
+from ..relations.references import cached_relationship, clear_relationship_cache, reference_for
 from .expressions import Descending, Field, Predicate, compile_predicate
-from .references import cached_relationship, clear_relationship_cache, reference_for
 from .scopes import Scope
-from .serialization import from_values
-from .timestamps import encode_datetime
 
 if TYPE_CHECKING:
-    from .prefetch import Include
+    from ..relations.prefetch import Include
 
 
 T = TypeVar("T")
@@ -64,7 +64,7 @@ class Relation(Generic[T]):
 
     def include(self, *names: str) -> Self:
         """Preload the named direct relationships of the returned rows."""
-        from .prefetch import describe_include
+        from ..relations.prefetch import describe_include
 
         includes = {item.name: item for item in self._includes}
         for name in names:

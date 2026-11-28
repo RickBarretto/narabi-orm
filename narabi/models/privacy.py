@@ -1,6 +1,6 @@
 """Classification metadata and safe display of record fields."""
 
-from .fields import CLASSIFICATIONS
+from ..fields import CLASSIFICATIONS
 
 
 def classifications(field):

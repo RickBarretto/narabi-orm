@@ -17,7 +17,7 @@ from .migrations import (
 )
 from .migrations.executor import _DataStep
 from .migrations.history import _load, _sources, pending_plan
-from .privacy import classifications
+from .models.privacy import classifications
 from .project import Project
 from .schema import generate_sql
 from .stubs import generate_stub

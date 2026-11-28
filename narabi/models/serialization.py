@@ -7,9 +7,9 @@ from typing import Any, TypeVar, get_args
 import attrs
 from cattrs.preconf.json import make_converter
 
-from .fields import Private
+from ..fields import Private
 from .lifecycle import assign_fields
-from .references import field_value
+from ..relations.references import field_value
 from .timestamps import decode_datetime
 
 

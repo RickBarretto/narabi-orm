@@ -82,6 +82,14 @@ class User:
     name: str
 ```
 
+The top-level imports cover the everyday API. Related APIs are also available
+from focused namespaces:
+
+- `narabi.fields` exposes field annotations and default factories.
+- `narabi.query` exposes `Relation`, `it`, and `scope`.
+- `narabi.relations` exposes `Ref` and `Reference`. Relationship decorators
+  live in `narabi.relations.relationships`.
+
 Existing persistent classes declared with `@record` and a `Primary` field
 keep their behavior. Use `@table` for new persistent models.
 

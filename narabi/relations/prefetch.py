@@ -6,7 +6,7 @@ from inspect import getattr_static
 from itertools import batched
 
 from .references import ReferenceField, cache_relationship, field_value
-from .relation import Relation
+from ..query.relation import Relation
 from .relationships import HasMany
 
 

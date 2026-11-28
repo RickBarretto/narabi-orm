@@ -3,7 +3,7 @@
 from dataclasses import dataclass, replace
 
 from ..database import Database, _Transaction, _owned_transaction, identifier
-from ..timestamps import decode_datetime, encode_datetime
+from ..models.timestamps import decode_datetime, encode_datetime
 from .errors import MigrationError
 from .schema import Schema, Table
 

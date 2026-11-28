@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 import attrs
 
-from .fields import Field
+from ..fields import Field
 
 
 PERSISTENCE_TIMESTAMPS = ("created_at", "updated_at")

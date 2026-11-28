@@ -6,8 +6,8 @@ import sys
 from typing import Any, ForwardRef, Generic, TypeVar, get_type_hints
 from weakref import WeakValueDictionary
 
-from .database import Database, database_for
-from .fields import Ref, describe
+from ..database import Database, database_for
+from ..fields import Ref, describe
 
 
 T = TypeVar("T")

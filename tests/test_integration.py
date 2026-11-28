@@ -126,7 +126,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(draft.created_at)
         self.assertIsNone(draft.updated_at)
 
-        with patch("narabi.utc_now", side_effect=[created, updated, cancelled, cancelled]):
+        with patch("narabi.models.core.utc_now", side_effect=[created, updated, cancelled, cancelled]):
             await draft.save(db=database)
             self.assertEqual((draft.created_at, draft.updated_at), (created, created))
             draft.created_at = cancelled

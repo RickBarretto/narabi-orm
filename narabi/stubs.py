@@ -8,9 +8,9 @@ from typing import get_args, get_origin
 
 import attrs
 
-from .relation import Relation
-from .relationships import HasMany
-from .scopes import Scope
+from .query.relation import Relation
+from .relations.relationships import HasMany
+from .query.scopes import Scope
 
 
 _API = """
@@ -20,10 +20,10 @@ from typing import Any as _RecordAny, ClassVar as _RecordClassVar, Self as _Reco
 from typing import TypeVar as _RecordTypeVar
 from narabi import Database as _RecordDatabase, Relation as _RecordRelation
 from narabi import ValidationResult as _RecordValidation
-from narabi.expressions import Descending as _RecordDescending, Field as _RecordField
-from narabi.expressions import Predicate as _RecordPredicate
-from narabi.references import Reference as _RecordReference
-from narabi.relation import _Scalar as _RecordScalar
+from narabi.query.expressions import Descending as _RecordDescending, Field as _RecordField
+from narabi.query.expressions import Predicate as _RecordPredicate
+from narabi.relations.references import Reference as _RecordReference
+from narabi.query.relation import _Scalar as _RecordScalar
 
 _RecordProjection = _RecordTypeVar("_RecordProjection")
 """

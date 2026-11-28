@@ -7,9 +7,9 @@ from typing import Any, get_origin
 
 import attrs
 
-from .fields import Length, Range, Ref
+from ..fields import Length, Range, Ref
 from .lifecycle import assign_fields
-from .references import field_value
+from ..relations.references import field_value
 
 
 @dataclass(frozen=True)

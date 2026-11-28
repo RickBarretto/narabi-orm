@@ -10,7 +10,7 @@ from types import ModuleType
 from uuid import uuid4
 
 from ..database import Database, identifier
-from ..timestamps import decode_datetime, utc_now
+from ..models.timestamps import decode_datetime, utc_now
 from .errors import MigrationError
 from .executor import _execute, _migration_transaction, _prepare, _require_backend
 from .schema import Schema
