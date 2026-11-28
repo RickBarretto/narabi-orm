@@ -40,6 +40,7 @@ class Entry:
 CALLER = """
 from typing import assert_type
 from datetime import datetime
+from decimal import Decimal
 from models import Entry, Summary, label
 from record import Relation, ValidationResult, it
 
@@ -71,6 +72,14 @@ async def check() -> None:
     assert_type(Entry.all, Relation[Entry])
     assert_type(await Entry.all, list[Entry])
     assert_type(await Entry.all[1:3], list[Entry])
+    assert_type(await Entry.count, int)
+    assert_type(await Entry.exists, bool)
+    assert_type(await Entry.avg(it.id), float | Decimal | None)
+    assert_type(await Entry.sum(it.id), int | float | Decimal | None)
+    assert_type(await Entry.all[1:3].count, int)
+    assert_type(await Entry.all[1:3].exists, bool)
+    assert_type(await Entry.all[1:3].count(), int)
+    assert_type(await Entry.all[1:3].avg(it.id), float | Decimal | None)
     assert_type(await Entry.where((it.id >= 1) & it.title.contains("a")).order_by(-it.id), list[Entry])
     assert_type(await Entry.order_by(it.id), list[Entry])
     assert_type(await Entry.where(title="first").limit(1), list[Entry])

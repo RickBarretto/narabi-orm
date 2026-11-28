@@ -143,6 +143,12 @@ Relations support `.first()`, `.count()`, and slices such as `User.all[10:20]`.
 Both methods respect the slice. Rows default to primary-key order. For
 `.order_by("field")`, ties are resolved by ascending primary key.
 Slices accept nonnegative bounds and a step of 1.
+
+Use `await User.count` and `await User.exists` for table-wide checks.
+The same properties work on filtered or sliced relations, and `.count()`
+remains available. Use `await User.avg(it.age)` and `await User.sum(it.age)`
+on tables or relations. They ignore null values and return `None` when
+there are no non-null values. Numeric result types follow the database backend.
 `await user.delete()` returns whether a row was removed.
 
 A saved or loaded model has `persisted == True`. Its `changes` maps edited

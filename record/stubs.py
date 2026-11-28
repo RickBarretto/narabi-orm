@@ -9,12 +9,14 @@ import attrs
 
 
 _API = """
+from decimal import Decimal as _RecordDecimal
 from collections.abc import Mapping as _RecordMapping
 from typing import Any as _RecordAny, ClassVar as _RecordClassVar, Self as _RecordSelf
 from record import Database as _RecordDatabase, Relation as _RecordRelation
 from record import ValidationResult as _RecordValidation
 from record.expressions import Descending as _RecordDescending, Field as _RecordField
 from record.expressions import Predicate as _RecordPredicate
+from record.relation import _Scalar as _RecordScalar
 """
 
 _RECORD_METHODS = """
@@ -29,6 +31,12 @@ def from_record(cls, source: object) -> _RecordSelf: ...
 
 _TABLE_METHODS = """
 all: _RecordClassVar[_RecordRelation[{model_name}]]
+count: _RecordClassVar[_RecordScalar[int]]
+exists: _RecordClassVar[_RecordScalar[bool]]
+@classmethod
+async def avg(cls, field: str | _RecordField, *, db: _RecordDatabase | None = None) -> float | _RecordDecimal | None: ...
+@classmethod
+async def sum(cls, field: str | _RecordField, *, db: _RecordDatabase | None = None) -> int | float | _RecordDecimal | None: ...
 @classmethod
 def where(cls, *predicates: _RecordPredicate, db: _RecordDatabase | None = None, **values: object) -> _RecordRelation[_RecordSelf]: ...
 @classmethod

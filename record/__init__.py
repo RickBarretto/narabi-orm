@@ -25,9 +25,13 @@ __all__ = [
 Query = Relation
 
 
-class _All:
+class _RelationProperty:
+    def __init__(self, name=None):
+        self.name = name
+
     def __get__(self, instance, owner):
-        return Relation(owner)
+        relation = Relation(owner)
+        return relation if self.name is None else getattr(relation, self.name)
 
 
 def record(model=None, *, table=None):
@@ -166,6 +170,14 @@ def _persistent(cls, table, metadata):
         return Relation(cls, db).order_by(name, descending=descending)
 
     @classmethod
+    async def avg(cls, field, *, db=None):
+        return await Relation(cls, db).avg(field)
+
+    @classmethod
+    async def sum(cls, field, *, db=None):
+        return await Relation(cls, db).sum(field)
+
+    @classmethod
     async def find(cls, value, *, db=None):
         return await cls.where(db=db, **{key: value}).first()
 
@@ -256,7 +268,11 @@ def _persistent(cls, table, metadata):
         return bool(affected)
 
     cls._record_from_row = from_row
-    cls.all = _All()
+    cls.all = _RelationProperty()
+    cls.count = _RelationProperty("count")
+    cls.exists = _RelationProperty("exists")
+    cls.avg = avg
+    cls.sum = sum
     cls.where = where
     cls.order_by = order_by
     cls.find = find

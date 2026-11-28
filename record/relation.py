@@ -1,6 +1,7 @@
 """Lazy queries for persistent models."""
 
-from collections.abc import Generator
+from collections.abc import Callable, Coroutine, Generator
+from decimal import Decimal
 from typing import Any, Generic, Self, TypeVar
 
 import attrs
@@ -10,6 +11,18 @@ from .expressions import Descending, Field, Predicate, compile_predicate
 
 
 T = TypeVar("T")
+S = TypeVar("S")
+
+
+@attrs.frozen
+class _Scalar(Generic[S]):
+    fetch: Callable[[], Coroutine[Any, Any, S]]
+
+    def __await__(self) -> Generator[Any, None, S]:
+        return self.fetch().__await__()
+
+    def __call__(self) -> Coroutine[Any, Any, S]:
+        return self.fetch()
 
 
 @attrs.frozen
@@ -67,9 +80,10 @@ class Relation(Generic[T]):
         maximum = None if stop is None else max(0, stop - start)
         return attrs.evolve(self, offset=self.offset + start, maximum=maximum)
 
-    def _select(self, database: Database):
-        names = ", ".join(map(identifier, self.model._record_fields))
-        sql = f"SELECT {names} FROM {self.model._record_table}"
+    def _select(self, database: Database, columns: str | None = None):
+        if columns is None:
+            columns = ", ".join(map(identifier, self.model._record_fields))
+        sql = f"SELECT {columns} FROM {self.model._record_table}"
         params = []
 
         def bind(value):
@@ -114,10 +128,35 @@ class Relation(Generic[T]):
         rows = await self.limit(0 if self.maximum == 0 else 1).all()
         return rows[0] if rows else None
 
-    async def count(self) -> int:
+    @property
+    def count(self) -> _Scalar[int]:
+        return _Scalar(self._count)
+
+    @property
+    def exists(self) -> _Scalar[bool]:
+        return _Scalar(self._exists)
+
+    async def _count(self) -> int:
+        return await self._aggregate("COUNT(*)")
+
+    async def _exists(self) -> bool:
         database = self.database if self.database is not None else default_database()
-        sql, params = self._select(database)
+        sql, params = self._select(database, "1")
+        rows = await database.execute(f"SELECT EXISTS ({sql})", params, fetch=True)
+        return bool(rows[0][0])
+
+    async def avg(self, field: str | Field) -> float | Decimal | None:
+        column = self._field(field.name if isinstance(field, Field) else field)
+        return await self._aggregate(f"AVG({column})", column)
+
+    async def sum(self, field: str | Field) -> int | float | Decimal | None:
+        column = self._field(field.name if isinstance(field, Field) else field)
+        return await self._aggregate(f"SUM({column})", column)
+
+    async def _aggregate(self, expression: str, column: str = "1") -> Any:
+        database = self.database if self.database is not None else default_database()
+        sql, params = self._select(database, column)
         rows = await database.execute(
-            f"SELECT COUNT(*) FROM ({sql}) AS records", params, fetch=True
+            f"SELECT {expression} FROM ({sql}) AS records", params, fetch=True,
         )
         return rows[0][0]

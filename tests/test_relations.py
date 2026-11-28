@@ -113,3 +113,57 @@ class RelationTests(unittest.IsolatedAsyncioTestCase):
         database.execute.assert_not_awaited()
         with self.assertRaisesRegex(TypeError, "Use &"):
             bool(it.active)
+
+    async def test_aggregates_respect_filters_slices_and_nulls(self):
+        with TemporaryDirectory() as directory:
+            database = Database("sqlite", Path(directory) / "aggregates.db")
+            await database.execute("CREATE TABLE entry (id INTEGER PRIMARY KEY, name TEXT, active BOOLEAN)")
+            async with database.transaction():
+                for key, name, active in [(1, "Ada", True), (2, None, True), (3, None, False), (4, "B", True)]:
+                    await Entry.create(id=key, name=name, active=active)
+                self.assertEqual(await Entry.count, 4)
+                self.assertTrue(await Entry.exists)
+                self.assertEqual(await Entry.sum(it.id), 10)
+                self.assertEqual(await Entry.avg(it.id), 2.5)
+
+                partial = Entry.where(it.active).order_by(-it.id)[1:3]
+                self.assertEqual(await partial.count, 2)
+                self.assertEqual(await partial.count(), 2)
+                self.assertTrue(await partial.exists)
+                self.assertEqual(await partial.sum(it.id), 3)
+                self.assertEqual(await partial.avg("id"), 1.5)
+                self.assertIsNone(await Entry.where(it.name.is_null()).sum(it.name))
+
+                empty = partial[2:]
+                self.assertEqual(await empty.count, 0)
+                self.assertFalse(await empty.exists)
+                self.assertIsNone(await empty.sum(it.id))
+                self.assertIsNone(await empty.avg(it.id))
+
+    async def test_aggregate_evaluation_executes_one_query(self):
+        class RecordingDatabase:
+            backend = "postgresql"
+            placeholder = "%s"
+            execute = AsyncMock(side_effect=[[(2,)], [(True,)], [(5.5,)], [(11,)]])
+
+        database = RecordingDatabase()
+        relation = Entry.where(it.id >= 2, db=database)[1:3]
+        count = relation.count
+        exists = relation.exists
+        database.execute.assert_not_awaited()
+        self.assertEqual(await count, 2)
+        self.assertIs(await exists, True)
+        self.assertEqual(await relation.avg(it.id), 5.5)
+        self.assertEqual(await relation.sum(it.id), 11)
+        self.assertEqual(database.execute.await_count, 4)
+        for call, prefix in zip(
+            database.execute.await_args_list,
+            ("SELECT COUNT(*)", "SELECT EXISTS", 'SELECT AVG("id")', 'SELECT SUM("id")'),
+        ):
+            sql, values = call.args
+            self.assertTrue(sql.startswith(prefix), sql)
+            self.assertIn("LIMIT %s OFFSET %s", sql)
+            self.assertEqual(values, [2, 2, 1])
+        with self.assertRaisesRegex(ValueError, "Unknown field"):
+            await relation.avg(it.unknown)
+        self.assertEqual(database.execute.await_count, 4)
