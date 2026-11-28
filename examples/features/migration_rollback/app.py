@@ -1,3 +1,11 @@
+"""Inputs: The migration adds a nullable note column, and the seeded entry leaves that
+column empty.
+
+Output: Rollback keeps the entry and reports the upgrade as pending again.
+
+A generated reversal can refuse to remove a column once it contains data.
+"""
+
 from pathlib import Path
 import sqlite3
 

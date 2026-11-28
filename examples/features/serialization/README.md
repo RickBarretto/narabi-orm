@@ -1,5 +1,7 @@
 # Nested serialization and projections
 
+Round-trip nested records through structured data and copy selected fields into a smaller record.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

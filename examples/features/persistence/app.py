@@ -1,3 +1,10 @@
+"""Inputs: A Draft supplies a name and quantity without a database ID.
+
+Output: The demo creates a row, loads the updated quantity, then verifies deletion.
+
+Increment() lets the database assign the primary key when the row is inserted.
+"""
+
 from examples.features._support import Item, run_demo
 
 from record import record

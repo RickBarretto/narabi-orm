@@ -1,3 +1,12 @@
+"""Inputs: A demo contact has a personal email and a private token.
+
+Output: The repr redacts both fields. Default JSON includes the email and omits the
+token.
+
+Only use include_private=True when the output destination is meant to receive private
+fields.
+"""
+
 from record import Personal, Private, Sensitive, record
 
 

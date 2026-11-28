@@ -1,3 +1,10 @@
+"""Inputs: A new note has padded text, and a later assignment changes the text.
+
+Output: The save hook trims the text, and the final event records the commit.
+
+Use an after-commit hook when a side effect should happen only after the write commits.
+"""
+
 from examples.features._support import run_demo
 from record import Increment, Primary, after, before, on, table
 

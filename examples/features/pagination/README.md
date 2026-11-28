@@ -1,5 +1,7 @@
 # Ordering and pagination
 
+Sort query results before selecting a page with a slice.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

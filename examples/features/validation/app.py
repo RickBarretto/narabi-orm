@@ -1,3 +1,11 @@
+"""Inputs: Names contain extra spaces, and quantities arrive as strings.
+
+Output: The valid order passes. The invalid one reports a reserved name and an out-of-
+range quantity.
+
+Use normalize for canonical forms and convert for changes of type.
+"""
+
 import asyncio
 
 from record import Length, Range, convert, normalize, record, validate

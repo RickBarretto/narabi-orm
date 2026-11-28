@@ -1,4 +1,14 @@
-"""Validate and serialize an imported order without a database."""
+"""Validate and serialize an imported order without a database.
+
+Inputs: Two supplier payloads. Quantities arrive as strings, and one line has quantity
+zero.
+
+Output: Accepted order JSON, the rejected quantity, and the changed review flag after an
+edit.
+
+The private integration token is a demo value. Keep real credentials out of sample
+payloads.
+"""
 
 import asyncio
 from datetime import datetime

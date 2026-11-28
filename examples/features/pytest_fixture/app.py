@@ -1,3 +1,12 @@
+"""Inputs: Two tests each request the actum_db fixture.
+
+Output: The sample suite reports two passing tests. A table added by the first test is
+absent in the second.
+
+The fixture creates an isolated database file. Each test still needs to create or
+migrate the schema it uses.
+"""
+
 from pathlib import Path
 
 import pytest

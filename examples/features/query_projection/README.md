@@ -1,5 +1,7 @@
 # SQL query projections
 
+Fetch selected columns directly into a lightweight data record.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

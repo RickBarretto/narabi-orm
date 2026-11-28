@@ -1,5 +1,7 @@
 # Project diagnostics
 
+Check model discovery and database connectivity without querying application records.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

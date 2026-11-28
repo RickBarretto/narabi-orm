@@ -1,3 +1,11 @@
+"""Inputs: The demo saves a note, deletes it, restores it, and then destroys it.
+
+Output: Ordinary queries hide the deleted row. The final query verifies permanent
+removal.
+
+Use with_deleted to look up archived rows. destroy() permanently removes the row.
+"""
+
 from examples.features._support import run_demo
 from record import Increment, Primary, table
 

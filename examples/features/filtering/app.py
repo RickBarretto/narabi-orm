@@ -1,3 +1,10 @@
+"""Inputs: Pencil and Pen both contain 'Pen', but only Pen has quantity above 3.
+
+Output: The result is ['Pen'].
+
+Wrap comparison expressions in parentheses when combining them with & or |.
+"""
+
 from examples.features._support import Item, run_demo
 from record import it
 

@@ -1,5 +1,7 @@
 # References and relationships
 
+Follow a foreign key from a book to its author and navigate from the author back to their books.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

@@ -1,3 +1,10 @@
+"""Inputs: The fixture contains stock levels of 7, 3, and 0.
+
+Output: The slice returns Pencil and Notebook after skipping Pen.
+
+Apply a stable ordering before slicing so pages are reproducible for the same data.
+"""
+
 from examples.features._support import Item, run_demo
 from record import it
 

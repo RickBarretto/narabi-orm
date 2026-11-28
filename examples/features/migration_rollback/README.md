@@ -1,5 +1,7 @@
 # Rollback a reversible migration
 
+Reverse an eligible schema change while preserving rows already in the database.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

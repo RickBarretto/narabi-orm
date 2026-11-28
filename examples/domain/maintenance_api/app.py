@@ -40,6 +40,7 @@ class TicketRequest(BaseModel):
     reporter: str | None = None
 
 
+# Keep the public response independent of the request and database models.
 class TicketResponse(BaseModel):
     title: str
     id: int

@@ -1,5 +1,7 @@
 # Run a project seeder
 
+Populate a configured project through an async seed function that runs inside a transaction.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

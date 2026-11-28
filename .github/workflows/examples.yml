@@ -36,6 +36,7 @@ jobs:
           for demo in examples/features/*/app.py; do
             module="${demo%.py}"
             echo "::group::$module"
+            sed -n '3p' "${demo%/app.py}/README.md"
             uv run --no-sync python -m "${module//\//.}"
             echo "::endgroup::"
           done

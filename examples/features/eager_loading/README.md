@@ -1,5 +1,7 @@
 # Eager loading
 
+Load related rows in advance to avoid a separate lookup for each record when reading relationships.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

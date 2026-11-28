@@ -1,5 +1,7 @@
 # Dry run and tracked migration apply
 
+Preview pending changes, apply them, and confirm that a repeated run keeps one history entry.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

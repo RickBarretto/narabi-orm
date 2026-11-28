@@ -1,3 +1,11 @@
+"""Inputs: The project contains one unapplied migration and starts with no database file.
+
+Output: The dry run previews the table, and applying twice leaves one history entry.
+
+Keep applied migration files intact because Narabi verifies their checksums on later
+runs.
+"""
+
 from pathlib import Path
 
 from examples.features._support import cli, copy_project

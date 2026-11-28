@@ -1,5 +1,7 @@
 # Change tracking and refresh
 
+Inspect pending field edits, discard them, and reload values changed in the database.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

@@ -1,3 +1,12 @@
+"""Inputs: The fixture pairs Ursula K. Le Guin with Earthsea.
+
+Output: Reading the preloaded collection gives Earthsea, and reading the preloaded
+reference gives its author.
+
+Preloaded relationships are snapshots. Applying filters to a relationship can issue a
+new query.
+"""
+
 from examples.features._support import Author, Book, run_demo
 
 

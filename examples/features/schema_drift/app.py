@@ -1,3 +1,11 @@
+"""Inputs: The demo applies the initial migration and then adds a column with raw SQL.
+
+Output: Status reports the unexpected column and returns a nonzero exit code.
+
+An unexpected live-schema difference is a reason to investigate before applying more
+migrations.
+"""
+
 from pathlib import Path
 import sqlite3
 

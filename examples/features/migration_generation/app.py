@@ -1,3 +1,12 @@
+"""Inputs: The model has a nullable note field that the initial migration lacks.
+
+Output: Diff previews the added column, generation writes a Python migration, and the
+second diff is empty.
+
+Review generated Python before applying it. A clean model diff alone says nothing about
+the live database.
+"""
+
 from pathlib import Path
 
 from examples.features._support import cli, copy_project

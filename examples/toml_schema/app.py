@@ -30,6 +30,7 @@ class Post:
 
 
 async def main():
+    # The quickstart applies schema.toml before this app saves its first row.
     user = User(email="ada@example.com")
     await user.save()
 

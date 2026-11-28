@@ -1,5 +1,7 @@
 # Detect live schema drift
 
+Spot a live database change that was made outside the recorded migration history.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

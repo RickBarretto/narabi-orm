@@ -1,5 +1,7 @@
 # Historical data transformations and verification
 
+Seed and backfill existing rows, verify the result, and make the new field required.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

@@ -1,3 +1,11 @@
+"""Inputs: Two notes are created without arguments, and one gets a new tag.
+
+Output: Their tag lists stay independent, their timestamps are UTC, and their generated
+IDs are UUIDs.
+
+Use Factory(list) when each instance needs a fresh mutable collection.
+"""
+
 from record import Factory, Now, UUID4, UUID7, record
 from uuid import UUID
 

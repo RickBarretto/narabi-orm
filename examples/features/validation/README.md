@@ -1,5 +1,7 @@
 # Conversion, normalization, and validation
 
+Convert and normalize imported values before checking field constraints and business rules.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

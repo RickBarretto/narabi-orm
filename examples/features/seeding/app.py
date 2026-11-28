@@ -1,3 +1,12 @@
+"""Inputs: The project points to seed_data:seed, which inserts one demo entry.
+
+Output: The CLI reports successful seeding, and the query confirms that one row was
+written.
+
+Project seeders run on every invocation. Make repeatable seeders idempotent if you plan
+to rerun them.
+"""
+
 from pathlib import Path
 import sqlite3
 

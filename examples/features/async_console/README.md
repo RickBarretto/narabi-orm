@@ -1,5 +1,7 @@
 # Top-level await in the console
 
+Inspect a configured database interactively with top-level await.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

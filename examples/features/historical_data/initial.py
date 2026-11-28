@@ -16,6 +16,7 @@ async def seed_users(query):
 @migrate
 async def add_role(query):
     async with query.table("users") as table:
+        # Existing rows need a place for the backfill before the constraint is added.
         table.add("role", str | None)
 
 
@@ -26,6 +27,7 @@ async def backfill_roles(query):
 
 @verify
 async def verify_roles(query):
+    # A false result aborts the whole migration before require_role can run.
     return not await query.users.where(role=None).exists
 
 

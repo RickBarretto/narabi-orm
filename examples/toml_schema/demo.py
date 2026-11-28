@@ -1,4 +1,13 @@
-"""Run the TOML quickstart against a fresh, temporary database."""
+"""Run the TOML quickstart against a fresh, temporary database.
+
+Inputs: The checked-in TOML schema and the app's sample email.
+
+Output: The email is printed after creating the schema, saving the record, and reading
+it back.
+
+Use the temporary demo for repeated runs. The standalone app expects an existing
+configured database.
+"""
 
 from asyncio import run
 from contextlib import closing

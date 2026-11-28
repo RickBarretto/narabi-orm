@@ -1,5 +1,7 @@
 # Soft deletion and restore
 
+Hide a record from ordinary queries, restore it when needed, and purge it explicitly.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

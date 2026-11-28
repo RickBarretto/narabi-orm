@@ -1,5 +1,7 @@
 # Lifecycle hooks
 
+React to field assignments, prepare data before saving, and run side effects after commit.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

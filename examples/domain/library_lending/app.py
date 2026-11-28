@@ -1,4 +1,12 @@
-"""Run a library lending workflow in a temporary SQLite database."""
+"""Run a library lending workflow in a temporary SQLite database.
+
+Inputs: Two catalog migrations and sample authors and books with different stock levels.
+
+Output: Applied migration names, available titles and counts, and the restored stock
+after a cancelled checkout.
+
+The temporary SQLite database makes the full workflow safe to rerun.
+"""
 
 from __future__ import annotations
 

@@ -1,5 +1,7 @@
 # Managed timestamps
 
+Let Narabi set creation and update times as a record is saved.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

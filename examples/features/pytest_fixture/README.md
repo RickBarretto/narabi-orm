@@ -1,5 +1,7 @@
 # Isolated SQLite pytest fixture
 
+Give each pytest test its own SQLite database so state from one test cannot leak into another.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

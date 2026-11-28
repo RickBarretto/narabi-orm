@@ -1,5 +1,7 @@
 # Diff models and generate migrations
 
+Compare model declarations with migration history and generate a Python migration to review.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

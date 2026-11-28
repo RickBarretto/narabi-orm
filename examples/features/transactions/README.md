@@ -1,5 +1,7 @@
 # Transactions and rollback
 
+Group writes so successful work commits and aborted work leaves no partial data.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

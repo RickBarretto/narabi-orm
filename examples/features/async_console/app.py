@@ -1,3 +1,11 @@
+"""Inputs: The project seed inserts one Entry. The script types 'await Entry.count' into
+the console.
+
+Output: The console prints 1 after the prompt.
+
+An interactive session also exposes the configured database as db.
+"""
+
 from pathlib import Path
 
 from examples.features._support import cli, copy_project

@@ -1,4 +1,13 @@
-"""Exercise the ticket API locally without starting an HTTP server."""
+"""Exercise the ticket API locally without starting an HTTP server.
+
+Inputs: A title and optional reporter are sent to the ticket API in a temporary
+database.
+
+Output: The create, list, and resolve responses are printed. The reporter is omitted.
+
+The in-process HTTP client runs the real FastAPI request handlers and application
+lifespan.
+"""
 
 from asyncio import run
 from pathlib import Path

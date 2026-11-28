@@ -1,3 +1,11 @@
+"""Inputs: A cart contains one nested line for two pens.
+
+Output: The script prints nested JSON and verifies the cart round-trips through
+structured data.
+
+A smaller record class makes a useful projection when callers need only selected fields.
+"""
+
 from record import record
 
 

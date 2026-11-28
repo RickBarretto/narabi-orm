@@ -1,5 +1,7 @@
 # Data records and table persistence
 
+Use a plain data record as input, then create, update, load, and delete a persistent model.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

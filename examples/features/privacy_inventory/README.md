@@ -1,5 +1,7 @@
 # Inventory classified fields
 
+Find classified model fields from their declarations without connecting to the database.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

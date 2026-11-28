@@ -1,3 +1,10 @@
+"""Inputs: A records.toml profile specifies a relative SQLite filename.
+
+Output: The script confirms the resolved path and that a second Database has no tables.
+
+Relative database paths are resolved next to records.toml.
+"""
+
 from asyncio import run
 from pathlib import Path
 from tempfile import TemporaryDirectory

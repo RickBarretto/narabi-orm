@@ -1,5 +1,7 @@
 # Migration locking and destructive-operation review
 
+See how concurrent migration runners share history and how destructive changes require explicit approval.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

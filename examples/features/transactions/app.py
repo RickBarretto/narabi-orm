@@ -1,3 +1,11 @@
+"""Inputs: Ruler is inserted in a normal transaction. Eraser is inserted before a
+deliberate exception.
+
+Output: Ruler remains in SQLite, and Eraser is absent.
+
+Let an error escape the transaction block to trigger rollback.
+"""
+
 from examples.features._support import Item, run_demo
 
 

@@ -1,3 +1,10 @@
+"""Inputs: The migration starts with Ada and adds a role that is initially nullable.
+
+Output: SQLite returns [('Ada', 'reader')] after the migration.
+
+Backfill and verify existing rows before making a new column required.
+"""
+
 from asyncio import run
 from pathlib import Path
 from tempfile import TemporaryDirectory

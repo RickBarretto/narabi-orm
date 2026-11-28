@@ -1,5 +1,7 @@
 # Classified fields and private serialization
 
+Classify fields so credentials stay out of default JSON and classified values stay out of record representations.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

@@ -1,5 +1,7 @@
 # Generate model typing stubs
 
+Generate a typing stub so editors and type checkers can see the methods Narabi adds to a model.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

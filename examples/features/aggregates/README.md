@@ -1,5 +1,7 @@
 # Query aggregates
 
+Summarize a filtered relation in the database using counts, existence checks, sums, and averages.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

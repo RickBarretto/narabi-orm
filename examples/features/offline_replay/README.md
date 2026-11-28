@@ -1,5 +1,7 @@
 # Offline migration replay
 
+Reconstruct a schema from migration files without connecting to a database.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

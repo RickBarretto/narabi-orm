@@ -1,5 +1,7 @@
 # Generated defaults and IDs
 
+Generate values at construction time and give each record its own mutable defaults.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

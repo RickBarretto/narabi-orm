@@ -1,3 +1,11 @@
+"""Inputs: The query combines in_stock with at_least(5) over three fixture items.
+
+Output: Only Pen satisfies the resulting relation.
+
+Parameterized scopes can be called on an existing relation and preserve filters already
+applied.
+"""
+
 from examples.features._support import Item, run_demo
 
 

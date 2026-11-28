@@ -1,5 +1,7 @@
 # Database configuration and selection
 
+Load a database profile from TOML and use a second database explicitly.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh

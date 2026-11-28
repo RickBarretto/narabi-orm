@@ -1,5 +1,7 @@
 # Composable query scopes
 
+Name common filters once and compose them, including filters that take arguments.
+
 From the repository root, install the prerequisites in the [examples guide](../../README.md) and run:
 
 ```sh
