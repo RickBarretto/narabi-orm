@@ -28,6 +28,7 @@ Each feature has a standalone runnable demo and instructions.
 ### Queries
 
 - [Query filters and expressions](features/filtering/README.md)
+- [Ordering and pagination](features/pagination/README.md)
 
 
 
