@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 import tomllib
 import unittest
 
-from example import Posts, Users
+from example import Post, User
 from record import Database
 from record.schema import generate_sql
 
@@ -21,34 +21,34 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
                 if statement.strip():
                     await database.execute(statement)
 
-        user = Users(email="ada'o@example.com")
+        user = User(email="ada'o@example.com")
         await user.save(db=database)
         self.assertIsNotNone(user.id)
-        self.assertIs((await Users.find(user.id, db=database)).active, True)
+        self.assertIs((await User.find(user.id, db=database)).active, True)
         user.email = "updated@example.com"
         await user.save()
-        query = Users.where(db=database, active=True).order_by("id").limit(1)
+        query = User.where(db=database, active=True).order_by("id").limit(1)
         self.assertEqual(await query.count(), 1)
         self.assertEqual((await query.first()).email, user.email)
         self.assertEqual(await query.limit(0).all(), [])
 
-        post = Posts(user_id=user.id, title="Hello")
+        post = Post(user_id=user.id, title="Hello")
         await post.save(db=database)
         self.assertEqual(await user.posts(), [post])
         self.assertEqual(await post.user(), user)
         self.assertTrue(await post.delete())
 
-        rolled_back = Users(email="rollback@example.com")
+        rolled_back = User(email="rollback@example.com")
         with self.assertRaisesRegex(RuntimeError, "rollback"):
             async with database.transaction():
                 await rolled_back.save(db=database)
                 self.assertTrue(await user.delete())
                 raise RuntimeError("rollback")
         self.assertIsNone(rolled_back.id)
-        self.assertEqual(await Users.find(user.id, db=database), user)
+        self.assertEqual(await User.find(user.id, db=database), user)
         user_id = user.id
         self.assertTrue(await user.delete())
-        self.assertIsNone(await Users.find(user_id, db=database))
+        self.assertIsNone(await User.find(user_id, db=database))
 
     async def test_sqlite(self):
         with TemporaryDirectory() as directory:

@@ -1,4 +1,5 @@
-from typing import get_origin, get_type_hints
+from functools import wraps
+from typing import get_args, get_type_hints, get_origin
 
 import attrs
 
@@ -86,7 +87,8 @@ def record(model=None, *, table=None):
         names = tuple(field.name for field in attrs.fields(cls) if field.init)
         aliases = {field.name: field.alias for field in attrs.fields(cls) if field.init}
         cls._record_fields = names
-        cls._record_table = identifier(table if table is not None else cls.__name__.lower())
+        cls._record_table_name = table if table is not None else cls.__name__.lower()
+        cls._record_table = identifier(cls._record_table_name)
         cls._record_key = key
         primary = identifier(key)
 
@@ -186,19 +188,63 @@ def _database_for(state, requested):
     return state[0]
 
 
-def has_many(model, *, foreign_key):
-    async def fetch(self, *, db=None):
-        database = _database_for(getattr(self, "_record_state", None), db)
-        value = getattr(self, self._record_key)
-        return [] if value is None else await model.where(db=database, **{foreign_key: value}).all()
+def _relationship_field(model, related):
+    table = model._record_table_name
+    if table.endswith("ies"):
+        singular = table[:-3] + "y"
+    elif table.endswith(("sses", "shes", "ches", "xes", "zes")):
+        singular = table[:-2]
+    elif table.endswith("s") and not table.endswith("ss"):
+        singular = table[:-1]
+    else:
+        singular = table
+    for prefix in (singular, table):
+        name = f"{prefix}_{model._record_key}"
+        if name in related._record_fields:
+            return name
+    raise ValueError(f"Could not find a field linking {related.__name__} to {model.__name__}")
 
-    return fetch
+
+def has_many(method=None, *, via=None):
+    """Fill in an empty method annotated with a list of related records."""
+
+    def decorate(method):
+        @wraps(method)
+        async def fetch(self, *, db=None):
+            value = getattr(self, self._record_key)
+            if value is None:
+                return []
+            hint = get_type_hints(method)["return"]
+            if get_origin(hint) is not list or len(get_args(hint)) != 1:
+                raise TypeError("A has_many method must return list[RecordType]")
+            target, = get_args(hint)
+            field = via or _relationship_field(type(self), target)
+            database = _database_for(getattr(self, "_record_state", None), db)
+            return await target.where(db=database, **{field: value}).all()
+
+        return fetch
+
+    return decorate if method is None else decorate(method)
 
 
-def belongs_to(model, *, foreign_key):
-    async def fetch(self, *, db=None):
-        database = _database_for(getattr(self, "_record_state", None), db)
-        value = getattr(self, foreign_key)
-        return None if value is None else await model.find(value, db=database)
+def belongs_to(method=None, *, via=None):
+    """Fill in an empty method annotated with its related record."""
 
-    return fetch
+    def decorate(method):
+        @wraps(method)
+        async def fetch(self, *, db=None):
+            hint = get_type_hints(method)["return"]
+            targets = [target for target in get_args(hint) if target is not type(None)]
+            target = targets[0] if len(targets) == 1 else hint
+            if not hasattr(target, "_record_key"):
+                raise TypeError("A belongs_to method must return a record type")
+            field = via or _relationship_field(target, type(self))
+            value = getattr(self, field)
+            if value is None:
+                return None
+            database = _database_for(getattr(self, "_record_state", None), db)
+            return await target.find(value, db=database)
+
+        return fetch
+
+    return decorate if method is None else decorate(method)

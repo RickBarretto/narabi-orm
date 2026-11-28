@@ -1,5 +1,5 @@
 [[tables]]
-name = "users"
+name = "user"
 fields = [
   { name = "id", type = "integer", primary = true, auto_increment = true },
   { name = "email", type = "text", unique = true },
@@ -7,10 +7,10 @@ fields = [
 ]
 
 [[tables]]
-name = "posts"
+name = "post"
 fields = [
   { name = "id", type = "integer", primary = true, auto_increment = true },
-  { name = "user_id", type = "integer", references = { table = "users", field = "id" } },
+  { name = "user_id", type = "integer", references = { table = "user", field = "id" } },
   { name = "title", type = "text" },
 ]
 indexes = [{ fields = ["user_id"] }]

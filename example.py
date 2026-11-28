@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import asyncio
 
 from record import belongs_to, has_many, record
@@ -5,29 +7,34 @@ from record.fields import AutoIncrement, Primary
 
 
 @record
-class Users:
+class User:
     email: str
     active: bool = True
     id: Primary[int] = AutoIncrement()
 
+    @has_many
+    async def posts(self) -> list[Post]:
+        # Same as has_many(Post, via="user_id")
+        pass
+
 
 @record
-class Posts:
+class Post:
     user_id: int
     title: str
     id: Primary[int] = AutoIncrement()
 
-    user = belongs_to(Users, foreign_key="user_id")
-
-
-Users.posts = has_many(Posts, foreign_key="user_id")
+    @belongs_to
+    async def user(self) -> User:
+        # Same as belongs_to(User, via="user_id")
+        pass
 
 
 async def main():
-    user = Users(email="ada@example.com")
+    user = User(email="ada@example.com")
     await user.save()
 
-    ada = await Users.find(user.id)
+    ada = await User.find(user.id)
     print(ada.email)
 
 

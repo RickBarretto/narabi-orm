@@ -38,6 +38,11 @@ if ada is not None:
     await ada.save()
 ```
 
+Decorate empty async methods with `@has_many` or `@belongs_to`. The return
+annotation tells Actum which record to fetch. For example, `posts() -> list[Posts]`
+and `user() -> Users | None` both use `user_id` to connect a post to a user.
+Use `via="author_id"` on the decorator when the field has a different name.
+
 Queries also support `.first()` and `.count()`. Both respect the query limit.
 `await user.delete()` returns whether a row was removed.
 
