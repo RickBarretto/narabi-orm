@@ -50,12 +50,11 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
                 if statement.strip():
                     await database.execute(statement)
 
-        user = User(email="ada'o@example.com")
-        await user.save(db=database)
+        user = await User.create(email="ada'o@example.com", db=database)
         self.assertIsNotNone(user.id)
-        self.assertIs((await User.find(user.id, db=database)).active, True)
-        user.email = "updated@example.com"
-        await user.save()
+        self.assertIs((await User.require(user.id, db=database)).active, True)
+        self.assertIs(await user.update(email="updated@example.com"), user)
+        self.assertEqual(await User.find_by(db=database, email=user.email), user)
         query = User.where(db=database, active=True).order_by("id").limit(1)
         self.assertEqual(await query.count(), 1)
         self.assertEqual((await query.first()).email, user.email)

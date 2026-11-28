@@ -119,6 +119,11 @@ annotation tells Actum which record to fetch. For example, `posts() -> list[Post
 and `user() -> User | None` both use `user_id` to connect a post to a user.
 Use `via="author_id"` on the decorator when the field has a different name.
 
+Use `await User.create(email="ada@example.com")` to construct and save a
+model. `await user.update(email="ada@new.example")` applies field edits and
+saves them. `find_by()` returns the matching row with the lowest primary key
+or `None`. `require(id)` raises `LookupError` when the ID is missing.
+
 Queries also support `.first()` and `.count()`. Both respect the query limit.
 `await user.delete()` returns whether a row was removed.
 

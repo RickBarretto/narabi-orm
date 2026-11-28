@@ -87,3 +87,23 @@ class PersistenceStateTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(entry.changed)
                 raise RuntimeError("rollback")
         self.assertEqual(entry.changes, {"title": ("original", "local edit")})
+
+    async def test_crud_helpers(self):
+        first = await Entry.create(title="shared", db=self.db)
+        second = await Entry.create(title="shared", db=self.db)
+        self.assertTrue(first.persisted)
+        self.assertEqual(await Entry.find_by(title="shared", db=self.db), first)
+        self.assertIsNone(await Entry.find_by(title="missing", db=self.db))
+        self.assertEqual(await Entry.require(second.id, db=self.db), second)
+        with self.assertRaises(LookupError):
+            await Entry.require(second.id + 1, db=self.db)
+
+        with self.assertRaisesRegex(ValueError, "Unknown field"):
+            await first.update(title="changed", misspelled=True)
+        self.assertEqual(first.title, "shared")
+        with self.assertRaises(ValidationError):
+            await first.update(title="x")
+        self.assertEqual(first.changes, {"title": ("shared", "x")})
+        self.assertIs(await first.update(title="updated"), first)
+        self.assertFalse(first.changed)
+        self.assertEqual((await Entry.require(first.id, db=self.db)).title, "updated")

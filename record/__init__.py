@@ -218,6 +218,31 @@ def _persistent(cls, table, metadata):
     async def find(cls, value, *, db=None):
         return await cls.where(db=db, **{key: value}).first()
 
+    @classmethod
+    async def create(cls, *, db=None, **values):
+        instance = cls(**values)
+        await instance.save(db=db)
+        return instance
+
+    @classmethod
+    async def require(cls, value, *, db=None):
+        instance = await cls.find(value, db=db)
+        if instance is None:
+            raise LookupError(f"No {cls.__name__} record found")
+        return instance
+
+    @classmethod
+    async def find_by(cls, *, db=None, **values):
+        return await cls.where(db=db, **values).order_by(key).first()
+
+    async def update(self, *, db=None, **values):
+        for name in values:
+            if name not in aliases:
+                raise ValueError(f"Unknown field: {name}")
+        apply_values(self, values)
+        await self.save(db=db)
+        return self
+
     async def save(self, *, db=None):
         state = getattr(self, "_record_state", None)
         values, result = await prepare(self)
@@ -282,6 +307,10 @@ def _persistent(cls, table, metadata):
     cls._record_from_row = from_row
     cls.where = where
     cls.find = find
+    cls.find_by = find_by
+    cls.require = require
+    cls.create = create
+    cls.update = update
     cls.save = save
     cls.delete = delete
     cls.persisted = persisted
