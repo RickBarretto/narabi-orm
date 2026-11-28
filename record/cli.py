@@ -1,0 +1,207 @@
+"""Actum command-line interface."""
+
+from asyncio import run
+from contextlib import redirect_stdout
+from importlib import import_module
+from pathlib import Path
+import re
+import sys
+import tomllib
+
+from cyclopts import App
+
+from .database import Database
+from .migrations import (
+    MigrationError, apply_pending, diff as schema_diff, generate_migration, migration_history,
+    preview_sql, replay, rollback_migrations, schema_from_models,
+)
+from .migrations.executor import _DataStep
+from .migrations.history import _load, _sources, pending_plan
+from .project import Project
+from .schema import generate_sql
+from .stubs import generate_stub
+
+
+app = App(name="record", help="Manage Actum models and database migrations.")
+migration = App(name="migration", help="Generate editable Python migrations.")
+app.command(migration)
+
+
+@app.command
+def init():
+    """Add Actum configuration and create the migration directory."""
+    path = Path("pyproject.toml")
+    with path.open("a+b") as file:
+        file.seek(0)
+        content = file.read().decode()
+        if "actum" not in tomllib.loads(content).get("tool", {}):
+            file.write(("\n\n" if content else "").encode())
+            file.write(b'[tool.actum]\nmodels = []\nmigrations = "migrations"\n\n'
+                       b'[tool.actum.database]\nbackend = "sqlite"\npath = "actum.sqlite3"\n')
+    Project.load().migration_dir.mkdir(parents=True, exist_ok=True)
+    print("Actum configuration is ready in pyproject.toml.")
+
+
+@app.command
+def schema(path: Path | None = None, *, dialect: str | None = None):
+    """Print SQL from a TOML schema or from the configured migration files."""
+    if path is not None:
+        if dialect is None:
+            raise ValueError("Pass --dialect for a TOML schema.")
+        with path.open("rb") as file:
+            print(generate_sql(tomllib.load(file), dialect))
+        return
+    project = Project.load()
+    print(run(_replay(project)).to_sql(dialect or project.backend))
+
+
+@app.command
+def stubs(module: str):
+    """Print a typing stub for an importable model module."""
+    root = str(Path.cwd())
+    sys.path.insert(0, root)
+    try:
+        with redirect_stdout(sys.stderr):
+            stub = generate_stub(import_module(module))
+    finally:
+        sys.path.remove(root)
+    print(stub, end="")
+
+
+async def _replay(project):
+    with _load(_sources(project.migrations())) as modules:
+        return await replay(*modules)
+
+
+def _changes(project, rename, allow_drop_add):
+    renames = {}
+    for value in rename:
+        table_column, separator, new = value.partition("=")
+        table, dot, old = table_column.partition(".")
+        if not (separator and dot and table and old and new) or (table, old) in renames:
+            raise ValueError("Use --rename table.old=new once per source column.")
+        renames[table, old] = new
+    models = tuple(model for model in project.models() if "_record_key" in vars(model))
+    if not models:
+        raise ValueError("Configure at least one table model in tool.actum.models.")
+    changes = schema_diff(
+        run(_replay(project)), schema_from_models(*models),
+        renames=renames, allow_drop_add=allow_drop_add,
+    )
+    # Checks and custom indexes are only expressible in the migration DSL.
+    return tuple(
+        change for change in changes
+        if change.kind != "drop_check" and (
+            change.kind != "drop_index"
+            or re.fullmatch(rf"{re.escape(change.table)}_idx_[0-9]+", change.before.name)
+        )
+    )
+
+
+@app.command
+def diff(*, rename: tuple[str, ...] = (), allow_drop_add: bool = False):
+    """Preview changes from migration history to the configured table models."""
+    project = Project.load()
+    changes = _changes(project, rename, allow_drop_add)
+    print(preview_sql(changes, project.backend) if changes else "No schema changes.")
+
+
+@migration.command
+def create(name: str = "schema", *, rename: tuple[str, ...] = (), allow_drop_add: bool = False):
+    """Generate the next migration file from the model diff."""
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", name):
+        raise ValueError("Use letters, digits, hyphens, or underscores in the migration name.")
+    project = Project.load()
+    paths = tuple(path for path in project.migrations() if path.parent == project.migration_dir)
+    changes = _changes(project, rename, allow_drop_add)
+    if not changes:
+        print("No schema changes.")
+        return
+    number = max((int(path.stem.partition("_")[0]) for path in paths), default=0) + 1
+    path = project.migration_dir / f"{number:06d}_{name}.py"
+    if paths and path.name <= paths[-1].name:
+        raise ValueError("Migration filenames must sort in apply order. Review existing filenames.")
+    project.migration_dir.mkdir(parents=True, exist_ok=True)
+    source = generate_migration(changes)
+    with path.open("x", encoding="utf-8") as file:
+        file.write(source)
+    print(path)
+
+
+def _read_database(project):
+    db = project.database()
+    if db.backend == "sqlite" and not db.database.exists():
+        return Database("sqlite", ":memory:")
+    return db
+
+
+@app.command
+def migrate(*, dry_run: bool = False, allow_destructive: bool = False):
+    """Apply pending migrations or preview their structural and data steps."""
+    project = Project.load()
+    paths = project.migrations()
+    if dry_run:
+        applied, actions, drift = run(pending_plan(_read_database(project), *paths))
+        for path in paths[len(applied):]:
+            print(f"Pending: {path.stem}")
+        for action in actions:
+            if isinstance(action, _DataStep):
+                print(f"  @{action.kind}: {action.function.__name__}")
+            else:
+                verb = "create" if action.before is None else "drop" if action.after is None else "alter"
+                warning = " (destructive; requires --allow-destructive)" if action.destructive else ""
+                print(f"  {verb} {action.name}{warning}")
+        if not paths[len(applied):]:
+            print("No pending migrations.")
+        if drift:
+            raise MigrationError("Live schema differs from applied migration history.")
+        return
+    run(apply_pending(project.database(), *paths, allow_destructive=allow_destructive))
+    print("Migration history is up to date.")
+
+
+@app.command
+def rollback(*, steps: int = 1, allow_destructive: bool = False):
+    """Roll back the most recently applied migrations."""
+    project = Project.load()
+    run(rollback_migrations(
+        _read_database(project), *project.migrations(), steps=steps,
+        allow_destructive=allow_destructive,
+    ))
+    print("Rollback complete.")
+
+
+@app.command
+def history():
+    """List recorded migrations in apply order."""
+    project = Project.load()
+    applied = run(migration_history(_read_database(project)))
+    for entry in applied:
+        print(entry.position, entry.name, entry.applied_at.isoformat(), entry.checksum)
+    if not applied:
+        print("No applied migrations.")
+
+
+@app.command
+def status():
+    """Check migration checksums, pending files, and live schema drift."""
+    project = Project.load()
+    paths = project.migrations()
+    applied, _, drift = run(pending_plan(_read_database(project), *paths))
+    for entry in applied:
+        print(f"Applied: {entry.name}")
+    for path in paths[len(applied):]:
+        print(f"Pending: {path.stem}")
+    if drift:
+        for change in drift:
+            print(f"Drift: {change.kind} on {change.table}")
+        raise MigrationError("Live schema differs from applied migration history.")
+    print("Live schema matches applied migration history.")
+
+
+def main():
+    try:
+        app()
+    except (MigrationError, ValueError, OSError, ImportError, KeyError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        raise SystemExit(1) from None

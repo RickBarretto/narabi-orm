@@ -1,0 +1,74 @@
+"""Project configuration shared by the application and CLI."""
+
+from dataclasses import dataclass
+from importlib import import_module
+import os
+from pathlib import Path
+import sys
+import tomllib
+
+from .database import Database
+
+
+@dataclass(frozen=True)
+class Project:
+    root: Path
+    settings: dict
+
+    @classmethod
+    def load(cls):
+        for root in (Path.cwd(), *Path.cwd().parents):
+            path = root / "pyproject.toml"
+            if path.is_file():
+                with path.open("rb") as file:
+                    settings = tomllib.load(file).get("tool", {}).get("actum")
+                if settings is not None:
+                    return cls(root, settings)
+        raise FileNotFoundError("No [tool.actum] configuration found. Run record init from your project root.")
+
+    @property
+    def backend(self):
+        return self.settings.get("database", {}).get("backend", "sqlite")
+
+    def database(self):
+        settings = self.settings.get("database", {})
+        backend = self.backend
+        if "url_env" in settings:
+            variable = settings["url_env"]
+            target = os.getenv(variable)
+            if not target:
+                raise ValueError(f"Set the {variable} environment variable to connect.")
+        else:
+            target = settings.get("path", "actum.sqlite3")
+            if backend != "sqlite":
+                raise ValueError("Configure database.url_env for PostgreSQL.")
+        if backend == "sqlite":
+            target = self.root / target
+        return Database(backend, target)
+
+    @property
+    def migration_dir(self):
+        return self.root / self.settings.get("migrations", "migrations")
+
+    def migrations(self):
+        baseline = tuple(self.root / path for path in self.settings.get("migration_baseline", []))
+        return baseline + tuple(sorted(
+            path for path in self.migration_dir.glob("*.py")
+            if path.is_file() and not path.name.startswith("_")
+        ))
+
+    def models(self):
+        sys.path.insert(0, str(self.root))
+        try:
+            result = {}
+            for name in self.settings.get("models", []):
+                module = import_module(name)
+                for model in vars(module).values():
+                    if (
+                        isinstance(model, type) and model.__module__ == name
+                        and "_record_metadata" in vars(model)
+                    ):
+                        result[model] = None
+            return tuple(result)
+        finally:
+            sys.path.remove(str(self.root))

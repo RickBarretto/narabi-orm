@@ -1,0 +1,70 @@
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+
+class CLITests(unittest.TestCase):
+    def test_generate_and_roll_back_a_populated_database(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            pythonpath = str(Path(__file__).resolve().parents[1])
+
+            def cli(*args, input=None, code=0):
+                process = subprocess.run(
+                    [sys.executable, "-m", "record", *args], cwd=root, input=input,
+                    env={**os.environ, "PYTHONPATH": pythonpath},
+                    capture_output=True, text=True, timeout=15,
+                )
+                self.assertEqual(process.returncode, code, process.stdout + process.stderr)
+                return process.stdout + process.stderr
+
+            cli("init")
+            config = root / "pyproject.toml"
+            config.write_text(config.read_text().replace(
+                "models = []", 'models = ["models"]'
+            ))
+            models = root / "models.py"
+            models.write_text(
+                "from record import Increment, Personal, Primary, table\n"
+                "@table\n"
+                "class Entry:\n"
+                "    id: Primary[int] = Increment()\n"
+                "    title: Personal[str]\n"
+            )
+            self.assertIn('CREATE TABLE "entry"', cli("diff"))
+            cli("migration", "create", "initial")
+            initial = root / "migrations" / "000001_initial.py"
+            initial.write_text(initial.read_text() + (
+                '        table.check("length(title) > 0")\n'
+                '        table.index("title", name="entry_by_title")\n'
+            ))
+            self.assertIn("No schema changes.", cli("diff"))
+            self.assertIn("create entry", cli("migrate", "--dry-run"))
+            database = root / "actum.sqlite3"
+            self.assertFalse(database.exists())
+            cli("migrate")
+            with sqlite3.connect(database) as connection:
+                connection.execute("INSERT INTO entry (title) VALUES (?)", ("demo row",))
+            models.write_text(models.read_text().replace(
+                "    title: Personal[str]", "    title: Personal[str]\n    notes: str | None = None"
+            ))
+            cli("migration", "create", "notes")
+            self.assertIn("alter entry", cli("migrate", "--dry-run"))
+            cli("migrate")
+            self.assertIn("000002_notes", cli("history"))
+            self.assertIn("matches applied migration history", cli("status"))
+            cli("rollback")
+            self.assertIn("Pending: 000002_notes", cli("status"))
+            with sqlite3.connect(database) as connection:
+                self.assertEqual(connection.execute("SELECT * FROM entry").fetchall(), [(1, "demo row")])
+                self.assertIsNotNone(connection.execute(
+                    "SELECT name FROM sqlite_schema WHERE name = 'entry_by_title'"
+                ).fetchone())
+                with self.assertRaises(sqlite3.IntegrityError):
+                    connection.execute("INSERT INTO entry (title) VALUES ('')")
+                connection.execute("ALTER TABLE entry ADD COLUMN unexpected TEXT")
+            self.assertIn("Drift: add_column on entry", cli("status", code=1))

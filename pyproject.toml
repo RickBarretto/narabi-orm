@@ -6,7 +6,10 @@ build-backend = "hatchling.build"
 name = "actum"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["attrs>=23.2", "cattrs>=24.1"]
+dependencies = ["attrs>=23.2", "cattrs>=24.1", "cyclopts>=4,<5"]
+
+[project.scripts]
+record = "record.cli:main"
 
 [project.optional-dependencies]
 sqlite = ["aiosqlite"]

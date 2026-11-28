@@ -4,6 +4,57 @@ Actum is a standalone Active Record library for Python 3.12+. Models use
 ordinary type annotations and the `@table` decorator. The examples below
 show data records, queries, and transactions in working scripts.
 
+## Install and configure the CLI
+
+Install Actum from a checkout with Python 3.12 or later.
+
+```sh
+python -m pip install '.[sqlite]'
+record init
+```
+
+Add the importable modules that declare your models to the configuration
+created by `record init`. Actum looks for this section in the current directory
+and its parents.
+
+```toml
+[tool.actum]
+models = ["app.models"]
+migrations = "migrations"
+
+[tool.actum.database]
+backend = "sqlite"
+path = "actum.sqlite3"
+```
+
+SQLite and migration paths are relative to `pyproject.toml`. Put standalone
+Python migrations in the configured directory with filenames that sort in
+apply order, such as `000001_schema.py`. To adopt existing standalone files,
+list their paths in apply order under `migration_baseline`. Actum reads that
+list before the files in the migration directory. The CLI imports configured
+model modules and executes structural migration declarations during offline
+replay, so use it with trusted project files.
+
+```sh
+record diff
+record migration create
+record schema
+record migrate --dry-run
+record migrate
+record history
+record status
+record rollback
+```
+
+Review generated migrations before applying them. Manage SQL checks and custom
+named indexes in hand-written migrations. Dry run shows pending steps,
+flags destructive edits and checks live drift without applying migrations.
+Pass `--rename table.old=new` to both diff and generation for a confirmed
+rename. Apply a reviewed destructive migration with `record migrate
+--allow-destructive`. Use `record rollback --steps N` to roll back multiple
+applied files. The existing `record schema schema.toml --dialect sqlite`
+command still renders TOML schemas.
+
 ## Declare data and persistent models
 
 Use `@record` for data objects and `@table` for models backed by a database.

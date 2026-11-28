@@ -137,3 +137,20 @@ async def apply_pending(
                 (number, source.name, source.checksum, applied_at),
             )
     return plan[1]
+
+
+async def pending_plan(database: Database, *paths: str | Path):
+    """Verify applied checksums and preview pending actions without executing them."""
+    from .executor import _drift
+
+    _require_backend(database)
+    sources = _sources(paths)
+    async with database._operation():
+        applied = await _read(database)
+        _verify(applied, sources)
+        boundary = len(applied)
+        with _load(sources) as modules:
+            existing, _, actions = await _prepare(
+                modules[boundary:], modules[:boundary], allow_destructive=True,
+            )
+        return applied, actions, await _drift(database, existing)
