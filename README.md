@@ -54,10 +54,8 @@ handwritten SQL migrations and your database's own tools.
 
 ## Use with FastAPI
 
-See [examples/fastapi_app.py](examples/fastapi_app.py). Install FastAPI and
-Uvicorn separately, then run `uvicorn examples.fastapi_app:app` from the
-root after running the standalone example. The example selects the database
-during app startup. Each operation closes its connection when it finishes.
+See the [FastAPI integration guide](examples/fastapi_app.md) for setup and a
+complete example.
 
 ## Run the checks
 
