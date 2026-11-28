@@ -33,6 +33,7 @@ Each feature has a standalone runnable demo and instructions.
 - [Composable query scopes](features/scopes/README.md)
 - [References and relationships](features/relationships/README.md)
 - [Eager loading](features/eager_loading/README.md)
+- [SQL query projections](features/query_projection/README.md)
 
 
 
