@@ -1,0 +1,7 @@
+[dev]
+backend = "sqlite"
+database = "dev.sqlite3"
+
+[prod]
+backend = "postgresql"
+database_env = "DATABASE_URL"

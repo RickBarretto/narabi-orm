@@ -1,0 +1,16 @@
+[[tables]]
+name = "users"
+fields = [
+  { name = "id", type = "integer", primary = true, auto_increment = true },
+  { name = "email", type = "text", unique = true },
+  { name = "active", type = "boolean", default = true },
+]
+
+[[tables]]
+name = "posts"
+fields = [
+  { name = "id", type = "integer", primary = true, auto_increment = true },
+  { name = "user_id", type = "integer", references = { table = "users", field = "id" } },
+  { name = "title", type = "text" },
+]
+indexes = [{ fields = ["user_id"] }]
