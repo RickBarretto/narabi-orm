@@ -3,7 +3,7 @@
 import asyncio
 from datetime import datetime
 
-from record import Factory, Length, Now, Range, UUID4, on, record, validate
+from record import Factory, Length, Now, Personal, Private, Range, UUID4, on, record, validate
 
 
 @record
@@ -11,6 +11,12 @@ class LineItem:
     sku: Length[str, 3, 24]
     quantity: Range[int, 1, 100]
     unit_price_cents: Range[int, 0, 1_000_000]
+
+
+@record
+class SupplierContact:
+    email: Personal[str]
+    integration_token: Private[str]
 
 
 @record
@@ -36,6 +42,10 @@ class Order:
 
 
 async def main():
+    contact = SupplierContact("buyer@example.com", "demo-token")
+    print(contact)
+    print(contact.to_json())
+
     incoming = [
         {
             "customer": "Ada Lovelace",

@@ -12,3 +12,7 @@ Run from this directory with Python 3.12+ and uv.
 ```sh
 uv run app.py
 ```
+
+The script also creates a supplier contact. Its email appears in JSON and
+its private integration token is omitted. Both values are redacted when
+the contact itself is printed.
