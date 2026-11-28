@@ -5,10 +5,13 @@ import attrs
 
 from .database import Database, default_database, identifier, use_database
 from .fields import AutoIncrement, Indexed, Length, Primary, Range, Unique, describe
+from .validation import FieldError, ValidationError, ValidationResult, configure_validation
+from .validation import convert, normalize, validate
 
 __all__ = [
     "AutoIncrement", "Database", "Indexed", "Length", "Primary", "Range", "Unique",
-    "belongs_to", "has_many", "record", "table", "use_database",
+    "FieldError", "ValidationError", "ValidationResult", "belongs_to", "convert", "has_many",
+    "normalize", "record", "table", "use_database", "validate",
 ]
 
 
@@ -84,7 +87,9 @@ def record(model=None, *, table=None):
         metadata = {name: describe(hint) for name, hint in hints.items()}
         if table is not None or any((Primary,) in field.markers for field in metadata.values()):
             return _persistent(cls, table, metadata)
-        return attrs.define(cls, slots=False, auto_attribs=True)
+        cls = attrs.define(cls, slots=False, auto_attribs=True)
+        configure_validation(cls, metadata)
+        return cls
 
     return decorate if model is None else decorate(model)
 
@@ -108,6 +113,7 @@ def _persistent(cls, table, metadata):
     if automatic:
         setattr(cls, key, attrs.field(default=None, kw_only=True, alias=key))
     cls = attrs.define(cls, slots=False, auto_attribs=True)
+    prepare = configure_validation(cls, metadata, automatic_key=key if automatic else None)
     names = tuple(field.name for field in attrs.fields(cls) if field.init)
     aliases = {field.name: field.alias for field in attrs.fields(cls) if field.init}
     cls._record_fields = names
@@ -143,9 +149,11 @@ def _persistent(cls, table, metadata):
 
     async def save(self, *, db=None):
         state = getattr(self, "_record_state", None)
+        values, result = await prepare(self)
+        if not result.valid:
+            raise ValidationError(result.errors)
         database = _database_for(state, db)
         placeholder = database.placeholder
-        values = {name: getattr(self, name) for name in names}
         current_key = values[key]
         if state is None:
             if automatic and current_key is None:
@@ -160,7 +168,7 @@ def _persistent(cls, table, metadata):
                 f"INSERT INTO {cls._record_table} {insert} RETURNING {primary}",
                 tuple(values.values()), fetch=True,
             )
-            restore_on_rollback(self, database, state, current_key)
+            restore_on_rollback(self, database, state, getattr(self, key))
             setattr(self, key, rows[0][0])
         else:
             if current_key != state[1]:
@@ -177,6 +185,9 @@ def _persistent(cls, table, metadata):
                 )
                 if not affected:
                     raise LookupError("The saved record no longer exists")
+        for name, value in values.items():
+            if name != key:
+                setattr(self, name, value)
         self._record_state = (database, getattr(self, key))
 
     async def delete(self, *, db=None):

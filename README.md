@@ -25,6 +25,19 @@ class User:
 Existing persistent classes declared with `@record` and a `Primary` field
 keep their behavior. Use `@table` for new persistent models.
 
+## Validate input
+
+Use `@convert("field")` for type conversion and `@normalize("field")`
+for canonicalization. Both take a field value and return its replacement.
+`Length[T, min, max]` and `Range[T, min, max]` use inclusive bounds.
+A `@validate("field", message="...")` method can be synchronous or asynchronous
+and returns whether the prepared record passes the rule.
+
+`await model.validate()` returns `valid` and structured `errors` without
+replacing the model's field values. Saving a table model validates the
+prepared values, raises `ValidationError` for invalid input, and applies
+the prepared values after a successful write.
+
 ## Run the example
 
 ```sh

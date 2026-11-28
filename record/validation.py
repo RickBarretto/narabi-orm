@@ -1,0 +1,131 @@
+"""Shared validation for data records and persistent tables."""
+
+from copy import copy
+from dataclasses import dataclass
+from inspect import isawaitable, iscoroutinefunction
+from typing import Any, get_origin
+
+import attrs
+
+from .fields import Length, Range
+
+
+@dataclass(frozen=True)
+class FieldError:
+    field: str | None
+    code: str
+    message: str
+
+
+@dataclass(frozen=True)
+class ValidationResult:
+    errors: tuple[FieldError, ...]
+
+    @property
+    def valid(self) -> bool:
+        return not self.errors
+
+
+class ValidationError(ValueError):
+    def __init__(self, errors: tuple[FieldError, ...]):
+        self.errors = errors
+        super().__init__("Record validation failed")
+
+
+def _rule(stage, field, message=None):
+    def decorate(method):
+        if stage != "validate" and iscoroutinefunction(method):
+            raise TypeError(f"@{stage} requires a synchronous function")
+        method._record_rules = (*getattr(method, "_record_rules", ()), (stage, field, message))
+        return method
+
+    return decorate
+
+
+def convert(field):
+    return _rule("convert", field)
+
+
+def normalize(field):
+    return _rule("normalize", field)
+
+
+def validate(field=None, *, message="Validation failed"):
+    return _rule("validate", field, message)
+
+
+def _constraint_error(name, field, value):
+    for marker in field.markers:
+        kind = marker[0]
+        if kind not in (Length, Range):
+            continue
+        _, minimum, maximum = marker
+        try:
+            measured = len(value) if kind is Length else value
+            value_type = get_origin(field.type) or field.type
+            if (value_type is Any or isinstance(value, value_type)) and minimum <= measured <= maximum:
+                continue
+        except TypeError:
+            pass
+        label = "Length" if kind is Length else "Value"
+        return FieldError(name, kind.__name__.lower(), f"{label} must be between {minimum} and {maximum}")
+    return None
+
+
+def configure_validation(cls, metadata, *, automatic_key=None):
+    fields = {field.name: metadata[field.name] for field in attrs.fields(cls) if field.init}
+    members = {}
+    for base in reversed(cls.__mro__):
+        members.update(vars(base))
+    rules = {"convert": [], "normalize": [], "validate": []}
+    for method in members.values():
+        for stage, name, message in getattr(method, "_record_rules", ()):
+            if (stage != "validate" or name is not None) and name not in fields:
+                raise TypeError(f"Unknown field {name!r} in @{stage} on {cls.__name__}")
+            rules[stage].append((name, method, message))
+
+    async def prepare(self):
+        values = {name: getattr(self, name) for name in fields}
+        errors = []
+        failed = set()
+        for stage in ("convert", "normalize"):
+            for name, method, _ in rules[stage]:
+                if name in failed or (
+                    values[name] is None and (fields[name].nullable or name == automatic_key)
+                ):
+                    continue
+                try:
+                    values[name] = method(values[name])
+                except (ValueError, TypeError, ArithmeticError):
+                    errors.append(FieldError(name, stage, f"Could not {stage} value"))
+                    failed.add(name)
+
+        for name, field in fields.items():
+            value = values[name]
+            if name in failed or (value is None and (field.nullable or name == automatic_key)):
+                continue
+            error = _constraint_error(name, field, value)
+            if error is not None:
+                errors.append(error)
+                failed.add(name)
+
+        if rules["validate"]:
+            candidate = copy(self)
+            for name, value in values.items():
+                setattr(candidate, name, value)
+            for name, method, message in rules["validate"]:
+                if name in failed or (name is None and failed):
+                    continue
+                result = method(candidate)
+                if isawaitable(result):
+                    result = await result
+                if not result:
+                    errors.append(FieldError(name, "custom", message))
+        return values, ValidationResult(tuple(errors))
+
+    async def validate_instance(self):
+        _, result = await prepare(self)
+        return result
+
+    cls.validate = validate_instance
+    return prepare
