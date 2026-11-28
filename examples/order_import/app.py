@@ -1,0 +1,68 @@
+"""Validate and serialize an imported order without a database."""
+
+import asyncio
+from datetime import datetime
+
+from record import Factory, Length, Now, Range, UUID4, record, validate
+
+
+@record
+class LineItem:
+    sku: Length[str, 3, 24]
+    quantity: Range[int, 1, 100]
+    unit_price_cents: Range[int, 0, 1_000_000]
+
+
+@record
+class Order:
+    customer: Length[str, 2, 100]
+    items: list[LineItem]
+    id: str = UUID4()
+    imported_at: datetime = Now()
+    notes: list[str] = Factory(list)
+
+    @validate("items", message="An order must have at least one item")
+    def has_items(self):
+        return bool(self.items)
+
+    @property
+    def total_cents(self):
+        return sum(item.quantity * item.unit_price_cents for item in self.items)
+
+
+async def main():
+    incoming = [
+        {
+            "customer": "Ada Lovelace",
+            "items": [
+                {"sku": "NOTEBOOK", "quantity": "2", "unit_price_cents": 1250},
+                {"sku": "PENCIL", "quantity": "3", "unit_price_cents": 150},
+            ],
+        },
+        {
+            "customer": "Grace Hopper",
+            "items": [{"sku": "PENCIL", "quantity": "0", "unit_price_cents": 150}],
+        },
+    ]
+
+    for payload in incoming:
+        order = Order.from_dict(payload)
+        checks = [("order", await order.validate())]
+        for number, item in enumerate(order.items, start=1):
+            checks.append((f"item {number}", await item.validate()))
+        errors = [
+            f"{label} {error.field}: {error.message}"
+            for label, result in checks
+            for error in result.errors
+        ]
+        if errors:
+            print(f"Rejected order for {order.customer}")
+            for error in errors:
+                print(f"  {error}")
+            continue
+        print(f"Accepted order for {order.customer}, total {order.total_cents} cents")
+        print(order.to_json())
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
