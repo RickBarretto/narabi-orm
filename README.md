@@ -21,6 +21,7 @@ and its parents.
 [tool.actum]
 models = ["app.models"]
 migrations = "migrations"
+# seed = "app.fixtures:seed"
 
 [tool.actum.database]
 backend = "sqlite"
@@ -54,6 +55,10 @@ rename. Apply a reviewed destructive migration with `record migrate
 --allow-destructive`. Use `record rollback --steps N` to roll back multiple
 applied files. The existing `record schema schema.toml --dialect sqlite`
 command still renders TOML schemas.
+
+`record seed` calls the configured asynchronous function with the database
+inside a transaction. Each invocation runs the function again. Use a migration
+`@seed` step for seed data that belongs in durable migration history.
 
 ## Declare data and persistent models
 

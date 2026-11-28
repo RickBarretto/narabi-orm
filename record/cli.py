@@ -199,6 +199,28 @@ def status():
     print("Live schema matches applied migration history.")
 
 
+@app.command
+def seed():
+    """Run the configured async project seeder in a transaction."""
+    project = Project.load()
+    module, separator, name = project.settings.get("seed", "").partition(":")
+    if not (module and separator and name):
+        raise ValueError('Configure tool.actum.seed as "module:function".')
+    sys.path.insert(0, str(project.root))
+    try:
+        function = getattr(import_module(module), name)
+        db = project.database()
+
+        async def execute():
+            async with db.transaction():
+                await function(db)
+
+        run(execute())
+    finally:
+        sys.path.remove(str(project.root))
+    print("Seeding complete.")
+
+
 def main():
     try:
         app()

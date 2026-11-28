@@ -25,7 +25,7 @@ class CLITests(unittest.TestCase):
             cli("init")
             config = root / "pyproject.toml"
             config.write_text(config.read_text().replace(
-                "models = []", 'models = ["models"]'
+                "models = []", 'models = ["models"]\nseed = "models:seed"'
             ))
             models = root / "models.py"
             models.write_text(
@@ -34,6 +34,8 @@ class CLITests(unittest.TestCase):
                 "class Entry:\n"
                 "    id: Primary[int] = Increment()\n"
                 "    title: Personal[str]\n"
+                "async def seed(db):\n"
+                '    await Entry.create(title="demo row", db=db)\n'
             )
             self.assertIn('CREATE TABLE "entry"', cli("diff"))
             cli("migration", "create", "initial")
@@ -47,8 +49,7 @@ class CLITests(unittest.TestCase):
             database = root / "actum.sqlite3"
             self.assertFalse(database.exists())
             cli("migrate")
-            with sqlite3.connect(database) as connection:
-                connection.execute("INSERT INTO entry (title) VALUES (?)", ("demo row",))
+            cli("seed")
             models.write_text(models.read_text().replace(
                 "    title: Personal[str]", "    title: Personal[str]\n    notes: str | None = None"
             ))
