@@ -3,7 +3,7 @@
 import asyncio
 from datetime import datetime
 
-from record import Factory, Length, Now, Range, UUID4, record, validate
+from record import Factory, Length, Now, Range, UUID4, on, record, validate
 
 
 @record
@@ -20,6 +20,11 @@ class Order:
     id: str = UUID4()
     imported_at: datetime = Now()
     notes: list[str] = Factory(list)
+    reviewed: bool = False
+
+    @on.change("items")
+    def require_review(self):
+        self.reviewed = False
 
     @validate("items", message="An order must have at least one item")
     def has_items(self):
@@ -60,8 +65,14 @@ async def main():
             for error in errors:
                 print(f"  {error}")
             continue
+        order.reviewed = True
         print(f"Accepted order for {order.customer}, total {order.total_cents} cents")
         print(order.to_json())
+
+        first, *remaining = order.items
+        corrected = LineItem(first.sku, first.quantity + 1, first.unit_price_cents)
+        order.items = [corrected, *remaining]
+        print(f"Supplier quantity correction for {order.customer}, review required: {not order.reviewed}")
 
 
 if __name__ == "__main__":
