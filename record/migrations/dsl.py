@@ -7,10 +7,9 @@ from datetime import datetime
 import re
 
 from ..fields import Indexed, Primary, Unique, describe
-from .schema import Column, Index, Reference, Schema, Table
+from .schema import COLUMN_KINDS, Column, Index, Reference, Schema, Table
 
 
-_KINDS = {int: "integer", str: "text", bool: "boolean", float: "real", datetime: "datetime"}
 _COLUMN_MARKERS = {(Primary,), (Unique,), (Indexed,)}
 _SQL_NAMES = re.compile(r"""'(?:''|[^'])*'|"(?:""|[^"])*"|\[(?:\]\]|[^\]])*\]|`(?:``|[^`])*`|[^\W\d][\w$]*""")
 
@@ -42,7 +41,7 @@ class TableBuilder:
             reference = Reference(*references)
         self._columns.append(Column(
             name,
-            _KINDS[field.type],
+            COLUMN_KINDS[field.type],
             primary=(Primary,) in field.markers,
             nullable=field.nullable,
             unique=(Unique,) in field.markers,
@@ -54,7 +53,7 @@ class TableBuilder:
 
     def _describe(self, name, annotation):
         field = describe(annotation)
-        if field.type not in _KINDS or any(marker not in _COLUMN_MARKERS for marker in field.markers):
+        if field.type not in COLUMN_KINDS or any(marker not in _COLUMN_MARKERS for marker in field.markers):
             raise TypeError(f"Unsupported migration column annotation for {self._name}.{name}")
         return field
 
@@ -139,7 +138,7 @@ class TableEditor(TableBuilder):
         current = self._columns[position]
         field = self._describe(name, annotation)
         self._columns[position] = replace(
-            current, kind=_KINDS[field.type], nullable=field.nullable,
+            current, kind=COLUMN_KINDS[field.type], nullable=field.nullable,
             primary=current.primary or (Primary,) in field.markers,
             unique=current.unique or (Unique,) in field.markers,
         )

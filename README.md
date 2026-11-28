@@ -108,6 +108,24 @@ replay executes those steps and skips data transformations, seeds, verification,
 and rollback handlers. Only import migration modules you trust. See the
 [library example](examples/library_lending/README.md) for a runnable preview.
 
+## Compare migration history with models
+
+Build a desired schema from the models you want to compare, including any
+models they reference. The adapter uses table fields, keys, references, managed
+timestamps, and field-level indexes and uniqueness.
+
+```python
+from record.migrations import diff, replay, schema_from_models
+
+history = await replay(initial_migration, catalog_locations)
+pending = diff(history, schema_from_models(Author, Book))
+```
+
+A matching schema returns an empty tuple. Each change includes its kind, table,
+and previous or new definition. Supply `renames={("books", "title"): "name"}`
+for a confirmed column rename. If you intentionally remove and add fields in
+the same table, pass `allow_drop_add=True`.
+
 ## Run the examples
 
 Each example has its own `pyproject.toml` and instructions.

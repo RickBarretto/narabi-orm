@@ -5,6 +5,9 @@ from dataclasses import dataclass, replace
 from ..schema import _TYPES, generate_sql
 
 
+COLUMN_KINDS = {annotation: kind for kind, annotation in _TYPES.items()}
+
+
 def _validate_name(name: str) -> None:
     if not isinstance(name, str) or not name or "\0" in name:
         raise ValueError("Expected a nonempty name without null characters")
