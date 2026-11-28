@@ -126,6 +126,12 @@ and previous or new definition. Supply `renames={("books", "title"): "name"}`
 for a confirmed column rename. If you intentionally remove and add fields in
 the same table, pass `allow_drop_add=True`.
 
+To check a live SQLite database against migration history, use
+`await sqlite_drift(db, history)` from `record.migrations`. Changes describe
+what the database actually contains compared with the replayed schema. The
+inspector supports the table, column, reference, index, and check definitions
+Actum generates. It reports unsupported definitions such as partial indexes.
+
 ## Run the examples
 
 Each example has its own `pyproject.toml` and instructions.
