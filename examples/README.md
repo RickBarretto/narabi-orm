@@ -57,6 +57,7 @@ Each feature has a standalone runnable demo and instructions.
 ### Developer tools
 
 - [Run a project seeder](features/seeding/README.md)
+- [Project diagnostics](features/diagnostics/README.md)
 
 ## TOML schema quickstart
 
