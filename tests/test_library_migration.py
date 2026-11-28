@@ -1,7 +1,11 @@
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from examples.library_lending import catalog_locations, initial_migration
+from examples.library_lending import app, catalog_locations, initial_migration
 from record import Database
 from record.migrations import replay
 
@@ -33,3 +37,12 @@ class LibraryMigrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(columns["shelf_code"].kind, "text")
         self.assertTrue(columns["shelf_code"].nullable)
         self.assertIn('CREATE INDEX "books_by_shelf" ON "books" ("shelf_code")', updated.to_sql("sqlite"))
+
+
+    async def test_library_example_bootstraps_and_lends_books(self):
+        with TemporaryDirectory() as directory:
+            database = Database("sqlite", Path(directory) / "library.sqlite3")
+            output = StringIO()
+            with redirect_stdout(output):
+                await app.run(database)
+            self.assertIn("Available copies after refresh: 3", output.getvalue())

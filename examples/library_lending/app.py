@@ -23,7 +23,7 @@ from record import (
     scope,
     table,
 )
-from record.migrations import replay
+from record.migrations import apply_migrations
 
 if __package__:
     from . import catalog_locations, initial_migration
@@ -72,12 +72,9 @@ class CancelledCheckout(Exception):
 
 
 async def run(db: Database):
-    schema = await replay(initial_migration, catalog_locations)
-    async with db.transaction():
-        for statement in schema.to_sql(db.backend).split(";"):
-            if statement.strip():
-                await db.execute(statement)
+    await apply_migrations(db, initial_migration, catalog_locations)
 
+    async with db.transaction():
         author = await Author.create(name="Ursula K. Le Guin")
         book = await author.books.create(title="  The Dispossessed  ", copies_available=3, shelf_code="SF-A")
         await author.books.create(title="A Wizard of Earthsea", copies_available=2)
