@@ -25,6 +25,9 @@ Each feature has a standalone runnable demo and instructions.
 - [Classified fields and private serialization](features/privacy/README.md)
 - [Generate model typing stubs](features/typing_stubs/README.md)
 
+### Queries
+
+- [Query filters and expressions](features/filtering/README.md)
 
 
 
