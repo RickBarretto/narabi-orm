@@ -2,6 +2,18 @@
 
 Narabi is an async Active Record library for Python. Declare a model with ordinary type annotations, then create, query, and update rows through that model. Use SQLite for a local project or PostgreSQL for a service.
 
+[![PyPI](https://img.shields.io/pypi/v/narabi-orm?style=flat-square&logo=pypi&logoColor=white&label=PyPI&labelColor=1F73B7&color=1F73B7)](https://pypi.org/project/narabi-orm/)
+[![Python](https://img.shields.io/badge/Python%203.12%2B-3670A0?style=flat-square&logo=python&logoColor=FFDD54)](https://python.org/)
+[![Trusted Publishing](https://img.shields.io/badge/Trusted%20Publishing-1F73B7?style=flat-square&logo=pypi&logoColor=white)](https://docs.pypi.org/trusted-publishers/)
+[![License](https://img.shields.io/badge/BSD%203--Clause-22863A?style=flat-square)](https://github.com/RickBarretto/narabi-orm/blob/main/LICENSE)
+
+**[Documentation](https://github.com/RickBarretto/narabi-orm/tree/main/docs) ·
+[Tutorial](https://github.com/RickBarretto/narabi-orm/blob/main/docs/tutorial.md) ·
+[API Reference](https://github.com/RickBarretto/narabi-orm/blob/main/docs/reference.md) ·
+[Examples](https://github.com/RickBarretto/narabi-orm/tree/main/examples) ·
+[Contributing](https://github.com/RickBarretto/narabi-orm/blob/main/CONTRIBUTING.md) ·
+[Changelog](https://github.com/RickBarretto/narabi-orm/releases)**
+
 ```python
 from narabi import Increment, Primary, table
 
