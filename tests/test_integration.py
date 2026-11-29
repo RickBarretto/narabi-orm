@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from examples.toml_schema.app import Post, User
-from narabi import Database, Ref, Relation, belongs_to, has_many, it, record, table
+from narabi import Database, Ref, Relation, StrictLoadingError, belongs_to, has_many, it, record, table
 from narabi.fields import Primary
 from narabi.query import avg, count, sum
 from narabi.schema import generate_sql
@@ -130,9 +130,11 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         ), [{"book": 1, "category": "Fiction"}, {"book": 2, "category": None}])
         async with db.transaction():
             with patch.object(db, "execute", wraps=db.execute) as execute:
-                loaded_first, loaded_second = await books.include("categories")
+                loaded_first, loaded_second = await books.strict_loading().include("categories")
                 self.assertEqual(await loaded_first.categories, [visible])
                 self.assertEqual(await loaded_second.categories, [])
+                with self.assertRaises(StrictLoadingError):
+                    await loaded_first.category_list()
                 self.assertEqual(execute.await_count, 2)
 
     async def exercise_joins(self, db):
@@ -217,6 +219,13 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         loaded = await User.where(db=database, id=user.id).include("posts").first()
         self.assertEqual(await loaded.posts(), [post])
         self.assertEqual(await post.user(), user)
+        strict_post = await Post.where(db=database).strict_loading().first()
+        with self.assertRaises(StrictLoadingError):
+            await strict_post.user()
+        preloaded_post = await Post.where(db=database).strict_loading().include("user").first()
+        self.assertEqual(await preloaded_post.user(), user)
+        strict_user = await User.where(db=database).strict_loading().include("posts").first()
+        self.assertEqual(await strict_user.posts(), [post])
         self.assertEqual(await Post.where(db=database).join("user").where(it.user.email == user.email), [post])
         await self.exercise_joins(database)
         await self.exercise_through_associations(database)

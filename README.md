@@ -487,6 +487,19 @@ books. Large batches split related queries into groups of 500 keys. Accessing
 a preloaded relationship uses the loaded snapshot. Adding filters to the
 relationship issues a new query.
 
+Call `strict_loading()` on a relation to raise `StrictLoadingError` when an
+association read would issue SQL. This applies to returned records and the
+records preloaded with them. A preloaded association, a reference ID, and
+an unset optional reference remain readable. Filtering a preloaded
+collection still requires a query, so apply the filter in a separate
+relation when using strict loading.
+
+```python
+authors = await Author.all.strict_loading().include("books")
+for author in authors:
+    books = await author.books
+```
+
 Use `await User.create(email="ada@example.com")` to construct and save a
 model. `await user.update(email="ada@new.example")` applies field edits and
 saves them. `find_by()` returns the matching row with the lowest primary key

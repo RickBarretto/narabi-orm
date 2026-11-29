@@ -9,12 +9,13 @@ import attrs
 from ..database import Database, default_database, identifier
 from ..models.serialization import from_values
 from ..models.timestamps import encode_datetime
-from ..relations.references import cached_relationship, clear_relationship_cache, reference_for
+from ..relations.references import cached_relationship, clear_relationship_cache, reference_for, require_lazy_loading
 from .expressions import Aggregate, Descending, Field, Operand, Predicate, _as_field, compile_predicate
 from .scopes import Scope
 
 if TYPE_CHECKING:
     from ..relations.prefetch import Include
+    from ..relations.relationships import HasMany
 
 
 T = TypeVar("T")
@@ -36,7 +37,7 @@ class _Scalar(Generic[S]):
 @attrs.frozen
 class _Association:
     parent: Any
-    relationship: object
+    relationship: "HasMany"
     field: str
     key: object
 
@@ -79,6 +80,11 @@ class Relation(Generic[T]):
     _joins: tuple[_Join, ...] = ()
     _groups: tuple[str, ...] = ()
     _having: tuple[Predicate, ...] = ()
+    _strict_loading: bool = False
+
+    def strict_loading(self) -> Self:
+        """Require eager loading for associations on the returned records."""
+        return attrs.evolve(self, strict_loading=True)
 
     @property
     def with_deleted(self) -> Self:
@@ -260,6 +266,8 @@ class Relation(Generic[T]):
         return attrs.evolve(self, offset=self.offset + start, maximum=maximum)
 
     def _select(self, database: Database, columns: str | None = None, *, aggregate_rows=False):
+        if self._association is not None:
+            require_lazy_loading(self._association.parent, self._association.relationship.name)
         if columns is None:
             columns = ", ".join(map(self._field, self.model._record_columns))
         sql = f"SELECT {columns} FROM {self.model._record_table}"
@@ -365,6 +373,11 @@ class Relation(Generic[T]):
     def __await__(self) -> Generator[Any, None, list[T]]:
         return self.all().__await__()
 
+    def _mark_strict(self, records):
+        if self._strict_loading:
+            for record in records:
+                record._record_strict_loading = True
+
     async def all(self) -> list[T]:
         if self._groups:
             raise ValueError("Use rows() to fetch grouped results")
@@ -372,13 +385,15 @@ class Relation(Generic[T]):
             return []
         prefetched = self._prefetched_collection()
         if prefetched is not None:
+            self._mark_strict(prefetched)
             return list(prefetched)
         database = self.database if self.database is not None else default_database()
         sql, params = self._select(database)
         rows = await database.execute(sql, params, fetch=True)
         records = [self.model._record_from_row(row, database) for row in rows]
+        self._mark_strict(records)
         for include in self._includes:
-            await include.load(records, database)
+            await include.load(records, database, strict=self._strict_loading)
         return records
 
     async def select(self, target: type[P]) -> list[P]:
@@ -413,7 +428,11 @@ class Relation(Generic[T]):
 
     async def first(self) -> T | None:
         prefetched = self._prefetched_collection()
-        rows = prefetched if prefetched is not None else await self.limit(0 if self.maximum == 0 else 1).all()
+        if prefetched is not None:
+            rows = prefetched[:1]
+            self._mark_strict(rows)
+        else:
+            rows = await self.limit(0 if self.maximum == 0 else 1).all()
         return rows[0] if rows else None
 
     @property

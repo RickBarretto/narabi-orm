@@ -4,7 +4,7 @@ from functools import partial, wraps
 from typing import get_args, get_origin, get_type_hints
 
 from ..database import database_for
-from .references import cached_relationship, field_value, model_namespace, reference_for
+from .references import cached_relationship, field_value, model_namespace, reference_for, require_lazy_loading
 from ..query.relation import Relation, _Association, _LINK, _Through
 
 
@@ -30,6 +30,10 @@ class HasMany:
         self.function = function
         self.via = via
         self.through = through
+
+    @property
+    def name(self):
+        return self.function.__name__
 
     def signature(self, owner):
         try:
@@ -86,6 +90,7 @@ class HasMany:
         cached = cached_relationship(instance, self, value, database)
         if cached is not None:
             return list(cached.value)
+        require_lazy_loading(instance, self.name)
         if link is not None:
             return await Relation(target, database)._through(link).where(**{f"{_LINK}.{link.source}": value})
         field = self._field(owner, target)
@@ -147,6 +152,10 @@ def belongs_to(method=None, *, via=None):
             if value is None:
                 return None
             database = database_for(getattr(self, "_record_state", None), db)
+            cached = cached_relationship(self, fetch, value, database)
+            if cached is not None:
+                return cached.value
+            require_lazy_loading(self, method.__name__)
             return await target.find(value, db=database)
 
         fetch._record_relationship = True

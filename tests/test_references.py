@@ -5,7 +5,9 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from narabi import Database, Increment, Primary, Ref, Relation, ValidationError, has_many, it, scope, table
+from narabi import (
+    Database, Increment, Primary, Ref, Relation, StrictLoadingError, ValidationError, has_many, it, scope, table,
+)
 
 
 @table(name="books")
@@ -48,6 +50,41 @@ class ReferenceTests(unittest.IsolatedAsyncioTestCase):
             "CREATE TABLE books (id INTEGER PRIMARY KEY, title TEXT NOT NULL, "
             "author_id TEXT NOT NULL REFERENCES authors(code), editor_id TEXT REFERENCES authors(code))"
         )
+
+    async def test_strict_loading_checks_caches_before_querying(self):
+        async with self.db.transaction():
+            author = await Author.create(code="ukl", name="Ursula")
+            other = await Author.create(code="other", name="Other")
+            await author.books.create(title="Earthsea")
+            strict = Author.all.strict_loading()
+            unloaded = await strict.where(code=author.code).first()
+            loaded = await strict.where(code=author.code).include("books", "edited").first()
+            book = await Book.all.strict_loading().include("author").first()
+
+            with patch.object(self.db, "execute", wraps=self.db.execute) as execute:
+                with self.assertRaisesRegex(StrictLoadingError, r"Author\.books"):
+                    await unloaded.books
+                with self.assertRaises(StrictLoadingError):
+                    await unloaded.books.count
+                self.assertEqual(await loaded.books.count, 1)
+                self.assertFalse(await loaded.edited.exists)
+                self.assertEqual(book.author.id, author.code)
+                self.assertIsNone(await book.editor)
+                self.assertEqual(await book.author, author)
+                with self.assertRaises(StrictLoadingError):
+                    await (await book.author).books
+                with self.assertRaises(StrictLoadingError):
+                    await loaded.books.where(title="Earthsea").exists
+                with self.assertRaises(StrictLoadingError):
+                    await (await loaded.books.first()).author
+                book.author = other
+                with self.assertRaisesRegex(StrictLoadingError, r"Book\.author"):
+                    await book.author
+                execute.assert_not_awaited()
+
+            await loaded.refresh()
+            with self.assertRaises(StrictLoadingError):
+                await loaded.books
 
     async def test_forward_reference_persists_and_exposes_the_key(self):
         async with self.db.transaction():

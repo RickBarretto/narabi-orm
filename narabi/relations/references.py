@@ -74,6 +74,7 @@ class Reference(Generic[T, K]):
             if cached.value is None and not self._field.info.nullable:
                 raise LookupError(f"No {target.__name__} record found")
             return cached.value
+        require_lazy_loading(self._instance, self._field.name)
         if self._field.info.nullable:
             return await target.find(key, db=database)
         return await target.require(key, db=database)
@@ -174,3 +175,12 @@ def cached_relationship(instance, relationship, key, database):
 
 def clear_relationship_cache(instance):
     vars(instance).pop("_record_loaded_relationships", None)
+
+
+class StrictLoadingError(RuntimeError):
+    """An association would require a query on a strict-loaded record."""
+
+
+def require_lazy_loading(instance, name):
+    if getattr(instance, "_record_strict_loading", False):
+        raise StrictLoadingError(f"{type(instance).__qualname__}.{name} requires a relationship query")
