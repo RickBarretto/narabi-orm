@@ -277,7 +277,7 @@ class Relation(Generic[T]):
         maximum = None if stop is None else max(0, stop - start)
         return attrs.evolve(self, offset=self.offset + start, maximum=maximum)
 
-    def _select(self, database: Database, columns: str | None = None, *, aggregate_rows=False):
+    def _select(self, database: Database, columns: str | None = None, *, aggregate_rows=False, generic_plan=False):
         if self._association is not None:
             require_lazy_loading(self._association.parent, self._association.relationship.name)
         if columns is None:
@@ -312,7 +312,7 @@ class Relation(Generic[T]):
 
         def bind(value):
             params.append(value)
-            return database.placeholder
+            return f"${len(params)}" if generic_plan else database.placeholder
 
         def field_parameter(name, value):
             value = self._field_value(name, value)
@@ -389,13 +389,11 @@ class Relation(Generic[T]):
         if ordering:
             sql += " ORDER BY " + ", ".join(ordering)
         if self.maximum is not None:
-            sql += f" LIMIT {database.placeholder}"
-            params.append(self.maximum)
+            sql += f" LIMIT {bind(self.maximum)}"
         elif self.offset and database.backend == "sqlite":
             sql += " LIMIT -1"
         if self.offset:
-            sql += f" OFFSET {database.placeholder}"
-            params.append(self.offset)
+            sql += f" OFFSET {bind(self.offset)}"
         return sql, params
 
     def _visible_join(self, model, alias):
@@ -413,6 +411,27 @@ class Relation(Generic[T]):
         if self._value_columns(path) is not None:
             raise ValueError("Use component predicates in having()")
         return None
+
+    def _inspection_query(self, *, explain=False):
+        if self._groups:
+            raise ValueError("Grouped relations require a rows() projection")
+        if self._unbound:
+            raise ValueError("An unbound relation has no SQL query")
+        database = self.database if self.database is not None else default_database()
+        sql, params = self._select(database, generic_plan=explain and database.backend == "postgresql")
+        return database, sql, params
+
+    def to_sql(self) -> str:
+        """Return the relation's SELECT with backend placeholders."""
+        _, sql, _ = self._inspection_query()
+        return sql
+
+    async def explain(self):
+        """Return the estimated plan. PostgreSQL requires version 16 or newer."""
+        database, sql, params = self._inspection_query(explain=True)
+        if database.backend == "postgresql":
+            return await database.execute(f"EXPLAIN (GENERIC_PLAN TRUE) {sql}", fetch=True)
+        return await database.execute(f"EXPLAIN QUERY PLAN {sql}", params, fetch=True)
 
     def __await__(self) -> Generator[Any, None, list[T]]:
         return self.all().__await__()
