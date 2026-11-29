@@ -1,5 +1,5 @@
-1.  Explore without keeping your edits
-    =====================================
+VIII · Explore without keeping your edits
+=========================================
 
 [Back](07-privacy.md) · [Summary](../README.md) · [Next](../guides.md)
 

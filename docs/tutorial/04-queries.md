@@ -1,5 +1,5 @@
-1.  Build and inspect queries
-    ============================
+IV · Build and inspect queries
+==============================
 
 [Back](03-first-book.md) · [Summary](../README.md) · [Next](05-authors.md)
 

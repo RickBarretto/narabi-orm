@@ -1,5 +1,5 @@
-1.  Set up the bookstore
-    =======================
+I · Set up the bookstore
+========================
 
 [Back](../tutorial.md) · [Summary](../README.md) ·
 [Next](02-models-and-naming.md)

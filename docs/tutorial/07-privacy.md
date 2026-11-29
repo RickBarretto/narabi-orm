@@ -1,5 +1,5 @@
-1.  Protect customer data
-    ========================
+VII · Protect customer data
+===========================
 
 [Back](06-orders.md) · [Summary](../README.md) · [Next](08-console.md)
 

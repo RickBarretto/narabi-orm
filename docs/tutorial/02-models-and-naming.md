@@ -1,5 +1,5 @@
-1.  Declare a model and name its table
-    =====================================
+II · Declare a model and name its table
+=======================================
 
 [Back](01-setup.md) · [Summary](../README.md) · [Next](03-first-book.md)
 

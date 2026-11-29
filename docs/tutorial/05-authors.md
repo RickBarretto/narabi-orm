@@ -1,5 +1,5 @@
-1.  Connect books and authors
-    ============================
+V · Connect books and authors
+=============================
 
 [Back](04-queries.md) · [Summary](../README.md) · [Next](06-orders.md)
 

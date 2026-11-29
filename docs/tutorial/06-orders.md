@@ -1,5 +1,5 @@
-1.  Place an order in a transaction
-    ==================================
+VI · Place an order in a transaction
+====================================
 
 [Back](05-authors.md) · [Summary](../README.md) · [Next](07-privacy.md)
 
