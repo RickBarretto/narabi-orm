@@ -1,6 +1,7 @@
 """Narabi command-line interface."""
 
 from asyncio import run
+from dataclasses import replace
 from contextlib import redirect_stdout
 from importlib import import_module
 from pathlib import Path
@@ -39,7 +40,7 @@ def init():
         file.seek(0)
         content = file.read().decode()
         tools = tomllib.loads(content).get("tool", {})
-        if not ({"narabi", "actum"} & tools.keys()):
+        if "narabi" not in tools:
             file.write(("\n\n" if content else "").encode())
             file.write(b'[tool.narabi]\nmodels = []\nmigrations = "migrations"\n\n'
                        b'[tool.narabi.database]\nbackend = "sqlite"\npath = "narabi.sqlite3"\n')
@@ -133,6 +134,11 @@ def create(name: str = "schema", *, rename: tuple[str, ...] = (), allow_drop_add
     print(path)
 
 
+def _selected_project(database_config, profile):
+    project = Project.load(database_config)
+    return replace(project, profile=profile)
+
+
 def _read_database(project):
     db = project.database()
     if db.backend == "sqlite" and not db.database.exists():
@@ -141,9 +147,9 @@ def _read_database(project):
 
 
 @app.command
-def migrate(*, dry_run: bool = False, allow_destructive: bool = False):
+def migrate(*, dry_run: bool = False, allow_destructive: bool = False, database_config: Path | None = None, profile: str | None = None):
     """Apply pending migrations or preview their structural and data steps."""
-    project = Project.load()
+    project = _selected_project(database_config, profile)
     paths = project.migrations()
     if dry_run:
         applied, actions, drift = run(pending_plan(_read_database(project), *paths))
@@ -166,9 +172,9 @@ def migrate(*, dry_run: bool = False, allow_destructive: bool = False):
 
 
 @app.command
-def rollback(*, steps: int = 1, allow_destructive: bool = False):
+def rollback(*, steps: int = 1, allow_destructive: bool = False, database_config: Path | None = None, profile: str | None = None):
     """Roll back the most recently applied migrations."""
-    project = Project.load()
+    project = _selected_project(database_config, profile)
     run(rollback_migrations(
         _read_database(project), *project.migrations(), steps=steps,
         allow_destructive=allow_destructive,
@@ -177,9 +183,9 @@ def rollback(*, steps: int = 1, allow_destructive: bool = False):
 
 
 @app.command
-def history():
+def history(*, database_config: Path | None = None, profile: str | None = None):
     """List recorded migrations in apply order."""
-    project = Project.load()
+    project = _selected_project(database_config, profile)
     applied = run(migration_history(_read_database(project)))
     for entry in applied:
         print(entry.position, entry.name, entry.applied_at.isoformat(), entry.checksum)
@@ -188,9 +194,9 @@ def history():
 
 
 @app.command
-def status():
+def status(*, database_config: Path | None = None, profile: str | None = None):
     """Check migration checksums, pending files, and live schema drift."""
-    project = Project.load()
+    project = _selected_project(database_config, profile)
     paths = project.migrations()
     applied, _, drift = run(pending_plan(_read_database(project), *paths))
     for entry in applied:
@@ -205,9 +211,9 @@ def status():
 
 
 @app.command
-def seed():
+def seed(*, database_config: Path | None = None, profile: str | None = None):
     """Run the configured async project seeder in a transaction."""
-    project = Project.load()
+    project = _selected_project(database_config, profile)
     module, separator, name = project.settings.get("seed", "").partition(":")
     if not (module and separator and name):
         raise ValueError('Configure tool.narabi.seed as "module:function".')
@@ -227,10 +233,10 @@ def seed():
 
 
 @app.command
-def doctor():
+def doctor(*, database_config: Path | None = None, profile: str | None = None):
     """Check configuration, model discovery and database connectivity."""
     try:
-        project = Project.load()
+        project = _selected_project(database_config, profile)
         db = project.database()
         models = project.models()
         run(_read_database(project).execute("SELECT 1"))
@@ -257,11 +263,11 @@ def inventory():
 
 
 @app.command
-def console():
+def console(*, database_config: Path | None = None, profile: str | None = None):
     """Open a Python console with models, db and top-level await."""
     from .console import interact
 
-    project = Project.load()
+    project = _selected_project(database_config, profile)
     db = project.database()
     use_database(db)
     interact({"db": db, **{model.__name__: model for model in project.models()}})

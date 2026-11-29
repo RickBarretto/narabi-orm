@@ -1,7 +1,7 @@
-[dev]
+[profiles.dev]
 backend = "sqlite"
-database = "dev.sqlite3"
+path = "dev.sqlite3"
 
-[prod]
+[profiles.prod]
 backend = "postgresql"
-database_env = "DATABASE_URL"
+url_env = "DATABASE_URL"

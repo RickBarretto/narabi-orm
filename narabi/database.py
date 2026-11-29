@@ -1,10 +1,9 @@
-from asyncio import Task, current_task
+from asyncio import Lock, Task, current_task
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 import os
 from pathlib import Path
-import tomllib
 from typing import Any, Awaitable, Callable
 from uuid import uuid4
 
@@ -67,9 +66,14 @@ class _NamedSQLParameters(dict):
 
 
 class Database:
-    def __init__(self, backend, database):
+    def __init__(self, backend, database, *, pool=False):
+        if type(pool) is not bool or (pool and backend != "postgresql"):
+            raise ValueError("pool must be a boolean and requires PostgreSQL when enabled")
         if backend not in {"sqlite", "postgresql"}:
             raise ValueError(f"Unsupported backend: {backend}")
+        self._pool_enabled = pool
+        self._pool = None
+        self._pool_lock = Lock() if pool else None
         self.backend = backend
         self.database = database
         self.placeholder = "?" if backend == "sqlite" else "%s"
@@ -77,24 +81,39 @@ class Database:
 
     @classmethod
     def from_config(cls, path=None, *, profile=None):
-        if path is None and Path("narabi.toml").exists():
-            path = "narabi.toml"
-        if path is None or Path(path).name == "pyproject.toml":
-            from .project import Project
+        from .project import Project
 
-            return cls(*Project.load(path).database_settings())
-        path = Path(path).resolve()
-        profile = profile or os.getenv("NARABI_ENV", "dev")
-        settings = tomllib.loads(path.read_text(encoding="utf-8"))[profile]
-        backend = settings.get("backend", "sqlite")
-        target = (
-            os.environ[settings["database_env"]]
-            if "database_env" in settings
-            else settings["database"]
-        )
-        if backend == "sqlite":
-            target = path.parent / target
-        return cls(backend, target)
+        project = Project.load(path)
+        backend, target = project.database_settings(profile)
+        return cls(backend, target, pool=project.database_config(profile).get("pool", False))
+
+    async def open(self):
+        """Start the configured PostgreSQL pool and wait for a connection."""
+        if self._pool_lock is None:
+            return
+        async with self._pool_lock:
+            if self._pool is not None:
+                return
+            try:
+                from psycopg_pool import AsyncConnectionPool
+            except ImportError as error:
+                raise RuntimeError("Install narabi-orm[postgresql-pool] to enable pooling") from error
+            pool = AsyncConnectionPool(self.database, open=False)
+            try:
+                await pool.open(wait=True)
+            except BaseException:
+                await pool.close()
+                raise
+            self._pool = pool
+
+    async def close(self):
+        """Close the PostgreSQL pool during application shutdown."""
+        if self._pool_lock is None:
+            return
+        async with self._pool_lock:
+            pool, self._pool = self._pool, None
+            if pool is not None:
+                await pool.close()
 
     @asynccontextmanager
     async def _connect(self, *, migration=False):
@@ -107,6 +126,11 @@ class Database:
                     pass
                 async with connection.execute("BEGIN IMMEDIATE" if migration else "BEGIN"):
                     pass
+                yield connection
+        elif self._pool_enabled:
+            if self._pool is None:
+                raise RuntimeError("Open the PostgreSQL pool before using the database")
+            async with self._pool.connection() as connection:
                 yield connection
         else:
             import psycopg
@@ -249,7 +273,7 @@ def default_database():
         return _default
     key = (Path.cwd(), os.getenv("NARABI_ENV", "dev"))
     if key not in _configured:
-        _configured[key] = Database.from_config(profile=key[1])
+        _configured[key] = Database.from_config()
     return _configured[key]
 
 
