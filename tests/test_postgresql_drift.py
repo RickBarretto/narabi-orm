@@ -89,7 +89,7 @@ class _Catalog:
         if not self.active or not fetch or "pg_catalog.current_schema()" not in sql:
             raise AssertionError(sql)
         if "SELECT relation.relname" in sql:
-            if params != ("_actum_migrations",):
+            if params != ("_narabi_migrations",):
                 raise AssertionError(params)
             return self.tables
         if "FROM pg_catalog.pg_constraint AS con" in sql and "SELECT con.conname" in sql:

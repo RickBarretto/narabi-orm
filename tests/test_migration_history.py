@@ -106,7 +106,7 @@ async def require_shelf(query):
         self.assertEqual(await migration_history(self.database), ())
 
     async def test_migrations_cannot_declare_the_history_table(self):
-        reserved = self.write("0001_reserved.py", INITIAL.replace('"books"', '"_ACTUM_MIGRATIONS"'))
+        reserved = self.write("0001_reserved.py", INITIAL.replace('"books"', '"_NARABI_MIGRATIONS"'))
         with self.assertRaisesRegex(MigrationError, "reserved for migration history"):
             await apply_pending(self.database, reserved)
         self.assertEqual(await migration_history(self.database), ())

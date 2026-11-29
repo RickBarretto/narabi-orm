@@ -206,7 +206,7 @@ async def _migration_transaction(database):
         if database.backend == "postgresql":
             await database.execute(
                 "SELECT pg_advisory_xact_lock(hashtext(current_database()), "
-                "hashtext(current_schema() || ':actum:migrations'))",
+                "hashtext(current_schema() || ':narabi:migrations'))",
                 fetch=True,
             )
         yield

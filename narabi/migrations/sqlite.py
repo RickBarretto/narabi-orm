@@ -7,7 +7,7 @@ from .diff import Change, diff
 from .schema import Column, Index, Reference, Schema, Table
 
 
-HISTORY_TABLE = "_actum_migrations"
+HISTORY_TABLE = "_narabi_migrations"
 
 
 _TYPES = {"INTEGER": "integer", "TEXT": "text", "BOOLEAN": "boolean", "REAL": "real"}
