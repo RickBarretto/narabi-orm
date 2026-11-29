@@ -9,6 +9,7 @@ from narabi import Database, Increment, Length, Primary, ValidationError, table
 class Entry:
     id: Primary[int] = Increment()
     title: Length[str, 2, 80]
+    quantity: int = 1
 
 
 class PersistenceStateTests(unittest.IsolatedAsyncioTestCase):
@@ -16,7 +17,31 @@ class PersistenceStateTests(unittest.IsolatedAsyncioTestCase):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.db = Database("sqlite", Path(directory.name) / "test.db")
-        await self.db.execute("CREATE TABLE entries (id INTEGER PRIMARY KEY, title TEXT NOT NULL)")
+        await self.db.execute(
+            "CREATE TABLE entries (id INTEGER PRIMARY KEY, title TEXT NOT NULL, quantity INTEGER NOT NULL)"
+        )
+
+    async def test_stale_saves_preserve_independent_edits(self):
+        entry = await Entry.create(title="original", db=self.db)
+        renamed = await Entry.require(entry.id, db=self.db)
+        recounted = await Entry.require(entry.id, db=self.db)
+
+        renamed.title = "renamed"
+        await renamed.save()
+        recounted.quantity = 2
+        await recounted.save()
+        await renamed.save()
+
+        fresh = await Entry.require(entry.id, db=self.db)
+        self.assertEqual((fresh.title, fresh.quantity), ("renamed", 2))
+        self.assertFalse(recounted.changed)
+
+    async def test_clean_save_detects_missing_row(self):
+        entry = await Entry.create(title="original", db=self.db)
+        loaded = await Entry.require(entry.id, db=self.db)
+        await entry.delete()
+        with self.assertRaises(LookupError):
+            await loaded.save()
 
     async def test_loaded_state_discard_and_refresh(self):
         local = Entry("original")

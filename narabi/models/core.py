@@ -294,10 +294,10 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False):
         if timestamps and state is not None:
             original["created_at"] = state.original["created_at"]
 
-        def parameters():
+        def parameters(fields):
             return tuple(
                 encode_datetime(value, database.backend) if name in managed_fields else value
-                for name, value in values.items()
+                for name, value in fields.items()
             )
 
         if state is None:
@@ -311,7 +311,7 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False):
                 insert = "DEFAULT VALUES"
             rows = await database.execute(
                 f"INSERT INTO {cls._record_table} {insert} RETURNING {primary}",
-                parameters(), fetch=True,
+                parameters(values), fetch=True,
             )
             restore_on_rollback(self, database, state, getattr(self, key), previous_managed)
             apply_values(self, {key: rows[0][0]})
@@ -319,17 +319,27 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False):
             if current_key != state.key:
                 raise ValueError("The ID of a saved record cannot change")
             del values[key]
-            if values:
+            updates = {
+                name: value for name, value in values.items()
+                if name == "updated_at" and timestamps
+                or (name not in managed_fields and value != state.original[name])
+            }
+            if updates:
                 assignments = ", ".join(
-                    f"{identifier(columns[name])} = {placeholder}" for name in values
+                    f"{identifier(columns[name])} = {placeholder}" for name in updates
                 )
                 affected = await database.execute(
                     f"UPDATE {cls._record_table} SET {assignments} "
                     f"WHERE {primary} = {placeholder}",
-                    (*parameters(), current_key),
+                    (*parameters(updates), current_key),
                 )
-                if not affected:
-                    raise LookupError("The saved record no longer exists")
+            else:
+                affected = await database.execute(
+                    f"SELECT 1 FROM {cls._record_table} WHERE {primary} = {placeholder}",
+                    (current_key,), fetch=True,
+                )
+            if not affected:
+                raise LookupError("The saved record no longer exists")
             restore_on_rollback(self, database, state, getattr(self, key), previous_managed)
         values.pop(key, None)
         apply_values(self, values)
