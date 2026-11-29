@@ -178,7 +178,10 @@ class Relation(Generic[T]):
 
     def _field_owner(self, path):
         association, dot, name = path.partition(".")
-        if not dot:
+        if (
+            not dot or association in self.model._record_value_fields
+            or path in self.model._record_columns.values()
+        ):
             return self.model, path, "_narabi_root" if self._joins else None
         for index, join in enumerate(self._joins):
             if join.name == association:
@@ -208,13 +211,22 @@ class Relation(Generic[T]):
     def _field_value(self, name, value):
         model, name, _ = self._field_owner(name)
         reference = reference_for(model, name)
+        if reference is None and name in model._record_columns.values():
+            name = next(path for path, column in model._record_columns.items() if column == name)
+            reference = model._record_references.get(name)
         return reference.key(value) if reference is not None else value
+
+    def _value_columns(self, path):
+        model, name, _ = self._field_owner(path)
+        return model._record_value_fields.get(name)
 
     def where(self, *predicates: Predicate, **values: object) -> Self:
         filters = []
         for name, value in values.items():
-            self._field(name)
-            filters.append((name, self._field_value(name, value)))
+            if self._value_columns(name) is None:
+                self._field(name)
+                value = self._field_value(name, value)
+            filters.append((name, value))
         if any(not isinstance(predicate, Predicate) for predicate in predicates):
             raise TypeError("where() expects query predicates")
         return attrs.evolve(
@@ -305,17 +317,43 @@ class Relation(Generic[T]):
         def field_parameter(name, value):
             value = self._field_value(name, value)
             model, field, _ = self._field_owner(name)
+            if field in model._record_columns.values() and field not in model._record_columns:
+                field = next(path for path, column in model._record_columns.items() if column == field)
+            parent, dot, component = field.partition(".")
+            if dot and parent in model._record_value_fields:
+                return model._record_value_fields[parent].unpack_component(component, value, database.backend)
             if field in model._record_managed_fields:
                 value = encode_datetime(value, database.backend)
             return value
 
-        predicates = [
-            f"{self._field(name)} IS NULL" if value is None
-            else f"{self._field(name)} = {bind(field_parameter(name, value))}"
-            for name, value in self.filters
-        ]
+        def compare_value(path, operator, value):
+            mapping = self._value_columns(path)
+            if mapping is None:
+                return None
+            if operator not in ("=", "<>") or isinstance(value, Operand):
+                raise ValueError("Whole-value predicates require equality or inequality with a value or None")
+            qualifier = path[:-len(mapping.name)]
+            if value is None:
+                parts = [f"{self._field(qualifier + name)} IS NULL" for name in mapping.paths]
+            else:
+                parts = [
+                    f"{self._field(qualifier + name)} = {bind(component)}"
+                    for name, component in mapping.unpack(value, database.backend).items()
+                ]
+            combined = "(" + " AND ".join(parts) + ")"
+            return combined if operator == "=" else f"NOT {combined}"
+
+        predicates = []
+        for name, value in self.filters:
+            expanded = compare_value(name, "=", value)
+            if expanded is not None:
+                predicates.append(expanded)
+            elif value is None:
+                predicates.append(f"{self._field(name)} IS NULL")
+            else:
+                predicates.append(f"{self._field(name)} = {bind(field_parameter(name, value))}")
         predicates.extend(
-            compile_predicate(expression, self._operand, bind, database.backend, field_parameter)
+            compile_predicate(expression, self._operand, bind, database.backend, field_parameter, compare_value)
             for expression in self.expressions
         )
         if self._membership is not None:
@@ -331,7 +369,8 @@ class Relation(Generic[T]):
             sql += " GROUP BY " + ", ".join(group_columns)
         if self._having:
             sql += " HAVING " + " AND ".join(
-                compile_predicate(expression, self._group_operand, bind, database.backend, field_parameter)
+                compile_predicate(expression, self._group_operand, bind, database.backend, field_parameter,
+                                  self._group_value_comparison)
                 for expression in self._having
             )
         ordering = []
@@ -370,6 +409,11 @@ class Relation(Generic[T]):
             raise ValueError(f"Field must appear in group_by(): {operand._path}")
         return sql
 
+    def _group_value_comparison(self, path, operator, value):
+        if self._value_columns(path) is not None:
+            raise ValueError("Use component predicates in having()")
+        return None
+
     def __await__(self) -> Generator[Any, None, list[T]]:
         return self.all().__await__()
 
@@ -403,13 +447,23 @@ class Relation(Generic[T]):
         if not isinstance(target, type) or "_record_metadata" not in vars(target) or hasattr(target, "_record_key"):
             raise TypeError("select() expects a non-persistent @record class")
         names = tuple(field.name for field in attrs.fields(target) if field.init)
-        columns = ", ".join(map(self._field, names)) or "1"
+        mappings = self.model._record_value_fields
+        paths = tuple(path for name in names for path in (mappings[name].paths if name in mappings else (name,)))
+        columns = ", ".join(map(self._field, paths)) or "1"
         if self._unbound:
             return []
         database = self.database if self.database is not None else default_database()
         sql, params = self._select(database, columns)
         rows = await database.execute(sql, params, fetch=True)
-        return [from_values(target, dict(zip(names, row))) for row in rows]
+        results = []
+        for row in rows:
+            values = dict(zip(paths, row))
+            for name in names:
+                if name in mappings:
+                    mapping = mappings[name]
+                    values[name] = mapping.load({path: values.pop(path) for path in mapping.paths})
+            results.append(from_values(target, values))
+        return results
 
     async def rows(self, **expressions: str | Field | Aggregate) -> list[dict[str, Any]]:
         """Fetch named SQL expressions as dictionaries."""

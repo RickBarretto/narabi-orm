@@ -1,0 +1,167 @@
+"""Immutable values and their mapping to table columns."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from inspect import isawaitable, iscoroutinefunction
+from typing import ClassVar, TypeVar, dataclass_transform, get_origin
+
+import attrs
+
+from ..database import identifier
+from ..fields import CLASSIFICATIONS, Indexed, Length, Range, Unique
+from ..fields.defaults import configure_defaults
+from ..relations.references import model_fields, register_model
+from ..schema import _TYPES
+from .privacy import redact_fields
+from .serialization import configure_serialization
+from .timestamps import decode_datetime, encode_datetime
+from .validation import FieldError, ValidationError, _constraint_error, prefix_errors, validation_rules
+
+
+VALUE_CHECK_PREFIX = "/* narabi:value */ "
+T = TypeVar("T")
+
+
+@dataclass_transform(frozen_default=True)
+def value(cls: type[T]) -> type[T]:
+    """Declare an immutable value with synchronous constructor validation."""
+    components = {
+        name: field for name, field in model_fields(cls).items() if get_origin(field.type) is not ClassVar
+    }
+    if not components:
+        raise TypeError(f"{cls.__qualname__} must declare at least one component")
+    for name, field in components.items():
+        if field.nullable or field.type not in _TYPES.values() or any(
+            marker[0] not in (Length, Range, *CLASSIFICATIONS) for marker in field.markers
+        ):
+            raise TypeError(f"{cls.__qualname__}.{name}: unsupported value component")
+    rules = validation_rules(cls, components)
+    if rules["convert"] or rules["normalize"] or any(iscoroutinefunction(rule) for _, rule, _ in rules["validate"]):
+        raise TypeError("Value objects require synchronous @validate rules")
+    post_init = getattr(cls, "__attrs_post_init__", None)
+
+    def validate_components(self):
+        if post_init is not None:
+            post_init(self)
+        errors = []
+        failed = set()
+        for name, field in components.items():
+            component = getattr(self, name)
+            if field.type is float and type(component) is int:
+                component = float(component)
+                object.__setattr__(self, name, component)
+            if not isinstance(component, field.type) or (type(component) is bool and field.type is not bool):
+                error = FieldError(name, "type", f"Expected {field.type.__name__}")
+            else:
+                error = _constraint_error(name, field, component)
+            if error is not None:
+                errors.append(error)
+                failed.add(name)
+        for name, rule, message in rules["validate"]:
+            if name in failed or (name is None and failed):
+                continue
+            result = rule(self)
+            if isawaitable(result):
+                if hasattr(result, "close"):
+                    result.close()
+                raise TypeError("Value validators must return synchronously")
+            if not result:
+                errors.append(FieldError(name, "custom", message))
+        if errors:
+            raise ValidationError(tuple(errors))
+
+    cls.__attrs_post_init__ = validate_components
+    configure_defaults(cls, components)
+    cls = attrs.frozen(cls, slots=False, init=True, eq=True, field_transformer=redact_fields(components))
+    attributes = attrs.fields(cls)
+    if {field.name for field in attributes} != components.keys() or any(not field.init for field in attributes):
+        raise TypeError("All value components must be constructor fields")
+    cls._value_components = {field.name: components[field.name] for field in attributes}
+    configure_serialization(cls, components, value_object=True)
+    register_model(cls)
+    return cls
+
+
+@dataclass(frozen=True)
+class ValueColumns:
+    name: str
+    type: type
+    nullable: bool
+
+    @property
+    def paths(self):
+        return tuple(f"{self.name}.{name}" for name in self.type._value_components)
+
+    def unpack(self, instance, backend):
+        if instance is None and self.nullable:
+            return dict.fromkeys(self.paths)
+        if not isinstance(instance, self.type):
+            raise ValidationError((FieldError(self.name, "type", f"Expected {self.type.__name__}"),))
+        return dict(zip(self.paths, (
+            self.unpack_component(name, getattr(instance, name), backend)
+            for name in self.type._value_components
+        )))
+
+    def unpack_component(self, name, component, backend):
+        field = self.type._value_components[name]
+        return encode_datetime(component, backend) if field.type is datetime else component
+
+    def load(self, values):
+        components = [values[path] for path in self.paths]
+        if self.nullable and all(component is None for component in components):
+            return None
+        if any(component is None for component in components):
+            raise ValidationError(tuple(
+                FieldError(path, "null", "Stored value component is null")
+                for path, component in zip(self.paths, components) if component is None
+            ))
+        try:
+            decoded = {}
+            for attr, component in zip(attrs.fields(self.type), components):
+                field = self.type._value_components[attr.name]
+                if field.type is bool and type(component) is int and component in (0, 1):
+                    component = bool(component)
+                if field.type is datetime:
+                    try:
+                        component = decode_datetime(component)
+                    except (TypeError, ValueError) as error:
+                        raise ValidationError((FieldError(attr.name, "type", "Expected a datetime"),)) from error
+                decoded[attr.alias] = component
+            return self.type(**decoded)
+        except ValidationError as error:
+            raise prefix_errors(self.name, error) from error
+
+    def null_check(self, columns):
+        names = [identifier(columns[path]) for path in self.paths]
+        missing = " AND ".join(f"({name} IS NULL)" for name in names)
+        present = " AND ".join(f"({name} IS NOT NULL)" for name in names)
+        return f"{VALUE_CHECK_PREFIX}({missing}) OR ({present})"
+
+
+def table_columns(cls, names, metadata, references, overrides):
+    if overrides is None:
+        overrides = {}
+    if not isinstance(overrides, Mapping):
+        raise TypeError("columns must be a mapping")
+    columns = {}
+    values = {}
+    for name in names:
+        field = metadata[name]
+        if not hasattr(field.type, "_value_components"):
+            columns[name] = f"{name}_id" if name in references else name
+            continue
+        if any(marker[0] not in (Indexed, Unique, *CLASSIFICATIONS) for marker in field.markers):
+            raise TypeError(f"{cls.__qualname__}.{name}: unsupported marker on value field")
+        mapping = values[name] = ValueColumns(name, field.type, field.nullable)
+        paths = mapping.paths
+        for path, component in zip(paths, field.type._value_components):
+            columns[path] = name if len(paths) == 1 else f"{name}_{component}"
+    if unknown := overrides.keys() - columns.keys():
+        raise ValueError(f"Unknown column override: {next(iter(unknown))!r}")
+    columns.update(overrides)
+    if any(not isinstance(column, str) or not column or "\0" in column for column in columns.values()):
+        raise ValueError("Column names must be nonempty strings without null characters")
+    if len(set(columns.values())) != len(columns):
+        raise TypeError(f"Conflicting physical columns on {cls.__qualname__}")
+    return columns, values

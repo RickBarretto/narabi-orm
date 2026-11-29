@@ -145,12 +145,17 @@ def compile_predicate(
     bind: Callable[[object], str],
     backend: str,
     field_value: Callable[[str, object], object],
+    compare_value: Callable[[str, str, object], str | None],
 ) -> str:
     def compile_node(node):
         match node:
             case Operand():
                 return column(node)
             case _Comparison(operand, operator, value):
+                if isinstance(operand, Field):
+                    expanded = compare_value(operand._path, operator, value)
+                    if expanded is not None:
+                        return expanded
                 left = column(operand)
                 if isinstance(operand, Field) and not isinstance(value, Operand):
                     value = field_value(operand._path, value)

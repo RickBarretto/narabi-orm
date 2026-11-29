@@ -93,6 +93,46 @@ from focused namespaces:
 Existing persistent classes declared with `@record` and a `Primary` field
 keep their behavior. Use `@table` for new persistent models.
 
+## Store value objects
+
+Use `@value` for immutable objects that compare by their components.
+Annotate a table field with that type to store the value in columns and
+reconstruct it when reading the row.
+
+```python
+from narabi import Increment, Length, Primary, Range, it, table, value
+
+@value
+class Email:
+    text: Length[str, 3, 254]
+
+@value
+class GeoLocation:
+    latitude: Range[float, -90, 90]
+    longitude: Range[float, -180, 180]
+
+@table(columns={"location.latitude": "lat", "location.longitude": "lng"})
+class Place:
+    id: Primary[int] = Increment()
+    email: Email
+    location: GeoLocation | None = None
+
+point = GeoLocation(52.0, 4.0)
+matches = await Place.where(location=point)
+northern = await Place.where(it.location.latitude > 50)
+```
+
+A single component uses the owning field name, such as `email`. Multiple
+components default to names such as `location_latitude`. Override them
+with dotted keys in `columns`. Optional values store all their components
+as NULL when absent. Schema generation adds a check that rejects partial
+NULL values.
+
+Value objects validate synchronously at construction. Use `Length` and
+`Range` on components and `@validate` for component or whole-object rules.
+Serialized values are nested mappings. Validation errors during
+deserialization or a database read include the owning field path.
+
 ## Declare defaults
 
 `Factory(fn)` calls a zero-argument function for each instance. Use

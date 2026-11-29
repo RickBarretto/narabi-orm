@@ -9,6 +9,7 @@ from .migrations import migrate, rollback, seed, transform, verify
 from .models.core import record, table
 from .models.lifecycle import after, before, on
 from .models.validation import FieldError, ValidationError, ValidationResult, convert, normalize, validate
+from .models.values import value
 from .query import Relation, it, scope
 from .relations import StrictLoadingError
 from .relations.relationships import belongs_to, has_many
@@ -18,7 +19,7 @@ __all__ = [
     "Personal", "Primary", "Private", "Range", "Ref", "Relation", "Sensitive", "UUID4", "UUID7", "Unique",
     "FieldError", "StrictLoadingError", "ValidationError", "ValidationResult", "belongs_to", "convert", "has_many", "it",
     "after", "before", "migrate", "normalize", "on", "record", "rollback", "scope",
-    "seed", "table", "transform", "use_database", "validate", "verify",
+    "seed", "table", "transform", "use_database", "validate", "value", "verify",
 ]
 
 

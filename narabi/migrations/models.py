@@ -12,8 +12,23 @@ def schema_from_models(*models: type) -> Schema:
             raise TypeError("schema_from_models() expects @table models")
         columns = []
         indexes = []
+        checks = []
         for name in model._record_fields:
             field = model._record_metadata[name]
+            mapping = model._record_value_fields.get(name)
+            if mapping is not None:
+                physical = tuple(model._record_columns[path] for path in mapping.paths)
+                unique = (Unique,) in field.markers
+                for column, component in zip(physical, mapping.type._value_components.values()):
+                    columns.append(Column(
+                        column, COLUMN_KINDS[component.type], nullable=mapping.nullable,
+                        unique=unique and len(physical) == 1,
+                    ))
+                if len(physical) > 1 and mapping.nullable:
+                    checks.append(mapping.null_check(model._record_columns))
+                if (Indexed,) in field.markers or (unique and len(physical) > 1):
+                    indexes.append(Index(physical, unique=unique and len(physical) > 1))
+                continue
             column = model._record_columns[name]
             reference = model._record_references.get(name)
             annotation = field.type
@@ -36,7 +51,7 @@ def schema_from_models(*models: type) -> Schema:
             ))
             if (Indexed,) in field.markers:
                 indexes.append(Index((column,)))
-        tables.append(Table(model._record_table_name, tuple(columns), tuple(indexes)))
+        tables.append(Table(model._record_table_name, tuple(columns), tuple(indexes), tuple(checks)))
     schema = Schema(tuple(tables))
     schema.validate()
     return schema

@@ -137,7 +137,8 @@ class _Constraint:
 def normalize_check(expression: str) -> str:
     """Remove insignificant outer parentheses and formatting from a check."""
     tokens = [
-        token for token in _CHECK_TOKENS.findall(expression)
+        token[1:-1] if re.fullmatch(r'"[a-z_][a-z0-9_$]*"', token) else token
+        for token in _CHECK_TOKENS.findall(expression)
         if not token.startswith(("--", "/*"))
     ]
     while len(tokens) > 2 and tokens[0] == "(" and tokens[-1] == ")":

@@ -1,7 +1,7 @@
 """Shared validation for data records and persistent tables."""
 
 from copy import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from inspect import isawaitable, iscoroutinefunction
 from typing import Any, get_origin
 
@@ -32,6 +32,13 @@ class ValidationError(ValueError):
     def __init__(self, errors: tuple[FieldError, ...]):
         self.errors = errors
         super().__init__("Record validation failed")
+
+
+def prefix_errors(path, error):
+    return ValidationError(tuple(
+        replace(item, field=f"{path}.{item.field}" if item.field is not None else path)
+        for item in error.errors
+    ))
 
 
 def _rule(stage, field, message=None):
@@ -76,8 +83,7 @@ def _constraint_error(name, field, value):
     return None
 
 
-def configure_validation(cls, metadata, *, automatic_key=None):
-    fields = {field.name: metadata[field.name] for field in attrs.fields(cls) if field.init}
+def validation_rules(cls, fields):
     members = {}
     for base in reversed(cls.__mro__):
         members.update(vars(base))
@@ -87,6 +93,12 @@ def configure_validation(cls, metadata, *, automatic_key=None):
             if (stage != "validate" or name is not None) and name not in fields:
                 raise TypeError(f"Unknown field {name!r} in @{stage} on {cls.__name__}")
             rules[stage].append((name, method, message))
+    return rules
+
+
+def configure_validation(cls, metadata, *, automatic_key=None):
+    fields = {field.name: metadata[field.name] for field in attrs.fields(cls) if field.init}
+    rules = validation_rules(cls, fields)
 
     async def prepare(self, *, prepared=None):
         values = {name: field_value(self, name) for name in fields}
@@ -110,6 +122,8 @@ def configure_validation(cls, metadata, *, automatic_key=None):
             if name in failed or (value is None and (field.nullable or name == automatic_key)):
                 continue
             error = _constraint_error(name, field, value)
+            if hasattr(field.type, "_value_components") and not isinstance(value, field.type):
+                error = FieldError(name, "type", f"Expected {field.type.__name__}")
             if error is not None:
                 errors.append(error)
                 failed.add(name)

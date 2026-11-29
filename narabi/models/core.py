@@ -20,6 +20,7 @@ from .timestamps import (
     PERSISTENCE_TIMESTAMPS, add_managed_datetimes, decode_datetime, encode_datetime, utc_now,
 )
 from .validation import ValidationError, configure_validation
+from .values import table_columns
 
 
 class _RelationProperty:
@@ -64,7 +65,7 @@ class _Table:
     def soft_delete(self):
         return attrs.evolve(self, soft_delete=True)
 
-    def __call__(self, model=None, *, name=None, timestamps=None, soft_delete=None):
+    def __call__(self, model=None, *, name=None, timestamps=None, soft_delete=None, columns=None):
         """Declare a persistent model."""
         timestamped = self._timestamps if timestamps is None else timestamps
         logical_deletion = self._soft_delete if soft_delete is None else soft_delete
@@ -72,6 +73,7 @@ class _Table:
         def decorate(cls):
             return _persistent(
                 cls, name, model_fields(cls), timestamps=timestamped, soft_delete=logical_deletion,
+                column_overrides=columns,
             )
 
         return decorate if model is None else decorate(model)
@@ -87,7 +89,7 @@ class _PersistenceState:
     original: dict
 
 
-def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False):
+def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False, column_overrides=None):
     timestamps = timestamps or "created_at" in getattr(cls, "_record_managed_fields", ())
     soft_delete = soft_delete or getattr(cls, "_record_soft_delete", False)
     managed_fields = (PERSISTENCE_TIMESTAMPS if timestamps else ()) + ((DELETED_AT,) if soft_delete else ())
@@ -115,10 +117,11 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False):
         name: ReferenceField(cls, name, metadata[name])
         for name in names if (Ref,) in metadata[name].markers
     }
-    columns = {name: f"{name}_id" if name in references else name for name in names}
-    if key in references or len(set(columns.values())) != len(columns):
-        raise TypeError(f"Conflicting reference columns on {cls.__qualname__}")
+    if key in references:
+        raise TypeError(f"{cls.__qualname__} cannot use a reference as its primary key")
+    columns, value_fields = table_columns(cls, names, metadata, references, column_overrides)
     cls._record_columns = columns
+    cls._record_value_fields = value_fields
     cls._record_references = references
     for name, reference in references.items():
         setattr(cls, name, reference)
@@ -194,7 +197,9 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False):
 
     @classmethod
     def from_row(cls, row, database):
-        values = dict(zip(names, row))
+        values = dict(zip(columns, row))
+        for name, mapping in value_fields.items():
+            values[name] = mapping.load(values)
         result = cls(**{
             alias: bool(values[name]) if metadata[name].type is bool and values[name] is not None else values[name]
             for name, alias in aliases.items()
@@ -294,24 +299,28 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False):
         if timestamps and state is not None:
             original["created_at"] = state.original["created_at"]
 
-        def parameters(fields):
-            return tuple(
-                encode_datetime(value, database.backend) if name in managed_fields else value
-                for name, value in fields.items()
-            )
+        def physical_values(fields):
+            parameters = {}
+            for name, value in fields.items():
+                if name in value_fields:
+                    parameters.update(value_fields[name].unpack(value, database.backend))
+                else:
+                    parameters[name] = encode_datetime(value, database.backend) if name in managed_fields else value
+            return parameters
 
         if state is None:
             if automatic and current_key is None:
                 del values[key]
-            if values:
-                insert_columns = ", ".join(identifier(columns[name]) for name in values)
-                markers = ", ".join([placeholder] * len(values))
+            bound = physical_values(values)
+            if bound:
+                insert_columns = ", ".join(identifier(columns[name]) for name in bound)
+                markers = ", ".join([placeholder] * len(bound))
                 insert = f"({insert_columns}) VALUES ({markers})"
             else:
                 insert = "DEFAULT VALUES"
             rows = await database.execute(
                 f"INSERT INTO {cls._record_table} {insert} RETURNING {primary}",
-                parameters(values), fetch=True,
+                tuple(bound.values()), fetch=True,
             )
             restore_on_rollback(self, database, state, getattr(self, key), previous_managed)
             apply_values(self, {key: rows[0][0]})
@@ -325,13 +334,14 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False):
                 or (name not in managed_fields and value != state.original[name])
             }
             if updates:
+                bound = physical_values(updates)
                 assignments = ", ".join(
-                    f"{identifier(columns[name])} = {placeholder}" for name in updates
+                    f"{identifier(columns[name])} = {placeholder}" for name in bound
                 )
                 affected = await database.execute(
                     f"UPDATE {cls._record_table} SET {assignments} "
                     f"WHERE {primary} = {placeholder}",
-                    (*parameters(updates), current_key),
+                    (*bound.values(), current_key),
                 )
             else:
                 affected = await database.execute(

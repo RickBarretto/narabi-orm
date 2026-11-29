@@ -18,6 +18,7 @@ from .migrations import (
 from .migrations.executor import _DataStep
 from .migrations.history import _load, _sources, pending_plan
 from .models.privacy import classifications
+from .models.values import VALUE_CHECK_PREFIX
 from .project import Project
 from .schema import generate_sql
 from .stubs import generate_stub
@@ -92,10 +93,10 @@ def _changes(project, rename, allow_drop_add):
         run(_replay(project)), schema_from_models(*models),
         renames=renames, allow_drop_add=allow_drop_add,
     )
-    # Checks and custom indexes are only expressible in the migration DSL.
+    # Preserve checks and custom indexes declared only in migrations.
     return tuple(
         change for change in changes
-        if change.kind != "drop_check" and (
+        if (change.kind != "drop_check" or change.before.startswith(VALUE_CHECK_PREFIX)) and (
             change.kind != "drop_index"
             or re.fullmatch(rf"{re.escape(change.table)}_idx_[0-9]+", change.before.name)
         )
