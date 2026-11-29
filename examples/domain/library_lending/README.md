@@ -58,7 +58,7 @@ Define this shell function in the example directory to run the CLI from source.
 
 ```sh
 narabi() {
-  uv sync --project ../../.. --no-install-project --extra sqlite &&
+  uv sync --project ../../.. --no-install-project --extra sqlite --extra console &&
     PYTHONPATH=../../.. uv run --project ../../.. --no-sync python -m narabi "$@"
 }
 ```

@@ -16,7 +16,7 @@ class CLITests(unittest.TestCase):
             def cli(*args, input=None, code=0):
                 process = subprocess.run(
                     [sys.executable, "-m", "narabi", *args], cwd=root, input=input,
-                    env={**os.environ, "PYTHONPATH": pythonpath},
+                    env={**os.environ, "PYTHONPATH": pythonpath, "IPYTHONDIR": str(root / "ipython")},
                     capture_output=True, text=True, timeout=15,
                 )
                 self.assertEqual(process.returncode, code, process.stdout + process.stderr)
@@ -54,7 +54,16 @@ class CLITests(unittest.TestCase):
             cli("seed")
             self.assertIn("Entry.title: Personal", cli("privacy", "inventory"))
             self.assertIn("connection check passed", cli("doctor"))
-            self.assertIn(">>> 1", cli("console", input="await Entry.count\n"))
+            self.assertIn("console-count 1", cli("console", input='print("console-count", await Entry.count)\n'))
+            sandbox_output = cli(
+                "console", "--sandbox", input=(
+                    'await Entry.create(title="sandbox row")\n'
+                    'await db.execute("SELECT * FROM missing_table")\n'
+                    'print("sandbox-count", await Entry.count)\n'
+                ),
+            )
+            self.assertIn("sandbox-count 2", sandbox_output)
+            self.assertIn("console-count 1", cli("console", input='print("console-count", await Entry.count)\n'))
             models.write_text(models.read_text().replace(
                 "    title: Personal[str]", "    title: Personal[str]\n    notes: str | None = None"
             ))

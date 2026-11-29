@@ -60,8 +60,12 @@ applied files. Pass a TOML schema path and `--dialect sqlite` to
 inside a transaction. Each invocation runs the function again. Use a migration
 `@seed` step for seed data that belongs in durable migration history.
 
-`narabi console` loads your models and the configured database as `db`.
-Enter expressions such as `await Book.count` at the prompt. `narabi doctor`
+Install `narabi-orm[console]` to use the IPython console. The `all` extra also
+includes it. `narabi console` loads the configured models and database as
+`db`. Enter expressions such as `await Book.count` or call `models()` to
+list the loaded models. Use `narabi console --sandbox` to try changes in a
+transaction that rolls back when you exit. Run database operations in the
+prompt task and let the console manage transaction boundaries. `narabi doctor`
 checks configuration, model discovery, and database connectivity.
 
 ## Declare data and persistent models

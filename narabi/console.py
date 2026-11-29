@@ -1,28 +1,102 @@
-"""Interactive Python input with a persistent async runner."""
+"""Optional IPython console and task-owned rollback sandbox."""
 
-from asyncio import Runner
-import ast
-from code import InteractiveConsole
-from inspect import isawaitable
+from asyncio import CancelledError, Queue, Runner, create_task, current_task, get_running_loop, shield
+from contextlib import nullcontext
+from pathlib import Path
+import sys
 
 
-class AsyncConsole(InteractiveConsole):
-    def __init__(self, namespace, runner):
-        super().__init__(namespace)
-        self.compile.compiler.flags |= ast.PyCF_ALLOW_TOP_LEVEL_AWAIT
+class _RollbackSandbox(Exception):
+    pass
+
+
+class _Sandbox:
+    def __init__(self, runner, database):
         self.runner = runner
+        self.database = database
 
-    def runcode(self, code):
+    async def _start(self):
+        self.commands = Queue()
+        ready = get_running_loop().create_future()
+        self.task = create_task(self._serve(ready))
         try:
-            result = eval(code, self.locals)
-            if isawaitable(result):
-                self.runner.run(result)
-        except SystemExit:
-            raise
+            await ready
         except BaseException:
-            self.showtraceback()
+            await self.task
+            raise
+
+    async def _serve(self, ready):
+        self.database._sandbox_owner = current_task()
+        try:
+            async with self.database.transaction():
+                ready.set_result(None)
+                while True:
+                    coroutine, response = await self.commands.get()
+                    try:
+                        async with self.database.transaction():
+                            result = await coroutine
+                            if getattr(result, "success", True) is False:
+                                raise _RollbackSandbox
+                    except _RollbackSandbox:
+                        response.set_result(result)
+                    except Exception as error:
+                        response.set_exception(error)
+                    else:
+                        response.set_result(result)
+        except BaseException as error:
+            if not ready.done():
+                ready.set_exception(error)
+            raise
+        finally:
+            self.database._sandbox_owner = None
+
+    def __enter__(self):
+        self.runner.run(self._start())
+        return self
+
+    async def _stop(self):
+        self.task.cancel()
+        try:
+            await self.task
+        except CancelledError:
+            pass
+
+    def __exit__(self, *_):
+        self.runner.run(self._stop())
+
+    async def _submit(self, coroutine):
+        response = get_running_loop().create_future()
+        self.commands.put_nowait((coroutine, response))
+        return await shield(response)
+
+    def __call__(self, coroutine):
+        return self.runner.run(self._submit(coroutine))
 
 
-def interact(namespace):
+def interact(project, database, *, sandbox=False):
+    try:
+        from IPython.terminal.embed import InteractiveShellEmbed
+    except ModuleNotFoundError as error:
+        if error.name != "IPython":
+            raise
+        raise ImportError("Install narabi-orm[console] to use the console") from error
+
+    discovered = project.models()
+    namespace = {
+        **{model.__name__: model for model in discovered},
+        "db": database,
+        "models": lambda: discovered,
+    }
+    label = Path(database.database).name if database.backend == "sqlite" else "configured PostgreSQL database"
+    header = f"Narabi console | {project.root} | {database.backend} | {label}"
+    if sandbox:
+        header += " | sandbox"
     with Runner() as runner:
-        AsyncConsole(namespace, runner).interact("Narabi console with top-level await")
+        scope = _Sandbox(runner, database) if sandbox else nullcontext(runner.run)
+        with scope as run_cell:
+            shell = InteractiveShellEmbed(
+                banner1="", exit_msg="", confirm_exit=False,
+                simple_prompt=not sys.stdin.isatty(),
+            )
+            shell.loop_runner = run_cell
+            shell(header=header, local_ns=namespace)
