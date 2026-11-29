@@ -1,0 +1,82 @@
+name: Publish to PyPI
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+
+  tests:
+    uses: ./.github/workflows/tests.yml
+
+  examples:
+    uses: ./.github/workflows/examples.yml
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+
+      - name: Validate release version
+        run: |
+          python - <<'PY'
+          import os
+          import tomllib
+          from pathlib import Path
+
+          version = tomllib.loads(Path('pyproject.toml').read_text())['project']['version']
+          tag = os.environ['GITHUB_REF_NAME']
+          if tag != f'v{version}':
+              raise SystemExit(f'Release tag {tag} must match v{version}')
+          PY
+
+      - name: Build distributions
+        run: uv build --no-sources
+
+      - name: Check distributions
+        run: uvx twine check dist/*
+
+      - name: Smoke-test installed wheel
+        run: |
+          uv venv --python 3.12 "$RUNNER_TEMP/narabi-smoke"
+          uv pip install --python "$RUNNER_TEMP/narabi-smoke/bin/python" dist/*.whl
+          cd "$RUNNER_TEMP"
+          narabi_bin="$RUNNER_TEMP/narabi-smoke/bin"
+          "$narabi_bin/python" -c 'import narabi'
+          "$narabi_bin/narabi" --help
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: distributions
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+
+    environment:
+      name: pypi
+      url: https://pypi.org/project/narabi-orm/
+
+    permissions:
+      id-token: write
+
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: distributions
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@release/v1
