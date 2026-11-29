@@ -26,12 +26,12 @@ class CLITests(unittest.TestCase):
             config = root / "pyproject.toml"
             self.assertIn("[tool.narabi]", config.read_text())
             config.write_text(config.read_text().replace(
-                "models = []", 'models = ["models"]\nseed = "models:seed"'
+                'models = ["models"]', 'models = ["models"]\nseed = "models:seed"'
             ))
-            models = root / "models.py"
+            models = root / "models" / "__init__.py"
             models.write_text(
                 "from narabi import Increment, Personal, Primary, table\n"
-                "@table\n"
+                '@table(name="entry")\n'
                 "class Entry:\n"
                 "    id: Primary[int] = Increment()\n"
                 "    title: Personal[str]\n"

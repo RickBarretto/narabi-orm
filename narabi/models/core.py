@@ -5,6 +5,7 @@ from copy import deepcopy
 
 import attrs
 
+from .inflection import table_name
 from ..database import Database, database_for, identifier
 from ..fields import Increment, Primary, Ref
 from ..fields.defaults import configure_defaults
@@ -126,7 +127,7 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False, co
     cls._record_references = references
     for name, reference in references.items():
         setattr(cls, name, reference)
-    cls._record_table_name = table if table is not None else cls.__name__.lower()
+    cls._record_table_name = table if table is not None else table_name(cls.__name__)
     cls._record_table = identifier(cls._record_table_name)
     cls._record_key = key
     primary = identifier(columns[key])

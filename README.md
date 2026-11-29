@@ -13,9 +13,9 @@ uv sync --extra sqlite
 uv run --extra sqlite narabi init
 ```
 
-Add the importable modules that declare your models to the configuration
-created by `narabi init`. Narabi looks for this section in the current directory
-and its parents. Existing `[tool.actum]` configurations still work.
+`narabi init` creates a `models` package and configures model discovery.
+Add your model modules to the configured list. Use `narabi init --config narabi.toml`
+to keep the same settings in a standalone file.
 
 ```toml
 [tool.narabi]
@@ -393,13 +393,13 @@ Run the example against a fresh database. The schema makes email addresses uniqu
 ## Database settings
 
 Python applications can use either `narabi.toml` or `pyproject.toml`.
-`Database.from_config()` checks for `narabi.toml` in the working directory
-first, then looks for `[tool.narabi]` in `pyproject.toml` there and in parent
-directories. Pass a file path to select it explicitly. Record operations
-without a database argument use the same lookup.
+`Database.from_config()` selects the nearest directory with Narabi configuration,
+preferring `narabi.toml` when both files are present there. Pass a path in Python
+or use `--database-config` on database commands to select it explicitly.
+Record operations without a database argument use the same lookup.
 
-The checkout's [narabi.toml](narabi.toml) defaults to `[dev]`, which uses a local SQLite file.
-To use `[prod]`, install `.[postgresql]`, set `DATABASE_URL` to your PostgreSQL
+The checkout's [narabi.toml](narabi.toml) defaults to `[profiles.dev]`, which uses a local SQLite file.
+To use `[profiles.prod]`, install `.[postgresql]`, set `DATABASE_URL` to your PostgreSQL
 connection string, and set `NARABI_ENV=prod`. Generate the PostgreSQL schema
 with `--dialect postgresql` and apply it with `psql`. Either profile can use
 either backend. SQLite paths are relative to the settings file.
