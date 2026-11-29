@@ -5,10 +5,27 @@ build-backend = "hatchling.build"
 [project]
 name = "narabi-orm"
 version = "0.1.0"
+description = "An asynchronous Active Record ORM for Python."
+readme = "README.md"
+keywords = ["orm", "active-record", "async", "sqlite", "postgresql"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Framework :: AsyncIO",
+    "Topic :: Database",
+    "Typing :: Typed",
+]
 requires-python = ">=3.12"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 dependencies = ["attrs>=23.2", "cattrs>=24.1", "cyclopts>=4,<5"]
+
+[project.urls]
+Homepage = "https://github.com/RickBarretto/narabi-orm"
+Documentation = "https://github.com/RickBarretto/narabi-orm/tree/main/docs"
+Repository = "https://github.com/RickBarretto/narabi-orm"
+Issues = "https://github.com/RickBarretto/narabi-orm/issues"
 
 [project.scripts]
 narabi = "narabi.cli:main"
