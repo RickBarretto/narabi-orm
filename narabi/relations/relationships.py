@@ -99,14 +99,17 @@ def belongs_to(method=None, *, via=None):
     """Fill in an empty method annotated with its related record."""
 
     def decorate(method):
-        @wraps(method)
-        async def fetch(self, *, db=None):
-            hint = get_type_hints(method)["return"]
+        def resolve(owner):
+            hint = get_type_hints(method, localns=model_namespace(owner))["return"]
             targets = [target for target in get_args(hint) if target is not type(None)]
             target = targets[0] if len(targets) == 1 else hint
             if not hasattr(target, "_record_key"):
                 raise TypeError("A belongs_to method must return a record type")
-            field = via or relationship_field(target, type(self))
+            return target, via or relationship_field(target, owner)
+
+        @wraps(method)
+        async def fetch(self, *, db=None):
+            target, field = resolve(type(self))
             value = field_value(self, field)
             if value is None:
                 return None
@@ -114,6 +117,25 @@ def belongs_to(method=None, *, via=None):
             return await target.find(value, db=database)
 
         fetch._record_relationship = True
+        fetch._record_join = resolve
         return fetch
 
     return decorate if method is None else decorate(method)
+
+
+def describe_join(model, name):
+    """Resolve the target and the fields on both sides of a direct association."""
+    from inspect import getattr_static
+
+    descriptor = getattr_static(model, name, None)
+    reference = reference_for(model, name)
+    if reference is not None and descriptor is reference:
+        target = reference.target()
+        return target, reference.name, target._record_key
+    if isinstance(descriptor, HasMany):
+        _, target = descriptor.signature(model)
+        return target, model._record_key, descriptor._field(model, target)
+    if resolver := getattr(descriptor, "_record_join", None):
+        target, field = resolver(model)
+        return target, field, target._record_key
+    raise ValueError(f"Unknown relationship {model.__name__}.{name}")

@@ -515,6 +515,31 @@ class UserEmail:
 emails = await User.where(active=True).order_by(it.id)[:10].select(UserEmail)
 ```
 
+Join direct associations when related fields need to participate in a query.
+Use a qualified expression such as `it.author.name` for a joined field.
+`join()` uses an inner join by default. Pass `kind="left"` to keep rows
+without a match. A join can return the same model once for each matching
+related row. Use `include()` to preload associations.
+
+```python
+from narabi.query import count, sum
+
+books = await Book.all.join("author").where(it.author.name == "Ursula Le Guin")
+
+catalog = await (
+    Author.all.join("books", kind="left")
+    .group_by(it.id, it.name)
+    .having(count(it.books.id) >= 2)
+    .order_by(-count(it.books.id))
+    .rows(author=it.name, books=count(it.books.id), pages=sum(it.books.pages))
+)
+```
+
+`rows()` returns dictionaries keyed by the names you pass. In a grouped
+query, each selected field must be grouped or passed to an aggregate.
+`count()` counts result rows, while `count(it.books.id)` counts only
+non-null values and can return zero for an unmatched left join.
+
 Use `await User.count` and `await User.exists` for table-wide checks.
 The same properties work on filtered or sliced relations, and `.count()`
 remains available. Use `await User.avg(it.age)` and `await User.sum(it.age)`

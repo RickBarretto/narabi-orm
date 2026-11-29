@@ -10,7 +10,7 @@ from ..database import Database, default_database, identifier
 from ..models.serialization import from_values
 from ..models.timestamps import encode_datetime
 from ..relations.references import cached_relationship, clear_relationship_cache, reference_for
-from .expressions import Descending, Field, Predicate, compile_predicate
+from .expressions import Aggregate, Descending, Field, Operand, Predicate, _as_field, compile_predicate
 from .scopes import Scope
 
 if TYPE_CHECKING:
@@ -42,13 +42,22 @@ class _Association:
 
 
 @attrs.frozen
+class _Join:
+    name: str
+    target: type
+    source_field: str
+    target_field: str
+    kind: str
+
+
+@attrs.frozen
 class Relation(Generic[T]):
     """An immutable query that fetches rows when awaited."""
 
     model: type[T]
     database: Database | None = None
     filters: tuple[tuple[str, object], ...] = ()
-    ordering: tuple[str, bool] | None = None
+    ordering: tuple[Operand, bool] | None = None
     maximum: int | None = None
     offset: int = 0
     expressions: tuple[Predicate, ...] = ()
@@ -56,6 +65,9 @@ class Relation(Generic[T]):
     _membership: tuple[str, tuple[object, ...]] | None = attrs.field(default=None, repr=False, kw_only=True)
     _includes: tuple["Include", ...] = ()
     _show_deleted: bool = False
+    _joins: tuple[_Join, ...] = ()
+    _groups: tuple[str, ...] = ()
+    _having: tuple[Predicate, ...] = ()
 
     @property
     def with_deleted(self) -> Self:
@@ -76,7 +88,8 @@ class Relation(Generic[T]):
     def _prefetched_collection(self) -> tuple[T, ...] | None:
         association = self._association
         if association is None or (
-            self._includes or self._show_deleted or self.expressions or self.ordering is not None
+            self._includes or self._joins or self._groups or self._show_deleted
+            or self.expressions or self.ordering is not None
             or self.maximum is not None or self.offset
             or self.filters != ((association.field, association.key),)
         ):
@@ -113,16 +126,55 @@ class Relation(Generic[T]):
                 break
         raise AttributeError(name)
 
-    def _field(self, name):
-        columns = self.model._record_columns
+    def join(self, *names: str, kind: str = "inner") -> Self:
+        """Join direct associations so their fields can be used in queries."""
+        from ..relations.relationships import describe_join
+
+        if kind not in ("inner", "left"):
+            raise ValueError("Join kind must be 'inner' or 'left'")
+        joins = {join.name: join for join in self._joins}
+        for name in names:
+            if not isinstance(name, str):
+                raise TypeError("join() expects relationship names")
+            if name in joins:
+                if joins[name].kind != kind:
+                    raise ValueError(f"Conflicting join kinds for {name!r}")
+                continue
+            joins[name] = _Join(name, *describe_join(self.model, name), kind)
+        return attrs.evolve(self, joins=tuple(joins.values()))
+
+    def _field_owner(self, path):
+        association, dot, name = path.partition(".")
+        if not dot:
+            return self.model, path, "_narabi_root" if self._joins else None
+        for index, join in enumerate(self._joins):
+            if join.name == association:
+                return join.target, name, f"_narabi_join_{index}"
+        raise ValueError(f"Unknown joined association: {association}")
+
+    def _field(self, path):
+        model, name, alias = self._field_owner(path)
+        columns = model._record_columns
         if name in columns:
-            return identifier(columns[name])
-        if name in columns.values():
-            return identifier(name)
-        raise ValueError(f"Unknown field: {name}")
+            name = columns[name]
+        elif name not in columns.values():
+            raise ValueError(f"Unknown field: {path}")
+        column = identifier(name)
+        return f"{identifier(alias)}.{column}" if alias else column
+
+    def _operand(self, operand: Operand, *, aggregates: bool = False) -> str:
+        if isinstance(operand, Field):
+            return self._field(operand._path)
+        if isinstance(operand, Aggregate) and aggregates:
+            if operand._function not in ("COUNT", "SUM", "AVG"):
+                raise ValueError("Unknown aggregate function")
+            column = self._field(operand._field._path) if operand._field is not None else "*"
+            return f"{operand._function}({column})"
+        raise ValueError("Aggregate expressions require rows(), grouped ordering, or HAVING")
 
     def _field_value(self, name, value):
-        reference = reference_for(self.model, name)
+        model, name, _ = self._field_owner(name)
+        reference = reference_for(model, name)
         return reference.key(value) if reference is not None else value
 
     def where(self, *predicates: Predicate, **values: object) -> Self:
@@ -137,12 +189,27 @@ class Relation(Generic[T]):
             expressions=self.expressions + predicates,
         )
 
-    def order_by(self, name: str | Field | Descending, *, descending: bool = False) -> Self:
+    def order_by(self, name: str | Field | Aggregate | Descending, *, descending: bool = False) -> Self:
         if isinstance(name, Descending):
             name, descending = name.field, True
-        if isinstance(name, Field):
-            name = name.name
-        return attrs.evolve(self, ordering=(self._field(name), descending))
+        operand = Field(name) if isinstance(name, str) else name
+        self._operand(operand, aggregates=True)
+        return attrs.evolve(self, ordering=(operand, descending))
+
+    def group_by(self, *fields: str | Field) -> Self:
+        """Group rows by the given fields."""
+        groups = (*self._groups, *(_as_field(field)._path for field in fields))
+        for name in groups:
+            self._field(name)
+        return attrs.evolve(self, groups=tuple(dict.fromkeys(groups)))
+
+    def having(self, *predicates: Predicate) -> Self:
+        """Filter groups after aggregation."""
+        if not self._groups:
+            raise ValueError("having() requires group_by()")
+        if any(not isinstance(predicate, Predicate) for predicate in predicates):
+            raise TypeError("having() expects query predicates")
+        return attrs.evolve(self, having=self._having + predicates)
 
     def limit(self, amount: int) -> Self:
         if type(amount) is not int or amount < 0:
@@ -165,10 +232,22 @@ class Relation(Generic[T]):
         maximum = None if stop is None else max(0, stop - start)
         return attrs.evolve(self, offset=self.offset + start, maximum=maximum)
 
-    def _select(self, database: Database, columns: str | None = None):
+    def _select(self, database: Database, columns: str | None = None, *, aggregate_rows=False):
         if columns is None:
-            columns = ", ".join(map(identifier, self.model._record_columns.values()))
+            columns = ", ".join(map(self._field, self.model._record_columns))
         sql = f"SELECT {columns} FROM {self.model._record_table}"
+        if self._joins:
+            sql += ' AS "_narabi_root"'
+        join_keys = []
+        for index, join in enumerate(self._joins):
+            alias = identifier(f"_narabi_join_{index}")
+            source = self._field(join.source_field)
+            target = self._field(f"{join.name}.{join.target_field}")
+            condition = f"{source} = {target}"
+            if getattr(join.target, "_record_soft_delete", False) and not self._show_deleted:
+                condition += f" AND {self._field(f'{join.name}.deleted_at')} IS NULL"
+            sql += f" {join.kind.upper()} JOIN {join.target._record_table} AS {alias} ON {condition}"
+            join_keys.append(self._field(f"{join.name}.{join.target._record_key}"))
         params = []
 
         def bind(value):
@@ -177,7 +256,8 @@ class Relation(Generic[T]):
 
         def field_parameter(name, value):
             value = self._field_value(name, value)
-            if name in self.model._record_managed_fields:
+            model, field, _ = self._field_owner(name)
+            if field in model._record_managed_fields:
                 value = encode_datetime(value, database.backend)
             return value
 
@@ -187,7 +267,7 @@ class Relation(Generic[T]):
             for name, value in self.filters
         ]
         predicates.extend(
-            compile_predicate(expression, self._field, bind, database.backend, field_parameter)
+            compile_predicate(expression, self._operand, bind, database.backend, field_parameter)
             for expression in self.expressions
         )
         if self._membership is not None:
@@ -198,11 +278,29 @@ class Relation(Generic[T]):
             predicates.append(f"{self._field('deleted_at')} IS NULL")
         if predicates:
             sql += " WHERE " + " AND ".join(predicates)
-        primary = identifier(self.model._record_key)
-        name, descending = self.ordering if self.ordering is not None else (primary, False)
-        sql += f" ORDER BY {name}" + (" DESC" if descending else " ASC")
-        if name != primary:
-            sql += f", {primary} ASC"
+        group_columns = tuple(dict.fromkeys(map(self._field, self._groups)))
+        if group_columns:
+            sql += " GROUP BY " + ", ".join(group_columns)
+        if self._having:
+            sql += " HAVING " + " AND ".join(
+                compile_predicate(expression, self._group_operand, bind, database.backend, field_parameter)
+                for expression in self._having
+            )
+        ordering = []
+        explicit = None
+        if self.ordering is not None:
+            operand, descending = self.ordering
+            if group_columns or aggregate_rows:
+                explicit = self._group_operand(operand)
+            else:
+                explicit = self._operand(operand)
+            ordering.append(f"{explicit} " + ("DESC" if descending else "ASC"))
+        defaults = group_columns
+        if not group_columns and not aggregate_rows:
+            defaults = (self._field(self.model._record_key), *join_keys)
+        ordering.extend(f"{name} ASC" for name in defaults if name != explicit)
+        if ordering:
+            sql += " ORDER BY " + ", ".join(ordering)
         if self.maximum is not None:
             sql += f" LIMIT {database.placeholder}"
             params.append(self.maximum)
@@ -213,10 +311,18 @@ class Relation(Generic[T]):
             params.append(self.offset)
         return sql, params
 
+    def _group_operand(self, operand: Operand) -> str:
+        sql = self._operand(operand, aggregates=True)
+        if isinstance(operand, Field) and sql not in map(self._field, self._groups):
+            raise ValueError(f"Field must appear in group_by(): {operand._path}")
+        return sql
+
     def __await__(self) -> Generator[Any, None, list[T]]:
         return self.all().__await__()
 
     async def all(self) -> list[T]:
+        if self._groups:
+            raise ValueError("Use rows() to fetch grouped results")
         if self._unbound:
             return []
         prefetched = self._prefetched_collection()
@@ -232,6 +338,8 @@ class Relation(Generic[T]):
 
     async def select(self, target: type[P]) -> list[P]:
         """Fetch just the columns declared by a data record."""
+        if self._groups:
+            raise ValueError("Use rows() to fetch grouped results")
         if not isinstance(target, type) or "_record_metadata" not in vars(target) or hasattr(target, "_record_key"):
             raise TypeError("select() expects a non-persistent @record class")
         names = tuple(field.name for field in attrs.fields(target) if field.init)
@@ -242,6 +350,21 @@ class Relation(Generic[T]):
         sql, params = self._select(database, columns)
         rows = await database.execute(sql, params, fetch=True)
         return [from_values(target, dict(zip(names, row))) for row in rows]
+
+    async def rows(self, **expressions: str | Field | Aggregate) -> list[dict[str, Any]]:
+        """Fetch named SQL expressions as dictionaries."""
+        if not expressions:
+            raise ValueError("rows() requires at least one named expression")
+        operands = tuple(Field(value) if isinstance(value, str) else value for value in expressions.values())
+        aggregate_rows = any(isinstance(operand, Aggregate) for operand in operands)
+        render = self._group_operand if self._groups or aggregate_rows else self._operand
+        columns = ", ".join(map(render, operands))
+        if self._unbound:
+            return []
+        database = self.database if self.database is not None else default_database()
+        sql, params = self._select(database, columns, aggregate_rows=aggregate_rows)
+        rows = await database.execute(sql, params, fetch=True)
+        return [dict(zip(expressions, row)) for row in rows]
 
     async def first(self) -> T | None:
         prefetched = self._prefetched_collection()
@@ -274,17 +397,27 @@ class Relation(Generic[T]):
         return bool(rows[0][0])
 
     async def avg(self, field: str | Field) -> float | Decimal | None:
-        column = self._field(field.name if isinstance(field, Field) else field)
-        return await self._aggregate(f"AVG({column})", column)
+        if self._groups:
+            raise ValueError("Use rows() to fetch grouped aggregates")
+        column = self._field(_as_field(field)._path)
+        return await self._aggregate("AVG", column)
 
     async def sum(self, field: str | Field) -> int | float | Decimal | None:
-        column = self._field(field.name if isinstance(field, Field) else field)
-        return await self._aggregate(f"SUM({column})", column)
+        if self._groups:
+            raise ValueError("Use rows() to fetch grouped aggregates")
+        column = self._field(_as_field(field)._path)
+        return await self._aggregate("SUM", column)
 
     async def _aggregate(self, expression: str, column: str = "1") -> Any:
         if self._unbound:
             return None
         database = self.database if self.database is not None else default_database()
+        if column != "1":
+            if self._joins:
+                column += ' AS "_narabi_value"'
+                expression = f'{expression}("_narabi_value")'
+            else:
+                expression = f"{expression}({column})"
         sql, params = self._select(database, column)
         rows = await database.execute(
             f"SELECT {expression} FROM ({sql}) AS records", params, fetch=True,

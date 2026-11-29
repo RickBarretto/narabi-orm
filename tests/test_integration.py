@@ -8,8 +8,9 @@ import unittest
 from unittest.mock import patch
 
 from examples.toml_schema.app import Post, User
-from narabi import Database, belongs_to, has_many, it, record, table
+from narabi import Database, Ref, Relation, belongs_to, has_many, it, record, table
 from narabi.fields import Primary
+from narabi.query import avg, count, sum
 from narabi.schema import generate_sql
 
 
@@ -70,6 +71,55 @@ class UserSummary:
 
 
 class IntegrationTests(unittest.IsolatedAsyncioTestCase):
+    async def exercise_joins(self, db):
+        @table(name="join_authors")
+        class Author:
+            id: Primary[int]
+            name: str
+
+            @has_many(via="author")
+            def books(self) -> Relation["Book"]:
+                pass
+
+        @table.soft_delete(name="join_books")
+        class Book:
+            id: Primary[int]
+            author: Ref[Author]
+            pages: int
+
+        timestamp = "TIMESTAMPTZ" if db.backend == "postgresql" else "TEXT"
+        await db.execute("CREATE TABLE join_authors (id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
+        await db.execute(
+            "CREATE TABLE join_books (id INTEGER PRIMARY KEY, author_id INTEGER NOT NULL "
+            f"REFERENCES join_authors (id), pages INTEGER NOT NULL, deleted_at {timestamp})"
+        )
+        ada = await Author.create(id=1, name="Ada's books", db=db)
+        await Author.create(id=2, name="No visible books", db=db)
+        first = await Book.create(id=1, author=ada, pages=100, db=db)
+        second = await Book.create(id=2, author=ada, pages=200, db=db)
+        deleted = await Book.create(id=3, author=2, pages=100, db=db)
+        await deleted.delete()
+
+        books = Book.where(db=db).join("author").where(it.author.name == ada.name)
+        loaded = await books.include("author")
+        self.assertEqual(loaded, [first, second])
+        self.assertEqual(await loaded[0].author, ada)
+        self.assertEqual(await books.sum(it.author.id), 2)
+        self.assertEqual(await books.order_by(-it.author.name)[1:], [second])
+
+        authors = Author.where(db=db).join("books", kind="left")
+        self.assertEqual(await authors.where(it.books.id.is_null()).rows(name=it.name), [
+            {"name": "No visible books"},
+        ])
+        self.assertEqual(await authors.with_deleted.where(it.books.id.is_null()).count, 0)
+        grouped = authors.group_by(it.name).having(count(it.books.id) >= 1)
+        self.assertEqual(await grouped.count, 1)
+        self.assertTrue(await grouped.exists)
+        self.assertEqual(await grouped.order_by(-count(it.books.id)).rows(
+            name=it.name, books=count(it.books.id), pages=sum(it.books.pages), average=avg(it.books.pages),
+        ), [{"name": ada.name, "books": 2, "pages": 300, "average": 150}])
+        self.assertEqual(await books.rows(total=count()), [{"total": 2}])
+
     async def exercise_backend(self, database):
         async with database.transaction():
             for statement in generate_sql(SCHEMA, database.backend).split(";"):
@@ -103,6 +153,8 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         loaded = await User.where(db=database, id=user.id).include("posts").first()
         self.assertEqual(await loaded.posts(), [post])
         self.assertEqual(await post.user(), user)
+        self.assertEqual(await Post.where(db=database).join("user").where(it.user.email == user.email), [post])
+        await self.exercise_joins(database)
         self.assertTrue(await post.delete())
 
         rolled_back = User(email="rollback@example.com")

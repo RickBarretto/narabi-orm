@@ -24,10 +24,7 @@ def _combine(left, operator, right):
     return _Boolean(left, operator, right)
 
 
-@dataclass(frozen=True, eq=False)
-class Field(Predicate):
-    name: str
-
+class Operand(Predicate):
     def __eq__(self, value: object) -> Predicate:
         return _Comparison(self, "=", value)
 
@@ -55,20 +52,59 @@ class Field(Predicate):
     def is_not_null(self) -> Predicate:
         return _Comparison(self, "<>", None)
 
+
+@dataclass(frozen=True, eq=False)
+class Field(Operand):
+    _path: str
+
+    def __getattr__(self, name: str) -> "Field":
+        if name.startswith("__"):
+            raise AttributeError(name)
+        return Field(f"{self._path}.{name}")
+
     def contains(self, text: str) -> Predicate:
         if not isinstance(text, str):
             raise TypeError("contains() expects a string")
         return _Contains(self, text)
 
 
+@dataclass(frozen=True, eq=False)
+class Aggregate(Operand):
+    _function: str
+    _field: Field | None
+
+
+def count(field: str | Field | None = None) -> Aggregate:
+    """Count rows, or non-null values of a field."""
+    return Aggregate("COUNT", None if field is None else _as_field(field))
+
+
+def sum(field: str | Field) -> Aggregate:
+    """Sum the non-null values of a field."""
+    return Aggregate("SUM", _as_field(field))
+
+
+def avg(field: str | Field) -> Aggregate:
+    """Average the non-null values of a field."""
+    return Aggregate("AVG", _as_field(field))
+
+
+def _as_field(field: str | Field) -> Field:
+    if isinstance(field, str):
+        return Field(field)
+    if isinstance(field, Field):
+        return field
+    raise TypeError("Expected a field name or expression")
+
+
 @dataclass(frozen=True)
 class Descending:
-    field: Field
+    field: Operand
 
 
 @dataclass(frozen=True, eq=False)
 class _Comparison(Predicate):
-    field: Field
+    field: Operand
     operator: str
     value: object
 
@@ -105,30 +141,30 @@ it = _Fields()
 
 def compile_predicate(
     predicate: Predicate,
-    column: Callable[[str], str],
+    column: Callable[[Operand], str],
     bind: Callable[[object], str],
     backend: str,
     field_value: Callable[[str, object], object],
 ) -> str:
     def compile_node(node):
         match node:
-            case Field(name):
-                return column(name)
-            case _Comparison(Field(name), operator, value):
-                left = column(name)
-                if not isinstance(value, Field):
-                    value = field_value(name, value)
+            case Operand():
+                return column(node)
+            case _Comparison(operand, operator, value):
+                left = column(operand)
+                if isinstance(operand, Field) and not isinstance(value, Operand):
+                    value = field_value(operand._path, value)
                 if value is None:
                     if operator == "=":
                         return f"{left} IS NULL"
                     if operator == "<>":
                         return f"{left} IS NOT NULL"
                     raise ValueError("Null comparisons require equality or inequality")
-                right = column(value.name) if isinstance(value, Field) else bind(value)
+                right = column(value) if isinstance(value, Operand) else bind(value)
                 return f"{left} {operator} {right}"
-            case _Contains(Field(name), text):
+            case _Contains(field, text):
                 function = "INSTR" if backend == "sqlite" else "STRPOS"
-                return f"{function}({column(name)}, {bind(text)}) > 0"
+                return f"{function}({column(field)}, {bind(text)}) > 0"
             case _Boolean(left, operator, right):
                 return f"({compile_node(left)} {operator} {compile_node(right)})"
             case _Not(operand):
