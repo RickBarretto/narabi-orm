@@ -1,5 +1,7 @@
 # Build a bookstore API with Flask
 
+[Back](fastapi.md) · [Summary](README.md) · [Next](comparisons.md)
+
 Complete the [bookstore tutorial](tutorial.md) first. From the bookstore directory, add Flask with coroutine view support.
 
 ```sh
@@ -46,3 +48,5 @@ curl http://127.0.0.1:5000/books/2
 Use the returned ID in place of `2` if it differs. Expect HTTP 201 on create, HTTP 200 on read, and HTTP 404 for an unknown ID.
 
 Under WSGI, Flask runs an async view in a request-specific event loop. Keep this setup on direct connections with `pool` omitted or `false`. Narabi uses the configured database and acquires and releases connections within each standalone operation. [Flask async documentation](https://flask.palletsprojects.com/en/stable/async-await/)
+
+[Back](fastapi.md) · [Summary](README.md) · [Next](comparisons.md)

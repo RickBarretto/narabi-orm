@@ -1,5 +1,7 @@
 # Build a bookstore API with FastAPI
 
+[Back](guides.md) · [Summary](README.md) · [Next](flask.md)
+
 Complete the [bookstore tutorial](tutorial.md) first and stay in the bookstore directory. Narabi uses the database configured for the project. FastAPI uses an explicit response schema.
 
 ```sh
@@ -51,7 +53,7 @@ Use the returned ID in place of `2` if it differs. Expect HTTP 201 on create, HT
 
 ## Run it with pooled PostgreSQL
 
-Run `uv add "${checkout}[sqlite,console,postgres]"` from the bookstore directory to add PostgreSQL support. Replace the generated database section in `pyproject.toml` with the following and set `DATABASE_URL` in the server environment to the connection string for a fresh PostgreSQL database.
+Run `uv add 'narabi-orm[sqlite,console,postgres]'` from the bookstore directory to add PostgreSQL support. Replace the generated database section in `pyproject.toml` with the following and set `DATABASE_URL` in the server environment to the connection string for a fresh PostgreSQL database.
 
 ```toml
 [tool.narabi.database]
@@ -86,3 +88,5 @@ app = FastAPI(lifespan=lifespan)
 Run `uv run narabi migrate` as a deployment step, then restart the app.
 Each worker opens its pool before accepting requests and closes it on
 shutdown. [FastAPI lifespan documentation](https://fastapi.tiangolo.com/advanced/events/)
+
+[Back](guides.md) · [Summary](README.md) · [Next](flask.md)

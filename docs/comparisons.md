@@ -1,15 +1,19 @@
 # Compare persistence workflows
 
+[Back](flask.md) · [Summary](README.md) · [Next](architecture.md)
+
 A bookstore needs to insert a book, find it, and place related writes in one
 transaction. Each library below can do that. The examples use a migrated
 table and an already configured database or session factory.
 
 ## Narabi
 
+This example uses a scaffolded project, where Narabi infers `books` from `Book`.
+
 ```python
 from narabi import Increment, Primary, table
 
-@table(name="books")
+@table
 class Book:
     id: Primary[int] = Increment()
     title: str
@@ -84,3 +88,5 @@ objects and decides when to flush changes. SQLAlchemy fits projects that
 want flexible mappings, explicit SQL expression composition, and control
 over unit-of-work behavior. It provides a separate async session API.
 [Session Basics](https://docs.sqlalchemy.org/en/20/orm/session_basics.html) · [Async ORM](https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html)
+
+[Back](flask.md) · [Summary](README.md) · [Next](architecture.md)

@@ -5,7 +5,7 @@ Narabi is an async Active Record library for Python. Declare a model with ordina
 ```python
 from narabi import Increment, Primary, table
 
-@table(name="books")
+@table
 class Book:
     id: Primary[int] = Increment()
     title: str
@@ -14,7 +14,7 @@ book = await Book.create(title="A Wizard of Earthsea")
 saved = await Book.require(book.id)
 ```
 
-The example assumes a configured database and a migrated `books` table. The [bookstore tutorial](docs/tutorial.md) builds both from a clean directory.
+The example assumes a project scaffolded with `narabi init` and a migrated `books` table. Narabi infers `books` from `Book`. The [bookstore tutorial](docs/tutorial.md) builds both from a clean directory.
 
 ## Privacy belongs in the model
 

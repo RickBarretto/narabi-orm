@@ -1,5 +1,7 @@
 # How-to guides
 
+[Back](tutorial/08-console.md) · [Summary](README.md) · [Next](fastapi.md)
+
 Start with the [bookstore tutorial](tutorial.md) if you are setting up a project for the first time.
 
 ## Configure a database
@@ -25,10 +27,70 @@ start at the configuration file's directory. `Database.from_config()`
 searches the current directory and its parents, preferring the standalone
 file when both declare Narabi in the same directory.
 
-To select the production profile, use `Database.from_config(profile="prod")`
-or `narabi doctor --profile prod`. You can set `NARABI_ENV=prod` for the
+Set `DATABASE_URL` for a PostgreSQL database you can use for this example, then
+run `uv run narabi doctor --profile prod`. The diagnostic reports the
+PostgreSQL backend while keeping the connection string out of its output.
+Run `uv run narabi doctor` without the profile to use the configured default
+SQLite database, assuming `NARABI_ENV` is unset. In Python, use
+`Database.from_config(profile="prod")` when you need an explicit handle. You can set `NARABI_ENV=prod` for the
 process. For a config file elsewhere, pass its path to `from_config()` or
 use `--database-config PATH` on database commands.
+
+## Customize table names
+
+Start with a project using `table_inflection = true`. Add one irregular noun,
+an uncountable noun, and two acronyms to your naming configuration.
+
+In `narabi.toml`:
+
+```toml
+table_inflection = true
+
+[inflections]
+uncountable = ["merchandise"]
+acronyms = ["API", "HTTP"]
+
+[inflections.irregular]
+matrix = "matrices"
+```
+
+In `pyproject.toml`, put `table_inflection = true` in the existing
+`[tool.narabi]` section and use these tables:
+
+```toml
+[tool.narabi.inflections]
+uncountable = ["merchandise"]
+acronyms = ["API", "HTTP"]
+
+[tool.narabi.inflections.irregular]
+matrix = "matrices"
+```
+
+Add three temporary declarations to a configured model module.
+
+```python
+from narabi import Increment, Primary, table
+
+@table
+class Matrix:
+    id: Primary[int] = Increment()
+
+@table
+class Merchandise:
+    id: Primary[int] = Increment()
+
+@table
+class APIHTTPKey:
+    id: Primary[int] = Increment()
+```
+
+Run `uv run narabi schema --from-models`. Look for `matrices`,
+`merchandise`, and `api_http_keys`. Irregular rules apply to the final
+word, uncountable nouns stay unchanged, and acronyms help separate adjacent
+capitalized terms. If a model already maps to an existing table, keep its
+mapping with an explicit name such as `@table(name="catalog_items")`.
+A convention change affects the mapping and does not rename a live table.
+Remove the temporary models when you finish inspecting the output.
 
 ## Pool PostgreSQL connections
 
@@ -59,6 +121,24 @@ the [FastAPI lifespan example](fastapi.md#run-it-with-pooled-postgresql).
 
 Use `narabi schema --dialect postgresql` to view SQL reconstructed from migrations without opening a database. `narabi schema --from-models` previews the current declarations, and `narabi schema load-models` initializes an empty schema without recording migration history. For a structural migration baseline, use `narabi schema dump PATH` and `narabi schema load PATH`. Snapshot load verifies the configured migration prefix and records its baseline. Later migrations can roll back to that boundary. Baselines containing seed, transform, or verify steps are rejected.
 
+### Preview before applying
+
+In a bookstore with a new model declaration, run
+`uv run narabi migration create add_books`, open the generated file, then
+run `uv run narabi migrate --dry-run`. The dry run reports pending
+operations. Run `uv run narabi migrate` to execute them and record their
+history. You can compare `uv run narabi history` before and after to see
+when the history entry appears.
+
+### Diagnose a difference
+
+Run `uv run narabi status` against the configured database. A pending file
+means a migration is available. A drift report means the live schema differs
+from the schema expected at the applied boundary. Check your database
+selection with `uv run narabi doctor` and review the migration history
+before changing the target. Editing an already applied file changes its
+checksum and prevents Narabi from verifying that boundary.
+
 ## Privacy and serialization
 
 Declare `Personal[T]` for identifying data and `Sensitive[T]` for values
@@ -75,6 +155,13 @@ redacted, while application-written log messages can still reveal values.
 Put classified records in configured model modules and run
 `narabi privacy inventory`. The command inspects model declarations and
 reports the model, field, and markers without querying records.
+
+For a bookstore contact, compare `contact.to_dict()` with
+`PublicCustomer.from_record(contact).to_dict()`. The first includes
+the personal email and omits the private token. The second includes just
+the display name declared on the public projection. Use
+`contact.to_dict(include_private=True)` only when the receiving code
+should have access to the token. See the [customer example](tutorial/07-privacy.md).
 
 ## Test with SQLite
 
@@ -93,3 +180,5 @@ Run `narabi console --sandbox` to keep writes visible across cells and roll
 them back when the session ends. A failed cell rolls back to its savepoint.
 Run operations on the selected database in the prompt task and let the
 console manage transaction boundaries. Use `exit()` when you are done.
+
+[Back](tutorial/08-console.md) · [Summary](README.md) · [Next](fastapi.md)
