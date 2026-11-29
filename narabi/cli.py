@@ -33,19 +33,36 @@ app.command(privacy)
 
 
 @app.command
-def init():
-    """Add Narabi configuration and create the migration directory."""
-    path = Path("pyproject.toml")
-    with path.open("a+b") as file:
-        file.seek(0)
-        content = file.read().decode()
-        tools = tomllib.loads(content).get("tool", {})
-        if "narabi" not in tools:
-            file.write(("\n\n" if content else "").encode())
-            file.write(b'[tool.narabi]\nmodels = []\nmigrations = "migrations"\n\n'
-                       b'[tool.narabi.database]\nbackend = "sqlite"\npath = "narabi.sqlite3"\n')
-    Project.load().migration_dir.mkdir(parents=True, exist_ok=True)
-    print("Narabi configuration is ready in pyproject.toml.")
+def init(*, config: Path | None = None):
+    """Configure Narabi and scaffold a model package."""
+    path = config or (Path("narabi.toml") if Path("narabi.toml").exists() else Path("pyproject.toml"))
+    content = path.read_text() if path.exists() else ""
+    parsed = tomllib.loads(content)
+    project_file = path.name == "pyproject.toml"
+    configured = "narabi" in parsed.get("tool", {}) if project_file else bool(parsed)
+    if not configured:
+        package = path.parent / "models"
+        if not (path.parent / "models.py").exists():
+            package.mkdir(exist_ok=True)
+            entry = package / "__init__.py"
+            if not entry.exists():
+                with entry.open("x") as file:
+                    file.write(
+                        "from narabi import Increment, Primary, table\n\n\n"
+                        "@table(timestamps=True)\n"
+                        "class Entry:\n"
+                        "    id: Primary[int] = Increment()\n"
+                        "    title: str\n"
+                    )
+        header = "[tool.narabi]\n" if project_file else ""
+        database = "[tool.narabi.database]" if project_file else "[database]"
+        separator = "\n\n" if content else ""
+        with path.open("a", encoding="utf-8") as file:
+            file.write(f'{separator}{header}models = ["models"]\n'
+                       f'table_inflection = true\nmigrations = "migrations"\n\n'
+                       f'{database}\nbackend = "sqlite"\npath = "narabi.sqlite3"\n')
+    Project.load(path).migration_dir.mkdir(parents=True, exist_ok=True)
+    print(f"Narabi configuration is ready in {path}.")
 
 
 @app.command
