@@ -1,4 +1,4 @@
-"""Fetch direct relationships in batches for a set of loaded records."""
+"""Fetch relationships in batches for a set of loaded records."""
 
 from collections import defaultdict
 from dataclasses import dataclass
@@ -6,7 +6,7 @@ from inspect import getattr_static
 from itertools import batched
 
 from .references import ReferenceField, cache_relationship, field_value
-from ..query.relation import Relation
+from ..query.relation import Relation, _Through
 from .relationships import HasMany
 
 
@@ -16,6 +16,7 @@ class Include:
     descriptor: ReferenceField | HasMany
     target: type
     link: str
+    through: _Through | None = None
 
     async def load(self, records, database):
         reference = self.descriptor if isinstance(self.descriptor, ReferenceField) else None
@@ -28,8 +29,14 @@ class Include:
         unique_keys = dict.fromkeys(key for key in keys if key is not None)
         # Stay under the parameter limit of older SQLite builds.
         for batch in batched(unique_keys, 500):
-            for related in await Relation(self.target, database, membership=(self.link, batch)):
-                groups[field_value(related, self.link)].append(related)
+            if self.through is not None:
+                for key, related in await Relation(self.target, database)._through_records(
+                    self.through, batch, database,
+                ):
+                    groups[key].append(related)
+            else:
+                for related in await Relation(self.target, database, membership=(self.link, batch)):
+                    groups[field_value(related, self.link)].append(related)
 
         for record, key in zip(records, keys):
             matches = groups.get(key, ())
@@ -46,5 +53,7 @@ def describe_include(model, name: str) -> Include:
         return Include(name, descriptor, target, target._record_key)
     if isinstance(descriptor, HasMany):
         _, target = descriptor.signature(model)
-        return Include(name, descriptor, target, descriptor._field(model, target))
+        through = descriptor._link(model, target)
+        link = through.source if through is not None else descriptor._field(model, target)
+        return Include(name, descriptor, target, link, through)
     raise ValueError(f"Unknown relationship {model.__name__}.{name}")

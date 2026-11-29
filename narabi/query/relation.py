@@ -42,12 +42,23 @@ class _Association:
 
 
 @attrs.frozen
+class _Through:
+    model: type
+    source: str
+    target: str
+
+
+@attrs.frozen
 class _Join:
     name: str
     target: type
     source_field: str
     target_field: str
     kind: str
+    through: _Through | None = None
+
+
+_LINK = "@link"
 
 
 @attrs.frozen
@@ -75,7 +86,7 @@ class Relation(Generic[T]):
         return attrs.evolve(self, show_deleted=True)
 
     def include(self, *names: str) -> Self:
-        """Preload the named direct relationships of the returned rows."""
+        """Preload the named relationships of the returned rows."""
         from ..relations.prefetch import describe_include
 
         includes = {item.name: item for item in self._includes}
@@ -88,7 +99,8 @@ class Relation(Generic[T]):
     def _prefetched_collection(self) -> tuple[T, ...] | None:
         association = self._association
         if association is None or (
-            self._includes or self._joins or self._groups or self._show_deleted
+            self._includes or any(join.name != _LINK for join in self._joins)
+            or self._groups or self._show_deleted
             or self.expressions or self.ordering is not None
             or self.maximum is not None or self.offset
             or self.filters != ((association.field, association.key),)
@@ -106,6 +118,8 @@ class Relation(Generic[T]):
         association = self._association
         if association is None:
             raise TypeError("Relation.create() requires a relationship")
+        if association.field.startswith(f"{_LINK}."):
+            raise TypeError("Create the link through its model")
         state = getattr(association.parent, "_record_state", None)
         if self._unbound or state is None or state.key != association.key or state.database is not self.database:
             raise ValueError("Relationship creation requires a saved parent")
@@ -127,7 +141,7 @@ class Relation(Generic[T]):
         raise AttributeError(name)
 
     def join(self, *names: str, kind: str = "inner") -> Self:
-        """Join direct associations so their fields can be used in queries."""
+        """Join associations so their fields can be used in queries."""
         from ..relations.relationships import describe_join
 
         if kind not in ("inner", "left"):
@@ -140,8 +154,21 @@ class Relation(Generic[T]):
                 if joins[name].kind != kind:
                     raise ValueError(f"Conflicting join kinds for {name!r}")
                 continue
-            joins[name] = _Join(name, *describe_join(self.model, name), kind)
+            target, source_field, target_field, through = describe_join(self.model, name)
+            joins[name] = _Join(name, target, source_field, target_field, kind, through)
         return attrs.evolve(self, joins=tuple(joins.values()))
+
+    def _through(self, link: _Through) -> Self:
+        join = _Join(_LINK, link.model, self.model._record_key, link.target, "inner")
+        return attrs.evolve(self, joins=(join,))
+
+    async def _through_records(self, link: _Through, keys, database: Database):
+        field = f"{_LINK}.{link.source}"
+        relation = attrs.evolve(self._through(link), membership=(field, keys))
+        columns = ", ".join(map(relation._field, (field, *self.model._record_columns)))
+        sql, params = relation._select(database, columns)
+        rows = await database.execute(sql, params, fetch=True)
+        return [(key, self.model._record_from_row(row, database)) for key, *row in rows]
 
     def _field_owner(self, path):
         association, dot, name = path.partition(".")
@@ -243,10 +270,23 @@ class Relation(Generic[T]):
             alias = identifier(f"_narabi_join_{index}")
             source = self._field(join.source_field)
             target = self._field(f"{join.name}.{join.target_field}")
-            condition = f"{source} = {target}"
-            if getattr(join.target, "_record_soft_delete", False) and not self._show_deleted:
-                condition += f" AND {self._field(f'{join.name}.deleted_at')} IS NULL"
-            sql += f" {join.kind.upper()} JOIN {join.target._record_table} AS {alias} ON {condition}"
+            target_table = f"{join.target._record_table} AS {alias}"
+            target_deleted = self._visible_join(join.target, alias)
+            if join.through is None:
+                condition = f"{source} = {target}{target_deleted}"
+            else:
+                link = join.through
+                link_alias = identifier(f"_narabi_link_{index}")
+                link_source = identifier(link.model._record_columns[link.source])
+                link_target = identifier(link.model._record_columns[link.target])
+                link_table = f"{link.model._record_table} AS {link_alias}"
+                target_table = (
+                    f"({link_table} INNER JOIN {target_table} "
+                    f"ON {link_alias}.{link_target} = {target}{target_deleted})"
+                )
+                condition = f"{source} = {link_alias}.{link_source}{self._visible_join(link.model, link_alias)}"
+                join_keys.append(f"{link_alias}.{identifier(link.model._record_columns[link.model._record_key])}")
+            sql += f" {join.kind.upper()} JOIN {target_table} ON {condition}"
             join_keys.append(self._field(f"{join.name}.{join.target._record_key}"))
         params = []
 
@@ -310,6 +350,11 @@ class Relation(Generic[T]):
             sql += f" OFFSET {database.placeholder}"
             params.append(self.offset)
         return sql, params
+
+    def _visible_join(self, model, alias):
+        if getattr(model, "_record_soft_delete", False) and not self._show_deleted:
+            return f" AND {alias}.{identifier(model._record_columns['deleted_at'])} IS NULL"
+        return ""
 
     def _group_operand(self, operand: Operand) -> str:
         sql = self._operand(operand, aggregates=True)

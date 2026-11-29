@@ -71,6 +71,70 @@ class UserSummary:
 
 
 class IntegrationTests(unittest.IsolatedAsyncioTestCase):
+    async def exercise_through_associations(self, db):
+        @table.soft_delete(name="through_categories")
+        class Category:
+            id: Primary[int]
+            name: str
+
+        @table.soft_delete(name="through_links")
+        class Link:
+            id: Primary[int]
+            book: Ref["Book"]
+            category: Ref[Category]
+            note: str
+
+        @table(name="through_books")
+        class Book:
+            id: Primary[int]
+
+            @has_many(through=Link, source="book", target="category")
+            def categories(self) -> Relation[Category]:
+                pass
+
+            @has_many(through=Link, source="book", target="category")
+            async def category_list(self) -> list[Category]:
+                pass
+
+        timestamp = "TIMESTAMPTZ" if db.backend == "postgresql" else "TEXT"
+        await db.execute("CREATE TABLE through_books (id INTEGER PRIMARY KEY)")
+        await db.execute(
+            f"CREATE TABLE through_categories (id INTEGER PRIMARY KEY, name TEXT, deleted_at {timestamp})"
+        )
+        await db.execute(
+            "CREATE TABLE through_links (id INTEGER PRIMARY KEY, "
+            "book_id INTEGER REFERENCES through_books(id), category_id INTEGER REFERENCES through_categories(id), "
+            f"note TEXT, deleted_at {timestamp})"
+        )
+        first = await Book.create(id=1, db=db)
+        second = await Book.create(id=2, db=db)
+        visible = await Category.create(id=1, name="Fiction", db=db)
+        hidden = await Category.create(id=2, name="Hidden", db=db)
+        await Link.create(id=1, book=first, category=visible, note="manual", db=db)
+        await Link.create(id=2, book=first, category=hidden, note="old", db=db)
+        removed = await Link.create(id=3, book=second, category=visible, note="removed", db=db)
+        await removed.delete()
+        await hidden.delete()
+
+        self.assertEqual(await first.categories.where(it.name == "Fiction")[:1], [visible])
+        self.assertEqual(await first.category_list(), [visible])
+        self.assertEqual(await first.categories.with_deleted.count, 2)
+        self.assertEqual(await Book(3).categories, [])
+        with self.assertRaisesRegex(TypeError, "through its model"):
+            await first.categories.create(id=3, name="New")
+        self.assertEqual((await Link.require(1, db=db)).note, "manual")
+
+        books = Book.where(db=db)
+        self.assertEqual(await books.join("categories", kind="left").rows(
+            book=it.id, category=it.categories.name,
+        ), [{"book": 1, "category": "Fiction"}, {"book": 2, "category": None}])
+        async with db.transaction():
+            with patch.object(db, "execute", wraps=db.execute) as execute:
+                loaded_first, loaded_second = await books.include("categories")
+                self.assertEqual(await loaded_first.categories, [visible])
+                self.assertEqual(await loaded_second.categories, [])
+                self.assertEqual(execute.await_count, 2)
+
     async def exercise_joins(self, db):
         @table(name="join_authors")
         class Author:
@@ -155,6 +219,7 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await post.user(), user)
         self.assertEqual(await Post.where(db=database).join("user").where(it.user.email == user.email), [post])
         await self.exercise_joins(database)
+        await self.exercise_through_associations(database)
         self.assertTrue(await post.delete())
 
         rolled_back = User(email="rollback@example.com")

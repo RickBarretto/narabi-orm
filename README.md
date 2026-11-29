@@ -448,7 +448,33 @@ first. `await author.books.create(title="Earthsea")` creates a linked row
 in the saved parent's database. Existing `list[Book]` relationships still
 use the method syntax `await author.books()`.
 
-Use `include()` to preload direct `Ref` and `@has_many` relationships.
+Use an explicit link model for a many-to-many association. The `source`
+and `target` options name the two `Ref` fields on that model.
+
+```python
+@table
+class BookCategory:
+    id: Primary[int] = Increment()
+    book: Ref["Book"]
+    category: Ref[Category]
+    note: str
+
+
+@table
+class Book:
+    id: Primary[int] = Increment()
+
+    @has_many(through=BookCategory, source="book", target="category")
+    def categories(self) -> Relation[Category]: ...
+```
+
+Create and edit links with `BookCategory` so you can set attributes such
+as `note`. Query with `await book.categories`, filter the collection, or
+join through it with `Book.all.join("categories")`. Each matching link
+contributes one category to the collection.
+
+Use `include()` to preload `Ref` and `@has_many` relationships, including
+collections backed by a link model.
 
 ```python
 authors = await Author.all.include("books")[:10]
@@ -515,7 +541,7 @@ class UserEmail:
 emails = await User.where(active=True).order_by(it.id)[:10].select(UserEmail)
 ```
 
-Join direct associations when related fields need to participate in a query.
+Join associations when related fields need to participate in a query.
 Use a qualified expression such as `it.author.name` for a joined field.
 `join()` uses an inner join by default. Pass `kind="left"` to keep rows
 without a match. A join can return the same model once for each matching

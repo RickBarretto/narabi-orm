@@ -5,7 +5,7 @@ from typing import get_args, get_origin, get_type_hints
 
 from ..database import database_for
 from .references import cached_relationship, field_value, model_namespace, reference_for
-from ..query.relation import Relation, _Association
+from ..query.relation import Relation, _Association, _LINK, _Through
 
 
 def relationship_field(model, related):
@@ -26,9 +26,10 @@ def relationship_field(model, related):
 
 
 class HasMany:
-    def __init__(self, function, via):
+    def __init__(self, function, via, through):
         self.function = function
         self.via = via
+        self.through = through
 
     def signature(self, owner):
         try:
@@ -57,19 +58,37 @@ class HasMany:
             raise ValueError(f"Specify via for {owner.__name__}.{self.function.__name__}")
         return links[0] if links else relationship_field(owner, target)
 
+    def _link(self, owner, target):
+        link = self.through
+        if link is None:
+            return None
+        for name, expected in ((link.source, owner), (link.target, target)):
+            reference = link.model._record_references.get(name)
+            if reference is None or reference.target() is not expected:
+                raise ValueError(
+                    f"{link.model.__qualname__}.{name} must be a Ref to {expected.__qualname__}"
+                )
+        return link
+
     async def __call__(self, instance, *, db=None):
         owner = type(instance)
         relation_type, target = self.signature(owner)
         if relation_type is not list:
             raise TypeError("Await this relationship property directly")
-        value = getattr(instance, owner._record_key)
+        state = getattr(instance, "_record_state", None)
+        link = self._link(owner, target)
+        if link is not None and state is None:
+            return []
+        value = state.key if link is not None else getattr(instance, owner._record_key)
         if value is None:
             return []
-        field = self._field(owner, target)
-        database = database_for(getattr(instance, "_record_state", None), db)
+        database = database_for(state, db)
         cached = cached_relationship(instance, self, value, database)
         if cached is not None:
             return list(cached.value)
+        if link is not None:
+            return await Relation(target, database)._through(link).where(**{f"{_LINK}.{link.source}": value})
+        field = self._field(owner, target)
         return await target.where(db=database, **{field: value})
 
     def __get__(self, instance, owner):
@@ -78,19 +97,33 @@ class HasMany:
         relation_type, target = self.signature(owner)
         if relation_type is list:
             return partial(self, instance)
-        field = self._field(owner, target)
+        link = self._link(owner, target)
+        field = f"{_LINK}.{link.source}" if link is not None else self._field(owner, target)
         state = getattr(instance, "_record_state", None)
         key = state.key if state is not None else None
         database = state.database if state is not None else None
         relation = Relation(target, database, association=_Association(instance, self, field, key))
+        if link is not None:
+            relation = relation._through(link)
         return relation.where(**{field: key})
 
 
-def has_many(method=None, *, via=None):
-    """Declare a lazy relationship, optionally naming its link field."""
+def has_many(method=None, *, via=None, through=None, source=None, target=None):
+    """Declare a collection, optionally through a persistent link model."""
+    link = None
+    if through is not None:
+        if not isinstance(through, type) or "_record_key" not in vars(through):
+            raise TypeError("through must be a persistent model")
+        if via is not None or not all(isinstance(name, str) and name for name in (source, target)):
+            raise TypeError("through requires source and target reference names")
+        if source == target:
+            raise ValueError("source and target must name distinct references")
+        link = _Through(through, source, target)
+    elif source is not None or target is not None:
+        raise TypeError("source and target require through")
 
     def decorate(function):
-        return HasMany(function, via)
+        return HasMany(function, via, link)
 
     return decorate if method is None else decorate(method)
 
@@ -124,18 +157,20 @@ def belongs_to(method=None, *, via=None):
 
 
 def describe_join(model, name):
-    """Resolve the target and the fields on both sides of a direct association."""
+    """Resolve the target and fields used to join an association."""
     from inspect import getattr_static
 
     descriptor = getattr_static(model, name, None)
     reference = reference_for(model, name)
     if reference is not None and descriptor is reference:
         target = reference.target()
-        return target, reference.name, target._record_key
+        return target, reference.name, target._record_key, None
     if isinstance(descriptor, HasMany):
         _, target = descriptor.signature(model)
-        return target, model._record_key, descriptor._field(model, target)
+        link = descriptor._link(model, target)
+        field = target._record_key if link is not None else descriptor._field(model, target)
+        return target, model._record_key, field, link
     if resolver := getattr(descriptor, "_record_join", None):
         target, field = resolver(model)
-        return target, field, target._record_key
+        return target, field, target._record_key, None
     raise ValueError(f"Unknown relationship {model.__name__}.{name}")
