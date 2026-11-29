@@ -545,6 +545,31 @@ model. `await user.update(email="ada@new.example")` applies field edits and
 saves them. `find_by()` returns the matching row with the lowest primary key
 or `None`. `require(id)` raises `LookupError` when the ID is missing.
 
+`bulk_insert(rows)` and `bulk_upsert(rows, conflict=..., update=...)` take
+iterables of constructor mappings and return the number of rows written.
+Each row uses model defaults, conversion, normalization, and validation.
+Bulk writes skip lifecycle hooks. All batches succeed or roll back together.
+
+```python
+written = await Product.bulk_upsert(
+    [
+        {"sku": "B-12", "name": "Notebook", "quantity": 30},
+        {"sku": "B-13", "name": "Pencil", "quantity": 80},
+    ],
+    conflict="sku",
+    update="quantity",
+    db=db,
+)
+```
+
+Pass one logical field name or a sequence of names for `conflict` and
+`update`. The database must have a primary key or unique constraint on
+the conflict columns. Each supplied conflict key may occur once per
+call. Choose update fields outside the conflict key. On a match, Narabi
+writes the specified update fields and the
+managed update timestamp, if enabled. Primary keys, creation timestamps,
+and soft-delete state are preserved on a match.
+
 `User.all` and `User.where(active=True)` return immutable relations. Await
 either relation to load matching rows, or call its existing `.all()` method.
 A relation without an explicit `db=` uses the active database when executed.

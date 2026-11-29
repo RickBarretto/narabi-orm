@@ -12,12 +12,13 @@ from ..query import Relation
 from ..relations.references import (
     ReferenceField, clear_relationship_cache, field_value, model_fields, register_model,
 )
+from .bulk import bulk_write, physical_values, upsert_columns
 from .lifecycle import configure_lifecycle
 from .privacy import redact_fields
 from .serialization import configure_serialization
 from .soft_delete import DELETED_AT, WithDeleted, set_deleted
 from .timestamps import (
-    PERSISTENCE_TIMESTAMPS, add_managed_datetimes, decode_datetime, encode_datetime, utc_now,
+    PERSISTENCE_TIMESTAMPS, add_managed_datetimes, decode_datetime, utc_now,
 )
 from .validation import ValidationError, configure_validation
 from .values import table_columns
@@ -241,6 +242,17 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False, co
         return instance
 
     @classmethod
+    async def bulk_insert(cls, rows, *, db=None):
+        """Insert validated constructor mappings and return the number of rows written."""
+        return await bulk_write(cls, rows, validated_values, db=db)
+
+    @classmethod
+    async def bulk_upsert(cls, rows, *, conflict, update, db=None):
+        """Insert rows or update the specified fields when the conflict key matches."""
+        upsert = upsert_columns(cls, conflict, update)
+        return await bulk_write(cls, rows, validated_values, db=db, upsert=upsert)
+
+    @classmethod
     async def require(cls, value, *, db=None):
         instance = await cls.find(value, db=db)
         if instance is None:
@@ -299,19 +311,10 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False, co
         if timestamps and state is not None:
             original["created_at"] = state.original["created_at"]
 
-        def physical_values(fields):
-            parameters = {}
-            for name, value in fields.items():
-                if name in value_fields:
-                    parameters.update(value_fields[name].unpack(value, database.backend))
-                else:
-                    parameters[name] = encode_datetime(value, database.backend) if name in managed_fields else value
-            return parameters
-
         if state is None:
             if automatic and current_key is None:
                 del values[key]
-            bound = physical_values(values)
+            bound = physical_values(cls, values, database)
             if bound:
                 insert_columns = ", ".join(identifier(columns[name]) for name in bound)
                 markers = ", ".join([placeholder] * len(bound))
@@ -334,7 +337,7 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False, co
                 or (name not in managed_fields and value != state.original[name])
             }
             if updates:
-                bound = physical_values(updates)
+                bound = physical_values(cls, updates, database)
                 assignments = ", ".join(
                     f"{identifier(columns[name])} = {placeholder}" for name in bound
                 )
@@ -418,6 +421,8 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False, co
     cls.find_by = find_by
     cls.require = require
     cls.create = create
+    cls.bulk_insert = bulk_insert
+    cls.bulk_upsert = bulk_upsert
     cls.update = update
     cls.save = save
     cls.delete = delete
