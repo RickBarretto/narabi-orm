@@ -1,5 +1,7 @@
 # Architecture decisions
 
+[Back](comparisons.md) · [Summary](README.md) · [Next](reference.md)
+
 ## Models own persistence
 
 Models declare fields with normal annotations. `@record` provides an in-memory
@@ -42,3 +44,5 @@ response schema still defines what crosses the boundary.
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md) for the implementation map and
 [the comparison](comparisons.md) for how these choices differ across libraries.
+
+[Back](comparisons.md) · [Summary](README.md) · [Next](reference.md)

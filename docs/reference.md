@@ -1,16 +1,18 @@
 # Narabi API reference
 
+[Back](architecture.md) · [Summary](README.md) · [Next](README.md)
+
 Narabi is a standalone Active Record library for Python 3.12+. Models use
 ordinary type annotations and the `@table` decorator. The examples below
 show data records, queries, and transactions in working scripts.
 
 ## Install and configure the CLI
 
-Install Narabi from a checkout with Python 3.12 or later.
+In a Python 3.12 or newer project, add Narabi from PyPI:
 
 ```sh
-uv sync --extra sqlite
-uv run --extra sqlite narabi init
+uv add 'narabi-orm[sqlite]'
+uv run narabi init
 ```
 
 `narabi init` creates a `models` package and configures model discovery.
@@ -96,6 +98,11 @@ from focused namespaces:
 
 Existing persistent classes declared with `@record` and a `Primary` field
 keep their behavior. Use `@table` for new persistent models.
+
+In scaffolded projects, bare `@table` infers names through
+`table_inflection = true`. See [Model naming](tutorial/02-models-and-naming.md)
+for defaults and [Customize table names](guides.md#customize-table-names)
+for overrides.
 
 ## Store value objects
 
@@ -382,8 +389,7 @@ and setup instructions.
 | [Library lending](../examples/domain/library_lending/README.md) | SQLite and PostgreSQL migrations, eager loading, automatic timestamps, and rollback. |
 | [Maintenance ticket API](../examples/domain/maintenance_api/README.md) | FastAPI, SQLite, soft deletion, and after-commit logging. |
 
-The [TOML schema quickstart](../examples/toml_schema/app.py) uses the configured database.
-Run these commands from the repository root with uv.
+The [TOML schema quickstart](../examples/toml_schema/app.py) is a repository example. Run these commands from a Narabi checkout.
 
 ```sh
 uv sync --no-install-project --extra sqlite
@@ -407,7 +413,7 @@ or use `--database-config` on database commands to select it explicitly.
 Record operations without a database argument use the same lookup.
 
 The checkout's [narabi.toml](../narabi.toml) defaults to `[profiles.dev]`, which uses a local SQLite file.
-To use `[profiles.prod]`, install `.[postgres]`, set `DATABASE_URL` to your PostgreSQL
+To use `[profiles.prod]`, run `uv add 'narabi-orm[postgres]'` (include other extras you use in the same command), set `DATABASE_URL` to your PostgreSQL
 connection string, and set `NARABI_ENV=prod`. Generate the PostgreSQL schema
 with `--dialect postgresql` and apply it with `psql`. Either profile can use
 either backend. SQLite paths are relative to the settings file.
@@ -688,20 +694,12 @@ complete example.
 
 ## Run the checks
 
-For pytest projects, install `.[test]` and add
+For pytest projects, run `uv add --dev 'narabi-orm[test]'` and add
 `pytest_plugins = ["narabi.pytest"]` to your top-level `conftest.py`.
 Request the `narabi_db` fixture for a fresh SQLite database per test and apply
 the schema needed by the test.
 
-Run the test suite from the repository root:
-
-```sh
-uv sync --no-install-project --extra test --group examples
-uv run --no-sync --with pyright==1.1.408 python -m unittest discover -s tests -v
-```
-
-To run the PostgreSQL cases too, add `--extra postgres` to the `uv sync` command
-and set `NARABI_TEST_POSTGRES` to a disposable, empty test database.
+To run Narabi’s own suite from a checkout, see [Contributing](../CONTRIBUTING.md#set-up-the-checkout).
 
 ## License
 
@@ -811,3 +809,5 @@ command. Configuration supports `models`, `migrations`, `migration_baseline`,
 `seed`, `table_inflection`, and `inflections`. Database keys are `backend`,
 `path`, `url_env`, and `pool`. Named `profiles` override database settings.
 See [Configure a database](guides.md#configure-a-database).
+
+[Back](architecture.md) · [Summary](README.md) · [Next](README.md)
