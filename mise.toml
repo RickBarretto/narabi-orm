@@ -1,0 +1,3 @@
+[tools]
+"github:dahlia/hongdown" = "latest"
+python = "3.12.13"
