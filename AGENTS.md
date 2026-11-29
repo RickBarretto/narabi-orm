@@ -1,22 +1,10 @@
-# Repository Guidelines
+# Working on Narabi
 
-## Start with a complete checkout
+- Use **Narabi** for the project, `narabi` for the import and CLI, and `narabi-orm` for the distribution. Support standalone `narabi.toml` and `[tool.narabi]` in `pyproject.toml` as peer choices.
+- Keep models, queries, migrations, and privacy in core. SQLite, PostgreSQL, and IPython are optional. Load their dependencies at the point of use and keep clean-wheel checks current.
+- Prefer readable code that earns its place. Reuse existing behavior, keep transaction boundaries explicit, and avoid adding abstractions for hypothetical callers.
+- Use Python and `uv`. Teach project setup with `uv add` and `uv run`. Let Narabi select the configured database unless an example needs an explicit handle. Read the manifest and CI workflows before changing commands. Test through the same public entry point that exposed the problem and run the applicable backend checks.
+- Keep the README a showcase. Teach with runnable, progressive examples in `docs/`, following the Rails Guides approach. Describe tradeoffs with other libraries respectfully and verify capability claims.
+- When asked to commit, keep commits atomic and match recent subjects. Use `gh` for requested GitHub work. When asked to fix or monitor CI, follow the relevant checks through completion and report which ones passed or remain blocked.
 
-This guide was drafted from a workspace that exposed no Narabi source files or Git history. In a complete checkout, run `git ls-files` from the repository root to locate source modules, tests, fixtures, and assets. Read the project README and package manifest to identify entry points and locate the module that owns the behavior you plan to change. Keep related fixtures and tests in the locations used by that module.
-
-## Build, Test, and Development
-
-Check the commands below against the package manifest and CI configuration before using them. Use the README's setup instructions for dependencies and local development.
-
-- `bun test` runs tests with Bun's test runner.
-- `bun run build:web` runs the web build when the script is present.
-- `bun run test:browser` runs the browser suite when the script is present.
-- `bun run evals:smoke` runs smoke evaluations when the script is present.
-
-## Coding Style and Testing
-
-Match the indentation, naming, and import conventions of neighboring files. Use the formatter and linter configured in the checkout. Follow nearby test files for filename suffixes and fixture placement. For a bug fix, cover the behavior through the same entry point that exposed the bug. Run focused tests while iterating, then run the applicable CI checks. Look to the CI configuration for any coverage thresholds.
-
-## Commits and Pull Requests
-
-Run `git log -10 --oneline` in the complete checkout and follow the subject style used in recent commits. In the pull request, describe the behavior change and list the checks you ran. Link the related issue when one exists. Include screenshots for visible changes when they help reviewers verify the result.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, architecture, and verification commands.
