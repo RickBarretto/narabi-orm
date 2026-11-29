@@ -3,6 +3,47 @@ name: Tests
 on: [push, pull_request]
 
 jobs:
+  installed-wheel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      - name: Build, install, and smoke-test the wheel
+        shell: bash
+        run: |
+          smoke_dir="$(mktemp -d)"
+          uv build --wheel --out-dir "$smoke_dir/dist"
+          wheels=("$smoke_dir"/dist/*.whl)
+
+          cd "$smoke_dir"
+          unset PYTHONPATH
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python "${wheels[0]}[sqlite]"
+          .venv/bin/narabi --help
+          .venv/bin/python - <<'PY'
+          import asyncio
+          from pathlib import Path
+
+          import narabi
+
+          @narabi.table(name="entries")
+          class Entry:
+              id: narabi.Primary[int] = narabi.Increment()
+              title: str
+
+          async def smoke():
+              db = narabi.Database("sqlite", Path("smoke.sqlite3"))
+              await db.execute("CREATE TABLE entries (id INTEGER PRIMARY KEY, title TEXT NOT NULL)")
+              entry = await Entry.create(title="installed wheel", db=db)
+              loaded = await Entry.require(entry.id, db=db)
+              assert loaded.title == "installed wheel"
+
+          asyncio.run(smoke())
+          PY
+
   integration:
     runs-on: ubuntu-latest
     services:
