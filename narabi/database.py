@@ -2,6 +2,7 @@ from asyncio import Lock, Task, current_task
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from importlib import import_module
 import os
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -65,11 +66,46 @@ class _NamedSQLParameters(dict):
         return "<redacted SQL parameters>"
 
 
+class MissingDriverError(RuntimeError):
+    """A configured database driver is missing from the installation."""
+
+
+def _load_driver(module, extra):
+    try:
+        return import_module(module)
+    except ModuleNotFoundError as error:
+        if error.name != module:
+            raise
+        raise MissingDriverError(f"Install narabi-orm[{extra}] to use {module}") from error
+
+
+@asynccontextmanager
+async def _sqlite_connection(target, *, migration):
+    driver = _load_driver("aiosqlite", "sqlite")
+    async with driver.connect(target) as connection:
+        foreign_keys = "OFF" if migration else "ON"
+        async with connection.execute(f"PRAGMA foreign_keys = {foreign_keys}"):
+            pass
+        async with connection.execute("BEGIN IMMEDIATE" if migration else "BEGIN"):
+            pass
+        yield connection
+
+
+@asynccontextmanager
+async def _postgresql_connection(target, *, migration):
+    driver = _load_driver("psycopg", "postgres")
+    async with await driver.AsyncConnection.connect(target) as connection:
+        yield connection
+
+
+_CONNECTIONS = {"sqlite": _sqlite_connection, "postgresql": _postgresql_connection}
+
+
 class Database:
     def __init__(self, backend, database, *, pool=False):
         if type(pool) is not bool or (pool and backend != "postgresql"):
             raise ValueError("pool must be a boolean and requires PostgreSQL when enabled")
-        if backend not in {"sqlite", "postgresql"}:
+        if backend not in _CONNECTIONS:
             raise ValueError(f"Unsupported backend: {backend}")
         self._pool_enabled = pool
         self._pool = None
@@ -94,11 +130,9 @@ class Database:
         async with self._pool_lock:
             if self._pool is not None:
                 return
-            try:
-                from psycopg_pool import AsyncConnectionPool
-            except ImportError as error:
-                raise RuntimeError("Install narabi-orm[postgresql-pool] to enable pooling") from error
-            pool = AsyncConnectionPool(self.database, open=False)
+            _load_driver("psycopg", "postgres")
+            driver = _load_driver("psycopg_pool", "postgres")
+            pool = driver.AsyncConnectionPool(self.database, open=False)
             try:
                 await pool.open(wait=True)
             except BaseException:
@@ -117,26 +151,14 @@ class Database:
 
     @asynccontextmanager
     async def _connect(self, *, migration=False):
-        if self.backend == "sqlite":
-            import aiosqlite
-
-            async with aiosqlite.connect(self.database) as connection:
-                foreign_keys = "OFF" if migration else "ON"
-                async with connection.execute(f"PRAGMA foreign_keys = {foreign_keys}"):
-                    pass
-                async with connection.execute("BEGIN IMMEDIATE" if migration else "BEGIN"):
-                    pass
-                yield connection
-        elif self._pool_enabled:
+        if self._pool_enabled:
             if self._pool is None:
                 raise RuntimeError("Open the PostgreSQL pool before using the database")
-            async with self._pool.connection() as connection:
-                yield connection
+            manager = self._pool.connection()
         else:
-            import psycopg
-
-            async with await psycopg.AsyncConnection.connect(self.database) as connection:
-                yield connection
+            manager = _CONNECTIONS[self.backend](self.database, migration=migration)
+        async with manager as connection:
+            yield connection
 
     @asynccontextmanager
     async def transaction(self, *, _migration=False):

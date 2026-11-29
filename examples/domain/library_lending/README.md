@@ -39,7 +39,7 @@ Use an empty development database. From the repository root, run these
 commands with your PostgreSQL connection string.
 
 ```sh
-uv sync --no-install-project --extra postgresql
+uv sync --no-install-project --extra postgres
 export DATABASE_URL='postgresql://user:password@localhost:5432/narabi_demo'
 uv run --no-sync python -m examples.domain.library_lending.postgresql
 ```

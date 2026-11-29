@@ -15,8 +15,8 @@ narabi = "narabi.cli:main"
 
 [project.optional-dependencies]
 sqlite = ["aiosqlite"]
-postgresql = ["psycopg[binary]"]
-postgresql-pool = ["psycopg[binary]", "psycopg-pool"]
+postgres = ["psycopg[binary]", "psycopg-pool"]
+all = ["narabi-orm[sqlite,postgres]"]
 test = ["aiosqlite", "pytest"]
 
 [dependency-groups]

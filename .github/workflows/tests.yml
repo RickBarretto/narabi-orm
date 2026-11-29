@@ -5,6 +5,9 @@ on: [push, pull_request]
 jobs:
   installed-wheel:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        extra: [core, sqlite, postgres, all]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -13,6 +16,8 @@ jobs:
       - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
       - name: Build, install, and smoke-test the wheel
         shell: bash
+        env:
+          NARABI_WHEEL_EXTRA: ${{ matrix.extra }}
         run: |
           smoke_dir="$(mktemp -d)"
           uv build --wheel --out-dir "$smoke_dir/dist"
@@ -21,13 +26,37 @@ jobs:
           cd "$smoke_dir"
           unset PYTHONPATH
           uv venv --python 3.12 .venv
-          uv pip install --python .venv/bin/python "${wheels[0]}[sqlite]"
+          wheel="${wheels[0]}"
+          if [[ "$NARABI_WHEEL_EXTRA" != core ]]; then
+            wheel+="[$NARABI_WHEEL_EXTRA]"
+          fi
+          uv pip install --python .venv/bin/python "$wheel"
           .venv/bin/narabi --help
+          .venv/bin/narabi init
+          .venv/bin/narabi migration create smoke
+          .venv/bin/narabi schema
+          .venv/bin/narabi privacy inventory
           .venv/bin/python - <<'PY'
           import asyncio
+          from importlib.util import find_spec
+          import os
           from pathlib import Path
 
+          import subprocess
+          import sys
+
           import narabi
+
+          extra = os.environ["NARABI_WHEEL_EXTRA"]
+          has_sqlite = extra in {"sqlite", "all"}
+          has_postgres = extra in {"postgres", "all"}
+          for module, installed in (
+              ("aiosqlite", has_sqlite),
+              ("psycopg", has_postgres),
+              ("psycopg_pool", has_postgres),
+          ):
+              assert module not in sys.modules
+              assert (find_spec(module) is not None) == installed
 
           @narabi.table(name="entries")
           class Entry:
@@ -41,7 +70,40 @@ jobs:
               loaded = await Entry.require(entry.id, db=db)
               assert loaded.title == "installed wheel"
 
-          asyncio.run(smoke())
+          async def verify_missing_extra(database, extra, operation):
+              try:
+                  await operation(database)
+              except RuntimeError as error:
+                  assert f"narabi-orm[{extra}]" in str(error), error
+              else:
+                  raise AssertionError(f"Expected an install hint for {extra}")
+
+          if not has_sqlite:
+              result = subprocess.run(
+                  [sys.executable, "-m", "narabi", "doctor"], capture_output=True, text=True,
+              )
+              assert result.returncode == 1, result
+              assert "narabi-orm[sqlite]" in result.stderr, result.stderr
+
+          async def check():
+              if has_sqlite:
+                  await smoke()
+              else:
+                  await verify_missing_extra(
+                      narabi.Database("sqlite", ":memory:"), "sqlite",
+                      lambda db: db.execute("SELECT 1"),
+                  )
+              if not has_postgres:
+                  await verify_missing_extra(
+                      narabi.Database("postgresql", ""), "postgres",
+                      lambda db: db.execute("SELECT 1"),
+                  )
+                  await verify_missing_extra(
+                      narabi.Database("postgresql", "", pool=True), "postgres",
+                      lambda db: db.open(),
+                  )
+
+          asyncio.run(check())
           PY
 
   integration:
@@ -68,7 +130,7 @@ jobs:
         with:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-      - run: uv sync --locked --no-install-project --extra postgresql-pool --extra test --group examples
+      - run: uv sync --locked --no-install-project --extra postgres --extra test --group examples
       - run: uv run --no-sync python -m narabi --help
       - name: Replay the library schema from source
         working-directory: examples/domain/library_lending

@@ -392,6 +392,10 @@ Run the example against a fresh database. The schema makes email addresses uniqu
 
 ## Database settings
 
+Install `narabi-orm[sqlite]` for SQLite or `narabi-orm[postgres]` for PostgreSQL.
+Use `narabi-orm[all]` to install both drivers. The PostgreSQL extra includes the
+pool driver. Set `pool = true` in the database configuration to enable pooling.
+
 Python applications can use either `narabi.toml` or `pyproject.toml`.
 `Database.from_config()` selects the nearest directory with Narabi configuration,
 preferring `narabi.toml` when both files are present there. Pass a path in Python
@@ -399,7 +403,7 @@ or use `--database-config` on database commands to select it explicitly.
 Record operations without a database argument use the same lookup.
 
 The checkout's [narabi.toml](narabi.toml) defaults to `[profiles.dev]`, which uses a local SQLite file.
-To use `[profiles.prod]`, install `.[postgresql]`, set `DATABASE_URL` to your PostgreSQL
+To use `[profiles.prod]`, install `.[postgres]`, set `DATABASE_URL` to your PostgreSQL
 connection string, and set `NARABI_ENV=prod`. Generate the PostgreSQL schema
 with `--dialect postgresql` and apply it with `psql`. Either profile can use
 either backend. SQLite paths are relative to the settings file.
@@ -693,7 +697,7 @@ uv sync --no-install-project --extra test --group examples
 uv run --no-sync --with pyright==1.1.408 python -m unittest discover -s tests -v
 ```
 
-To run the PostgreSQL cases too, add `--extra postgresql` to the `uv sync` command
+To run the PostgreSQL cases too, add `--extra postgres` to the `uv sync` command
 and set `NARABI_TEST_POSTGRES` to a disposable, empty test database.
 
 ## License

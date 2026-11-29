@@ -11,7 +11,7 @@ import tomllib
 
 from cyclopts import App
 
-from .database import Database, use_database
+from .database import Database, MissingDriverError, use_database
 from .migrations import (
     MigrationError, apply_pending, diff as schema_diff, generate_migration, migration_history,
     preview_sql, replay, rollback_migrations, schema_from_models,
@@ -295,6 +295,8 @@ def doctor(*, database_config: Path | None = None, profile: str | None = None):
         db = project.database()
         models = project.models()
         run(_read_database(project).execute("SELECT 1"))
+    except MissingDriverError:
+        raise
     except Exception as error:
         print(f"Diagnostic failed ({type(error).__name__}). Configuration values and SQL parameters are redacted.",
               file=sys.stderr)
@@ -331,6 +333,6 @@ def console(*, database_config: Path | None = None, profile: str | None = None):
 def main():
     try:
         app()
-    except (MigrationError, ValueError, OSError, ImportError, KeyError) as error:
+    except (MigrationError, MissingDriverError, ValueError, OSError, ImportError, KeyError) as error:
         print(f"Error: {error}", file=sys.stderr)
         raise SystemExit(1) from None

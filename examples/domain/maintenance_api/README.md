@@ -64,7 +64,7 @@ uv run --no-sync python -m examples.domain.maintenance_api.demo
 ## Use a PostgreSQL connection pool
 
 Install the pooling extra in your application with
-`uv add 'narabi-orm[postgresql-pool]'`. Set `DATABASE_URL` to your PostgreSQL
+`uv add 'narabi-orm[postgres]'`. Set `DATABASE_URL` to your PostgreSQL
 connection string. Add this block to `pyproject.toml`:
 
 ```toml

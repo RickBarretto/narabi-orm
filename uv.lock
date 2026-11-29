@@ -220,10 +220,12 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-postgresql = [
+all = [
+    { name = "aiosqlite" },
     { name = "psycopg", extra = ["binary"] },
+    { name = "psycopg-pool" },
 ]
-postgresql-pool = [
+postgres = [
     { name = "psycopg", extra = ["binary"] },
     { name = "psycopg-pool" },
 ]
@@ -250,12 +252,12 @@ requires-dist = [
     { name = "attrs", specifier = ">=23.2" },
     { name = "cattrs", specifier = ">=24.1" },
     { name = "cyclopts", specifier = ">=4,<5" },
-    { name = "psycopg", extras = ["binary"], marker = "extra == 'postgresql'" },
-    { name = "psycopg", extras = ["binary"], marker = "extra == 'postgresql-pool'" },
-    { name = "psycopg-pool", marker = "extra == 'postgresql-pool'" },
+    { name = "narabi-orm", extras = ["sqlite", "postgres"], marker = "extra == 'all'" },
+    { name = "psycopg", extras = ["binary"], marker = "extra == 'postgres'" },
+    { name = "psycopg-pool", marker = "extra == 'postgres'" },
     { name = "pytest", marker = "extra == 'test'" },
 ]
-provides-extras = ["sqlite", "postgresql", "postgresql-pool", "test"]
+provides-extras = ["sqlite", "postgres", "all", "test"]
 
 [package.metadata.requires-dev]
 examples = [
