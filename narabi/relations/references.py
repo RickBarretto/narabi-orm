@@ -44,6 +44,12 @@ def model_fields(model):
             pending.add(error.name)
             namespace[error.name] = ForwardRef(error.name)
     metadata = {name: describe(hint) for name, hint in hints.items()}
+    for name, annotation in vars(model).get("__annotations__", {}).items():
+        declared = describe(annotation)
+        if (Ref,) in declared.markers and isinstance(declared.type, ForwardRef):
+            # Keep quoted targets deferred even if get_type_hints found a
+            # same-named model left over from an earlier factory invocation.
+            metadata[name] = declared
     for name, field in metadata.items():
         if (Ref,) not in field.markers and isinstance(field.type, ForwardRef):
             raise TypeError(f"Unresolved type for {model.__qualname__}.{name}: {field.type.__forward_arg__}")
@@ -94,8 +100,11 @@ class ReferenceField:
         self.owner = owner
         self.name = name
         self.info = info
+        self._target = None
 
     def target(self):
+        if self._target is not None:
+            return self._target
         target = self.info.type
         if isinstance(target, ForwardRef):
             target = target.__forward_arg__
@@ -106,6 +115,7 @@ class ReferenceField:
                 raise TypeError(f"Unresolved reference {self.owner.__qualname__}.{self.name}: {target}") from error
         if not isinstance(target, type) or not hasattr(target, "_record_key"):
             raise TypeError(f"{self.owner.__qualname__}.{self.name} must reference a table model")
+        self._target = target
         return target
 
     def key(self, value):

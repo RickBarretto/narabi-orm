@@ -71,6 +71,25 @@ class UserSummary:
 
 
 class IntegrationTests(unittest.IsolatedAsyncioTestCase):
+    def test_quoted_reference_uses_current_factory_model(self):
+        def models():
+            @table
+            class Link:
+                id: Primary[int]
+                book: Ref["Book"]
+
+            @table
+            class Book:
+                id: Primary[int]
+
+            return Link, Book
+
+        first_link, first_book = models()
+        self.assertIs(first_link.book.target(), first_book)
+        second_link, second_book = models()
+        self.assertIs(second_link.book.target(), second_book)
+        self.assertIs(first_link.book.target(), first_book)
+
     async def exercise_through_associations(self, db):
         @table.soft_delete(name="through_categories")
         class Category:
