@@ -59,3 +59,58 @@ server, run this from the repository root:
 uv sync --no-install-project --extra sqlite --group examples
 uv run --no-sync python -m examples.domain.maintenance_api.demo
 ```
+
+
+## Use a PostgreSQL connection pool
+
+Install the pooling extra in your application with
+`uv add 'narabi-orm[postgresql-pool]'`. Set `DATABASE_URL` to your PostgreSQL
+connection string. Add this block to `pyproject.toml`:
+
+```toml
+[tool.narabi.database]
+backend = "postgresql"
+url_env = "DATABASE_URL"
+pool = true
+```
+
+For a standalone `narabi.toml`, use this block:
+
+```toml
+[database]
+backend = "postgresql"
+url_env = "DATABASE_URL"
+pool = true
+```
+
+Apply your migrations as a separate deployment step.
+
+Open the pool in the application's lifespan so each worker has one pool.
+Requests can use the database from application state after startup succeeds.
+
+```python
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from narabi import Database
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    db = Database.from_config()
+    await db.open()
+    try:
+        app.state.db = db
+        yield
+    finally:
+        await db.close()
+
+
+app = FastAPI(lifespan=lifespan)
+
+
+@app.get("/database-ready")
+async def database_ready(request: Request):
+    await request.app.state.db.execute("SELECT 1", fetch=True)
+    return {"ready": True}
+```

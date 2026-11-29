@@ -1,5 +1,6 @@
 """Project configuration shared by the application and CLI."""
 
+from contextvars import ContextVar
 from dataclasses import dataclass
 from importlib import import_module
 import os
@@ -10,45 +11,67 @@ import tomllib
 from .database import Database
 
 
+_model_project = ContextVar("narabi_model_project", default=None)
+
+
 @dataclass(frozen=True)
 class Project:
     root: Path
     settings: dict
     default_sqlite_path: str = "narabi.sqlite3"
+    profile: str | None = None
 
     @classmethod
     def load(cls, path=None):
         root = Path.cwd()
         paths = (
             (Path(path).resolve(),) if path is not None
-            else (directory / "pyproject.toml" for directory in (root, *root.parents))
+            else (directory / name for directory in (root, *root.parents)
+                  for name in ("narabi.toml", "pyproject.toml"))
         )
         for candidate in paths:
             if path is not None or candidate.is_file():
-                tools = tomllib.loads(candidate.read_text(encoding="utf-8")).get("tool", {})
-                if "narabi" in tools:
-                    return cls(candidate.parent, tools["narabi"])
-                if "actum" in tools:
-                    return cls(candidate.parent, tools["actum"], default_sqlite_path="actum.sqlite3")
-        raise FileNotFoundError("No [tool.narabi] configuration found. Run narabi init from your project root.")
+                config = tomllib.loads(candidate.read_text(encoding="utf-8"))
+                if candidate.name != "pyproject.toml":
+                    return cls(candidate.parent, config)
+                settings = config.get("tool", {}).get("narabi")
+                if settings is not None:
+                    return cls(candidate.parent, settings)
+        raise FileNotFoundError("No Narabi configuration found. Run narabi init from your project root.")
+
+    def database_config(self, profile=None):
+        profile = profile or self.profile
+        base = self.settings.get("database", {})
+        profiles = self.settings.get("profiles", {})
+        if not profiles and not base:
+            profiles = {
+                name: entry for name, entry in self.settings.items()
+                if isinstance(entry, dict) and ("database" in entry or "database_env" in entry)
+            }
+        selected = profile or os.getenv("NARABI_ENV") or ("dev" if "dev" in profiles else None)
+        return {**base, **profiles[selected]} if selected and (profiles or profile) else base
 
     @property
     def backend(self):
-        return self.settings.get("database", {}).get("backend", "sqlite")
+        return self.database_config().get("backend", "sqlite")
 
-    def database(self):
-        return Database(*self.database_settings())
+    def database(self, *, profile=None, allow_pool=False):
+        settings = self.database_config(profile)
+        pool = settings.get("pool", False)
+        backend, target = self.database_settings(profile)
+        if type(pool) is not bool or (pool and backend != "postgresql"):
+            raise ValueError("pool must be a boolean and requires PostgreSQL when enabled")
+        return Database(backend, target, pool=pool and allow_pool)
 
-    def database_settings(self):
-        settings = self.settings.get("database", {})
-        backend = self.backend
-        if "url_env" in settings:
-            variable = settings["url_env"]
+    def database_settings(self, profile=None):
+        settings = self.database_config(profile)
+        backend = settings.get("backend", "sqlite")
+        if variable := settings.get("url_env", settings.get("database_env")):
             target = os.getenv(variable)
             if not target:
                 raise ValueError(f"Set the {variable} environment variable to connect.")
         else:
-            target = settings.get("path", self.default_sqlite_path)
+            target = settings.get("path", settings.get("database", self.default_sqlite_path))
             if backend != "sqlite":
                 raise ValueError("Configure database.url_env for PostgreSQL.")
         if backend == "sqlite":
@@ -67,6 +90,7 @@ class Project:
         ))
 
     def models(self):
+        token = _model_project.set(self)
         sys.path.insert(0, str(self.root))
         try:
             result = {}
@@ -81,3 +105,4 @@ class Project:
             return tuple(result)
         finally:
             sys.path.remove(str(self.root))
+            _model_project.reset(token)
