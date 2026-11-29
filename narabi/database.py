@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import tomllib
 from typing import Any, Awaitable, Callable
+from uuid import uuid4
 
 
 def identifier(name):
@@ -22,6 +23,7 @@ class _Transaction:
     owner: Task | None
     undo: list[Callable[[], None]] = field(default_factory=list)
     completion: dict[object, tuple[_Callback | None, _Callback | None]] = field(default_factory=dict)
+    rollback_only: bool = False
 
     async def finish(self, *, committed):
         errors = []
@@ -114,8 +116,13 @@ class Database:
 
     @asynccontextmanager
     async def transaction(self, *, _migration=False):
-        if _owned_transaction(self._active) is not None:
-            raise RuntimeError("Nested transactions are unsupported")
+        parent = _owned_transaction(self._active)
+        if parent is not None:
+            if _migration:
+                raise RuntimeError("Migration transactions must be outermost")
+            async with self._savepoint(parent):
+                yield self
+            return
         transaction = None
         committed = False
         try:
@@ -126,6 +133,8 @@ class Database:
                 contextual_token = _contextual_transaction.set(transaction)
                 try:
                     yield self
+                    if transaction.rollback_only:
+                        raise RuntimeError("Transaction cannot commit after a savepoint failure")
                     await connection.commit()
                     committed = True
                 except BaseException:
@@ -147,6 +156,45 @@ class Database:
             raise
         else:
             await transaction.finish(committed=True)
+
+    @asynccontextmanager
+    async def _savepoint(self, parent):
+        name = f"narabi_{uuid4().hex}"
+        child = _Transaction(self, parent.connection, parent.owner)
+        try:
+            await self.execute(f"SAVEPOINT {name}")
+        except BaseException:
+            parent.rollback_only = True
+            raise
+        token = self._active.set(child)
+        contextual_token = _contextual_transaction.set(child)
+        try:
+            try:
+                yield
+                if child.rollback_only:
+                    raise RuntimeError("Transaction cannot commit after a savepoint failure")
+                await self.execute(f"RELEASE SAVEPOINT {name}")
+            finally:
+                _contextual_transaction.reset(contextual_token)
+                self._active.reset(token)
+        except BaseException as failure:
+            try:
+                await self.execute(f"ROLLBACK TO SAVEPOINT {name}")
+                await self.execute(f"RELEASE SAVEPOINT {name}")
+            except BaseException as cleanup_error:
+                parent.rollback_only = True
+                failure.add_note(f"Savepoint cleanup failed: {cleanup_error!r}")
+            for restore in reversed(child.undo):
+                restore()
+            try:
+                await child.finish(committed=False)
+            except Exception as callback_error:
+                failure.add_note(f"Transaction completion hook failed: {callback_error!r}")
+            raise
+        else:
+            parent.undo.extend(child.undo)
+            for key, callbacks in child.completion.items():
+                parent.completion.setdefault(key, callbacks)
 
     @asynccontextmanager
     async def _operation(self):

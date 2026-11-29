@@ -533,6 +533,9 @@ Group writes with `async with db.transaction():`. Within that task, implicit
 model operations use the active transaction's database. A model loaded or
 saved earlier keeps its database, and an explicit `db=` selects the database
 for class operations and new models. Child tasks use independent connections.
+Nested transactions on the same database use savepoints. Rolling back an
+inner block restores its changes and runs its rollback hooks. A successful
+inner block defers completion hooks until the outer transaction finishes.
 `await db.execute(sql, parameters, fetch=True)` returns rows using the
 database's placeholders (`?` for SQLite and `%s` for PostgreSQL).
 
