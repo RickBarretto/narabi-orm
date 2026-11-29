@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        extra: [core, sqlite, postgres, all]
+        extra: [core, sqlite, postgres, console, all]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -54,6 +54,7 @@ jobs:
               ("aiosqlite", has_sqlite),
               ("psycopg", has_postgres),
               ("psycopg_pool", has_postgres),
+              ("IPython", extra in {"console", "all"}),
           ):
               assert module not in sys.modules
               assert (find_spec(module) is not None) == installed
@@ -84,6 +85,19 @@ jobs:
               )
               assert result.returncode == 1, result
               assert "narabi-orm[sqlite]" in result.stderr, result.stderr
+
+          console = subprocess.run(
+              [sys.executable, "-m", "narabi", "console"],
+              input='print("console-models", len(models()))\n',
+              capture_output=True, text=True,
+              env={**os.environ, "IPYTHONDIR": str(Path.cwd() / "ipython")},
+          )
+          if extra in {"console", "all"}:
+              assert console.returncode == 0, console.stderr
+              assert "console-models 1" in console.stdout, console.stdout
+          else:
+              assert console.returncode == 1, console
+              assert "narabi-orm[console]" in console.stderr, console.stderr
 
           async def check():
               if has_sqlite:

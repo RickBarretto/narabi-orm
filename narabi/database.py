@@ -113,6 +113,7 @@ class Database:
         self.backend = backend
         self.database = database
         self.placeholder = "?" if backend == "sqlite" else "%s"
+        self._sandbox_owner = None
         self._active = ContextVar("record_connection", default=None)
 
     @classmethod
@@ -162,6 +163,8 @@ class Database:
 
     @asynccontextmanager
     async def transaction(self, *, _migration=False):
+        if self._sandbox_owner is not None and self._sandbox_owner is not current_task():
+            raise RuntimeError("Run sandbox database operations in the console task")
         parent = _owned_transaction(self._active)
         if parent is not None:
             if _migration:

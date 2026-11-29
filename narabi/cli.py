@@ -320,14 +320,14 @@ def inventory():
 
 
 @app.command
-def console(*, database_config: Path | None = None, profile: str | None = None):
+def console(*, database_config: Path | None = None, profile: str | None = None, sandbox: bool = False):
     """Open a Python console with models, db and top-level await."""
     from .console import interact
 
     project = _selected_project(database_config, profile)
     db = project.database()
     use_database(db)
-    interact({"db": db, **{model.__name__: model for model in project.models()}})
+    interact(project, db, sandbox=sandbox)
 
 
 def main():

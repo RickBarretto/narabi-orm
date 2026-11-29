@@ -2,7 +2,7 @@
 name = "narabi-example-async-console"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["narabi-orm[sqlite]"]
+dependencies = ["narabi-orm[sqlite,console]"]
 
 [tool.narabi]
 models = ["models"]
