@@ -1,16 +1,18 @@
-# Build a bookstore API with Flask
+Build a bookstore API with Flask
+================================
 
 [Back](fastapi.md) · [Summary](README.md) · [Next](comparisons.md)
 
-Complete the [bookstore tutorial](tutorial.md) first. From the bookstore directory, add Flask with coroutine view support.
+Complete the [bookstore tutorial](tutorial.md) first. From the bookstore
+directory, add Flask with coroutine view support.
 
-```sh
+~~~~ sh
 uv add 'Flask[async]'
-```
+~~~~
 
 Save this as `flask_bookstore.py`.
 
-```python
+~~~~ python
 from flask import Flask, request
 
 from models import Book
@@ -31,22 +33,31 @@ async def read_book(book_id):
     if book is None:
         return {"detail": "Book not found"}, 404
     return {"id": book.id, "title": book.title}
-```
+~~~~
 
-```sh
+~~~~ sh
 uv run flask --app flask_bookstore run
-```
+~~~~
 
-From a second terminal, create a book, then read the ID returned by the first request.
+From a second terminal, create a book, then read the ID returned by the first
+request.
 
-```sh
+~~~~ sh
 curl -i -H 'Content-Type: application/json' \
   -d '{"title":"The Left Hand of Darkness"}' http://127.0.0.1:5000/books
 curl http://127.0.0.1:5000/books/2
-```
+~~~~
 
-Use the returned ID in place of `2` if it differs. Expect HTTP 201 on create, HTTP 200 on read, and HTTP 404 for an unknown ID.
+Use the returned ID in place of `2` if it differs. Expect HTTP 201 on create,
+HTTP 200 on read, and HTTP 404 for an unknown ID.
 
-Under WSGI, Flask runs an async view in a request-specific event loop. Keep this setup on direct connections with `pool` omitted or `false`. Narabi uses the configured database and acquires and releases connections within each standalone operation. [Flask async documentation](https://flask.palletsprojects.com/en/stable/async-await/)
+Under WSGI, Flask runs an async view in a request-specific event loop. Keep
+this setup on direct connections with `pool` omitted or `false`. Narabi uses
+the configured database and acquires and releases connections within each
+standalone operation. [Flask async documentation]
+
+   - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 [Back](fastapi.md) · [Summary](README.md) · [Next](comparisons.md)
+
+[Flask async documentation]: https://flask.palletsprojects.com/en/stable/async-await/

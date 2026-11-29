@@ -1,4 +1,5 @@
-# Supplier order import
+Supplier order import
+=====================
 
 Import two supplier orders into typed Narabi records. The script parses nested
 line items and string quantities, generates an ID and a UTC import timestamp,
@@ -9,10 +10,10 @@ replaces the approved line items. The script uses no database.
 
 Run from this directory with Python 3.12+ and uv.
 
-```sh
+~~~~ sh
 uv sync --project ../../.. --no-install-project
 PYTHONPATH=../../.. uv run --project ../../.. --no-sync python app.py
-```
+~~~~
 
 The script also creates a supplier contact. Its email appears in JSON and
 its private integration token is omitted. Both values are redacted when

@@ -1,16 +1,19 @@
-# Build a bookstore API with FastAPI
+Build a bookstore API with FastAPI
+==================================
 
 [Back](guides.md) · [Summary](README.md) · [Next](flask.md)
 
-Complete the [bookstore tutorial](tutorial.md) first and stay in the bookstore directory. Narabi uses the database configured for the project. FastAPI uses an explicit response schema.
+Complete the [bookstore tutorial](tutorial.md) first and stay in the bookstore
+directory. Narabi uses the database configured for the project. FastAPI uses an
+explicit response schema.
 
-```sh
+~~~~ sh
 uv add fastapi uvicorn
-```
+~~~~
 
 Save this as `fastapi_bookstore.py`.
 
-```python
+~~~~ python
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
@@ -35,38 +38,44 @@ async def read_book(book_id: int):
     if book is None:
         raise HTTPException(status_code=404, detail="Book not found")
     return {"id": book.id, "title": book.title}
-```
+~~~~
 
-```sh
+~~~~ sh
 uv run uvicorn fastapi_bookstore:app
-```
+~~~~
 
 From another terminal, create a book and read it using the ID in the response.
 
-```sh
+~~~~ sh
 curl -i -H 'Content-Type: application/json' \
   -d '{"title":"The Left Hand of Darkness"}' http://127.0.0.1:8000/books
 curl http://127.0.0.1:8000/books/2
-```
+~~~~
 
-Use the returned ID in place of `2` if it differs. Expect HTTP 201 on create, HTTP 200 on read, and HTTP 404 for an unknown ID.
+Use the returned ID in place of `2` if it differs. Expect HTTP 201 on create,
+HTTP 200 on read, and HTTP 404 for an unknown ID.
 
-## Run it with pooled PostgreSQL
 
-Run `uv add 'narabi-orm[sqlite,console,postgres]'` from the bookstore directory to add PostgreSQL support. Replace the generated database section in `pyproject.toml` with the following and set `DATABASE_URL` in the server environment to the connection string for a fresh PostgreSQL database.
+Run it with pooled PostgreSQL
+-----------------------------
 
-```toml
+Run `uv add 'narabi-orm[sqlite,console,postgres]'` from the bookstore directory
+to add PostgreSQL support. Replace the generated database section in
+`pyproject.toml` with the following and set `DATABASE_URL` in the server
+environment to the connection string for a fresh PostgreSQL database.
+
+~~~~ toml
 [tool.narabi.database]
 backend = "postgresql"
 url_env = "DATABASE_URL"
 pool = true
-```
+~~~~
 
 Replace `app = FastAPI()` with the following setup, keeping it above the
 route definitions. The lifespan registers the open pool as the default
 database for the worker, so the route code stays the same.
 
-```python
+~~~~ python
 from contextlib import asynccontextmanager
 
 from narabi import Database, use_database
@@ -83,10 +92,14 @@ async def lifespan(app: FastAPI):
         await db.close()
 
 app = FastAPI(lifespan=lifespan)
-```
+~~~~
 
 Run `uv run narabi migrate` as a deployment step, then restart the app.
 Each worker opens its pool before accepting requests and closes it on
-shutdown. [FastAPI lifespan documentation](https://fastapi.tiangolo.com/advanced/events/)
+shutdown. [FastAPI lifespan documentation]
+
+   - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 [Back](guides.md) · [Summary](README.md) · [Next](flask.md)
+
+[FastAPI lifespan documentation]: https://fastapi.tiangolo.com/advanced/events/
