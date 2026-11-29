@@ -86,6 +86,11 @@ async def rollback_migrations(
             raise MigrationError(f"Cannot roll back {steps} migrations; only {len(applied)} applied")
 
         boundary = len(applied) - steps
+        marker = await database.execute(
+            f"SELECT checksum FROM {_TABLE} WHERE position = 0", fetch=True,
+        )
+        if marker and boundary < int(marker[0][0]):
+            raise MigrationError("Cannot roll back across a loaded snapshot baseline")
         with _load(sources[:len(applied)]) as modules:
             recorded = _RecordingQuery(Schema())
             states = [(recorded.schema, 0)]

@@ -25,6 +25,7 @@ class CLITests(unittest.TestCase):
             cli("init")
             config = root / "pyproject.toml"
             self.assertIn("[tool.narabi]", config.read_text())
+            self.assertIn('CREATE TABLE "entries"', cli("schema", "--from-models"))
             config.write_text(config.read_text().replace(
                 'models = ["models"]', 'models = ["models"]\nseed = "models:seed"'
             ))
