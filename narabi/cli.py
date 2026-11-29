@@ -28,8 +28,10 @@ from .stubs import generate_stub
 app = App(name="narabi", help="Manage Narabi models and database migrations.")
 migration = App(name="migration", help="Generate editable Python migrations.")
 privacy = App(name="privacy", help="Inspect field classifications.")
+schema_app = App(name="schema", help="Preview, dump, and load database schemas.")
 app.command(migration)
 app.command(privacy)
+app.command(schema_app)
 
 
 @app.command
@@ -65,17 +67,53 @@ def init(*, config: Path | None = None):
     print(f"Narabi configuration is ready in {path}.")
 
 
-@app.command
-def schema(path: Path | None = None, *, dialect: str | None = None):
+@schema_app.default
+def schema(path: Path | None = None, *, dialect: str | None = None, from_models: bool = False):
     """Print SQL from a TOML schema or from the configured migration files."""
     if path is not None:
+        if from_models:
+            raise ValueError("Choose a TOML schema or --from-models")
         if dialect is None:
             raise ValueError("Pass --dialect for a TOML schema.")
         with path.open("rb") as file:
             print(generate_sql(tomllib.load(file), dialect))
         return
     project = Project.load()
-    print(run(_replay(project)).to_sql(dialect or project.backend))
+    declared = _model_schema(project) if from_models else run(_replay(project))
+    print(declared.to_sql(dialect or project.backend))
+
+
+def _model_schema(project):
+    models = tuple(model for model in project.models() if "_record_key" in vars(model))
+    if not models:
+        raise ValueError("Configure at least one table model")
+    return schema_from_models(*models)
+
+
+@schema_app.command
+def load_models(*, database_config: Path | None = None, profile: str | None = None):
+    """Create the declared model schema in an empty database."""
+    from .migrations.bootstrap import load_schema
+
+    project = _selected_project(database_config, profile)
+    run(load_schema(project.database(), _model_schema(project)))
+
+
+@schema_app.command(name="dump")
+def dump_schema(path: Path):
+    """Write a versioned snapshot of the configured migrations."""
+    from .migrations.snapshot import dump_snapshot
+
+    run(dump_snapshot(path, Project.load().migrations()))
+
+
+@schema_app.command(name="load")
+def load_schema(path: Path, *, database_config: Path | None = None, profile: str | None = None):
+    """Initialize an empty database from a versioned snapshot."""
+    from .migrations.snapshot import load_snapshot
+
+    project = _selected_project(database_config, profile)
+    run(load_snapshot(project.database(), path, project.migrations()))
 
 
 @app.command

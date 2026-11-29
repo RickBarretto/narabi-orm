@@ -68,6 +68,10 @@ def _field_sql(field, dialect):
 
 
 def generate_sql(schema, dialect):
+    return "\n\n".join(schema_statements(schema, dialect))
+
+
+def schema_statements(schema, dialect):
     if dialect not in {"sqlite", "postgresql"}:
         raise ValueError(f"Unsupported dialect: {dialect}")
     tables = {}
@@ -125,4 +129,4 @@ def generate_sql(schema, dialect):
             statements.append(
                 f"CREATE {unique}INDEX {index_name} ON {identifier(name)} ({names});"
             )
-    return "\n\n".join(statements)
+    return tuple(statements)

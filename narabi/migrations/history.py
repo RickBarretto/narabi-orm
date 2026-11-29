@@ -80,7 +80,7 @@ async def _read(database):
     if not exists:
         return ()
     rows = await database.execute(
-        f"SELECT position, name, checksum, applied_at FROM {_TABLE} ORDER BY position", fetch=True,
+        f"SELECT position, name, checksum, applied_at FROM {_TABLE} WHERE position <> 0 ORDER BY position", fetch=True,
     )
     return tuple(
         AppliedMigration(number, name, checksum, decode_datetime(applied_at))
@@ -109,6 +109,14 @@ async def migration_history(database: Database) -> tuple[AppliedMigration, ...]:
         return await _read(database)
 
 
+async def _ensure_history(database):
+    await database.execute(
+        f"CREATE TABLE IF NOT EXISTS {_TABLE} ("
+        "position INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, "
+        "checksum TEXT NOT NULL, applied_at TEXT NOT NULL)"
+    )
+
+
 async def apply_pending(
     database: Database, *paths: str | Path, allow_destructive: bool = False,
 ) -> Schema:
@@ -116,11 +124,7 @@ async def apply_pending(
     _require_backend(database)
     sources = _sources(paths)
     async with _migration_transaction(database):
-        await database.execute(
-            f"CREATE TABLE IF NOT EXISTS {_TABLE} ("
-            "position INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, "
-            "checksum TEXT NOT NULL, applied_at TEXT NOT NULL)"
-        )
+        await _ensure_history(database)
         applied = await _read(database)
         _verify(applied, sources)
         boundary = len(applied)
