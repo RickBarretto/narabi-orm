@@ -11,6 +11,8 @@ Narabi guides
  -  [Compare Narabi with Active Record, SQLModel, and SQLAlchemy](comparisons.md).
  -  [Architecture decisions](architecture.md) explain the tradeoffs behind the
     public APIs.
+ -  [Decision record](../DECISIONS.md) and [contributor guide](../CONTRIBUTING.md)
+    cover project choices, writing, and review.
  -  [API reference](reference.md) lists the supported interfaces and their
     behavior.
 

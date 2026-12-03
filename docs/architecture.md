@@ -13,6 +13,10 @@ meaning together and can be mapped to columns. This lets validation and
 serialization work before a database is involved. A query becomes SQL when
 it is executed, and a named relation can be composed before it is awaited.
 
+Application code owns workflow and routing. Narabi supplies persistence
+primitives such as explicit database selection and transactions. Web
+framework examples use those same primitives.
+
 
 A database owns connections and transactions
 --------------------------------------------
@@ -36,6 +40,10 @@ Checksums and drift inspection help guard against applying a plan to the
 wrong starting point. Snapshots use migration history so details outside the
 models survive.
 
+[Schema inference](guides/adopt-a-database.md) reads a live catalog for
+adoption. It produces model declarations for the existing tables.
+Migration history remains the starting point for schema changes.
+
 
 One configuration vocabulary, two homes
 ---------------------------------------
@@ -55,8 +63,9 @@ response schema still defines what crosses the boundary.
 
    - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-See [CONTRIBUTING.md](../CONTRIBUTING.md) for the implementation map and
-[the comparison](comparisons.md) for how these choices differ across libraries.
+See [CONTRIBUTING.md](../CONTRIBUTING.md) for the implementation map,
+[the decision record](../DECISIONS.md) for specific choices and their
+history, and [the comparison](comparisons.md) for library tradeoffs.
 
    - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 

@@ -17,12 +17,19 @@ Working on Narabi
     the manifest and CI workflows before changing commands. Test through the
     same public entry point that exposed the problem and run the applicable
     backend checks.
- -  Keep the README a showcase. Teach with runnable, progressive examples in
-    `docs/`, following the Rails Guides approach. Describe tradeoffs with other
-    libraries respectfully and verify capability claims.
- -  When asked to commit, keep commits atomic and match recent subjects. Use
-    `gh` for requested GitHub work. When asked to fix or monitor CI, follow the
-    relevant checks through completion and report which ones passed or remain
-    blocked.
+ -  Show the conventional API first. Keep the README a showcase and teach
+    with progressive, runnable examples in `docs/`. Write short, task-focused
+    guides with code, output, and diagrams where they explain a workflow.
+    Compare libraries respectfully and verify capability claims.
+ -  Work in milestone and priority order, accounting for dependencies.
+    Use one PR per issue and one coherent change per commit. Use `gh` for
+    GitHub work and `gh stack` for stacked PRs. Start from updated `main` after
+    the previous stack merges.
+ -  Explain the behavior and decisions in the PR with code, tables, or CLI
+    output. Report verification and skipped checks in chat before submitting.
+    Use the existing local environment and cache. When asked to fix or
+    monitor CI, follow the relevant checks through completion.
 
-See <CONTRIBUTING.md> for setup, architecture, and verification commands.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the writing and review guide,
+[architecture](docs/architecture.md) for how the code fits together, and
+[DECISIONS.md](DECISIONS.md) for the reasons behind specific choices.
