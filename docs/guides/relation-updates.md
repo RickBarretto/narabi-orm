@@ -3,8 +3,8 @@ Update matching rows in one statement
 
 [How-to guides](README.md)
 
-Use a filtered relation to change rows without loading them into Python.
-For example, claim a pending job and increment its attempt count atomically.
+Use a filtered relation to update rows without loading them. This example
+claims a pending job and increments its attempt count in the same statement.
 
 ~~~~ python
 from narabi import it
@@ -13,12 +13,14 @@ affected = await Job.where(id=7, status="pending").update(
     status="running",
     attempts=it.attempts + 1,
 )
-if affected == 1:
-    print("Job claimed")
 ~~~~
 
-The return value is the affected-row count. A zero means the filter matched
-no rows. A relation without a filter raises before it sends any SQL.
+`1` means the job was claimed. `0` means no row matched, for example
+because another worker already claimed it.
+
+## A filter is required
+
+`update()` raises before sending SQL when the relation has no filter.
 
 ~~~~ pycon
 >>> await Job.where().update(status="paused")
@@ -27,19 +29,20 @@ Traceback (most recent call last):
 ValueError: Relation.update() requires an explicit filter
 ~~~~
 
-To deliberately update every visible row, supply a predicate that matches
-every persisted primary key.
+To update every visible row deliberately, match every persisted primary key.
 
 ~~~~ python
 await Job.where(it.id.is_not_null()).update(status="paused")
 ~~~~
 
-Assignments accept literals, field copies, and expressions using `+`, `-`,
-and `*`. Use a filtered table relation without joins, ordering, pagination,
-grouping, or loading modifiers. Soft-deleted rows are hidden unless you
-use `with_deleted`.
+## Update behavior
 
-A relation update sets the managed `updated_at` value when present and relies
-on database constraints. Use an instance's `update()` when you need model
-validation or lifecycle hooks. Refresh already loaded instances to see the
-changes.
+- **Assignments** accept literals, field copies, and expressions with `+`, `-`, or `*`.
+- **Scope** is a filtered table relation. Joins, ordering, pagination, grouping, and loading modifiers are unsupported.
+- **Soft deletes** are hidden by default. Use `with_deleted` to include them.
+- **Timestamps** use one managed `updated_at` value for the statement when the model has that field.
+
+> [!NOTE]
+> Set-based updates rely on database constraints. Use instance `update()`
+> for model validation or lifecycle hooks. Refresh loaded instances to see
+> the new values.

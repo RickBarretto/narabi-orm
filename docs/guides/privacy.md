@@ -3,25 +3,52 @@ Privacy and serialization
 
 [How-to guides](README.md)
 
-Declare `Personal[T]` for identifying data and `Sensitive[T]` for values
-that need careful handling. Add `Private[T]` to omit a value from default
-`to_dict()` and `to_json()`. Markers compose, so a token can be
-`Private[Sensitive[str]]`. All three redact record representations.
+Classify fields where you declare them. Use a projection to choose which
+fields a public response contains.
 
-`include_private=True` includes private fields, including on nested records.
-Direct attribute access and database storage still contain the original
-values. For HTTP responses, use an explicit projection or response schema
-to define the public fields. Bound SQL parameter representations are
-redacted, while application-written log messages can still reveal values.
+| Marker | Use it for | Default `to_dict()` and `to_json()` |
+| --- | --- | --- |
+| `Personal[T]` | Identifying data, such as an email address | Included |
+| `Sensitive[T]` | Values that need careful handling | Included |
+| `Private[T]` | Values to omit from serialized output | Omitted |
 
-Put classified records in configured model modules and run
-`narabi privacy inventory`. The command inspects model declarations and
-reports the model, field, and markers without querying records.
+All three markers redact values in record representations. They compose, so
+an access token can be both private and sensitive.
 
-For a bookstore contact, compare `contact.to_dict()` with
-`PublicCustomer.from_record(contact).to_dict()`. The first includes
-the personal email and omits the private token. The second includes just
-the display name declared on the public projection. Use
-`contact.to_dict(include_private=True)` only when the receiving code
-should have access to the token. See the
-[customer example](../tutorial/07-privacy.md).
+~~~~ python
+from narabi import Personal, Private, Sensitive, record
+
+
+@record
+class CustomerContact:
+    display_name: str
+    email: Personal[str]
+    access_token: Private[Sensitive[str]]
+
+
+@record
+class PublicCustomer:
+    display_name: str
+
+
+contact = CustomerContact("Ada", "reader@example.test", "demo-token")
+assert PublicCustomer.from_record(contact).to_dict() == {"display_name": "Ada"}
+~~~~
+
+> [!WARNING]
+> Direct attribute access and storage retain the original values.
+> `include_private=True` exposes private fields, including nested fields.
+> Narabi redacts bound SQL parameter representations, while values you log
+> directly can still appear in application logs.
+
+## Inventory classified fields
+
+Run this from the configured project. The inventory reads declarations from
+configured model modules without querying rows.
+
+~~~~ sh
+uv run narabi privacy inventory
+~~~~
+
+The [bookstore tutorial](../tutorial/07-privacy.md) shows the inventory and
+compares the original contact with its public projection.

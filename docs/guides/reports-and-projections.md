@@ -3,23 +3,21 @@ Reports and synchronous projections
 
 [How-to guides](README.md)
 
-Use a scope to reuse a report filter, project just the fields the reader
-needs, and calculate grouped totals in the database. If the application
-also stores those totals, write them in the same transaction as the orders.
+Read order lines for one customer, group sales totals in SQL, and update
+the stored summary alongside each order.
 
-The [runnable example](../../examples/features/reports_and_projections/README.md)
-uses two tables created by a migration.
+The [runnable SQLite example](../../examples/features/reports_and_projections/README.md)
+creates both tables with a migration.
 
-| Table | Columns | Purpose |
+| Table | Key | Data |
 | --- | --- | --- |
-| `orders` | `id` (primary key), `customer_id`, `total_cents` | Store individual orders. |
-| `customer_summaries` | `customer_id` (primary key), `orders`, `total_cents` | Store one count and total per customer. |
+| `orders` | `id` | Customer ID and order total in cents |
+| `customer_summaries` | `customer_id` | Order count and total in cents |
 
 Read typed order lines
 ----------------------
 
-Import `scope` from `narabi` and define this method on the `Order` table. A scope with a parameter
-chains on the model or an existing relation.
+Add this method to the `Order` model with `scope` imported from `narabi`.
 
 ~~~~ python
 @scope
@@ -27,8 +25,8 @@ def for_customer(query, customer_id: int):
     return query.where(customer_id=customer_id)
 ~~~~
 
-Use a standalone record to describe the columns a report needs. The record
-has no table of its own. Its field names match the fields on `Order`.
+Define the columns the report needs in an ordinary `@record`. Narabi
+selects the matching fields from the table.
 
 ~~~~ python
 from narabi import record
@@ -43,15 +41,14 @@ class OrderLine:
 lines = await Order.for_customer(42).select(OrderLine)
 ~~~~
 
-For customer 42, the example returns `OrderLine(42, 1200)` and
-`OrderLine(42, 800)`. The report keeps money in integer cents.
+The example returns two typed order lines for customer 42, worth 1,200 and
+800 cents.
 
 Group totals by customer
 ------------------------
 
-Use `rows()` for a grouped report. Each keyword becomes a key in the
-returned dictionaries. Group by the customer ID and aggregate the other
-values.
+Use `rows()` for a grouped result. Its keyword arguments name the keys in
+each returned dictionary.
 
 ~~~~ python
 from narabi import it
@@ -72,9 +69,8 @@ totals = await Order.all.group_by(it.customer_id).rows(
 Store the summary with the order
 --------------------------------
 
-Create the order first so the aggregate sees it. Then upsert the summary
-using its customer ID as the conflict key. The two writes share the configured
-database and the transaction. An exception leaving the block rolls back both.
+Insert the order before computing the totals so the aggregate includes it.
+Use the summary table's customer ID as the upsert key.
 
 ~~~~ python
 from narabi import Database, it
@@ -86,25 +82,31 @@ async with db.transaction():
     await Order.create(customer_id=customer_id, total_cents=1200)
     orders = Order.for_customer(customer_id)
     await CustomerSummary.bulk_upsert(
-        [
-            {
-                "customer_id": customer_id,
-                "orders": await orders.count(),
-                "total_cents": await orders.sum(it.total_cents),
-            },
-        ],
+        [{
+            "customer_id": customer_id,
+            "orders": await orders.count(),
+            "total_cents": await orders.sum(it.total_cents),
+        }],
         conflict="customer_id",
         update=("orders", "total_cents"),
     )
 ~~~~
 
-The example also inserts a third order for customer 42 and recalculates the
-summary. Inside the transaction, the summary shows three orders and 2,999
-cents. After a deliberate exception, the third order is absent and the
-summary is back to two orders and 2,000 cents.
+```mermaid
+flowchart TD
+    A["Insert order"] --> B["Recalculate customer totals"]
+    B --> C["Upsert summary"]
+    C --> D{"How does the transaction block exit?"}
+    D -->|Completes| E["Commit both writes"]
+    D -->|Exception| F["Roll back both writes"]
+```
 
-This SQLite example inserts before recalculating, so it holds the writer
-lock while computing the summary. On PostgreSQL, concurrent transactions
-can both read totals that exclude an uncommitted order. If using this
-pattern there, serialize writers per customer before recalculating, or
-maintain the summary with an atomic increment.
+The demo tries a third order for customer 42 and aborts after updating
+the summary. After rollback, the order is absent and the stored summary is
+back to **two orders and 2,000 cents**.
+
+> [!IMPORTANT]
+> In SQLite, inserting first takes the writer lock before recalculation.
+> Concurrent PostgreSQL writers can compute totals without seeing each other's
+> uncommitted orders. Serialize writes per customer before recalculating, or
+> maintain the summary with an atomic increment.

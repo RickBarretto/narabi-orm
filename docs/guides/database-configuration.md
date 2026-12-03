@@ -3,12 +3,21 @@ Configure a database
 
 [How-to guides](README.md)
 
-Choose either standalone `narabi.toml` or `pyproject.toml`. In a standalone
-file, use the root keys and tables shown below.
+Use SQLite for your local project and add a named profile for PostgreSQL.
+Install the driver for each backend you use.
+
+~~~~ sh
+uv add 'narabi-orm[sqlite,postgres]'
+~~~~
+
+## Choose a config file
+
+This example uses standalone `narabi.toml`. For `pyproject.toml`, place
+`models` under `[tool.narabi]` and prefix the two table names with
+`tool.narabi.`.
 
 ~~~~ toml
 models = ["models"]
-migrations = "migrations"
 
 [database]
 backend = "sqlite"
@@ -19,50 +28,66 @@ backend = "postgresql"
 url_env = "DATABASE_URL"
 ~~~~
 
-In `pyproject.toml`, place the root keys under `[tool.narabi]`, then use
-`[tool.narabi.database]` and `[tool.narabi.profiles.prod]`. Relative paths
-start at the configuration file's directory. `Database.from_config()`
-searches the current directory and its parents, preferring the standalone
-file when both declare Narabi in the same directory.
+Narabi searches the current directory and its parents. If both files declare
+Narabi in the same directory, `narabi.toml` takes precedence. Relative
+database paths start at the config file's directory.
 
-Set `DATABASE_URL` for a PostgreSQL database you can use for this example, then
-run `uv run narabi doctor --profile prod`. The diagnostic reports the
-PostgreSQL backend while keeping the connection string out of its output.
-Run `uv run narabi doctor` without the profile to use the configured default
-SQLite database, assuming `NARABI_ENV` is unset. In Python, use
-`Database.from_config(profile="prod")` when you need an explicit handle. You
-can set `NARABI_ENV=prod` for the process. For a config file elsewhere, pass
-its path to `from_config()` or use `--database-config PATH` on database
-commands.
+## Select and check a profile
 
+Set `DATABASE_URL` before using `prod`. The diagnostic keeps the connection
+string out of its output.
+
+~~~~ sh
+uv run narabi doctor
+uv run narabi doctor --profile prod
+~~~~
+
+| To select a database | Use |
+| --- | --- |
+| For a single CLI command | `--profile prod` |
+| For the whole process | `NARABI_ENV=prod` |
+| From Python | `Database.from_config(profile="prod")` |
+| From a specific file | `--database-config PATH` or `Database.from_config(PATH)` |
+
+Without an override, this example uses the SQLite database.
 
 SQLite durability and writer locks
 ----------------------------------
 
-For a file-backed database, these optional settings enable WAL, request a
-sync on each WAL commit, and allow SQLite to wait up to one second when its
-busy handler can retry a lock.
+Add these optional settings to `[database]` or `[tool.narabi.database]`
+for a file-backed SQLite database.
 
 ~~~~ toml
-[database]
-backend = "sqlite"
-path = "app.sqlite3"
 journal_mode = "wal"
 synchronous = "full"
 busy_timeout_ms = 1000
 ~~~~
 
-Use `[tool.narabi.database]` in `pyproject.toml`. Omit a setting to keep
-SQLite's default or the file's existing journal mode. WAL persists on the
-file. With WAL, `synchronous = "normal"` can lose recent commits after a power
-failure. A busy timeout of zero disables waiting.
+| Setting | Effect |
+| --- | --- |
+| `journal_mode = "wal"` | Enables WAL on the file. The setting persists across connections. |
+| `synchronous = "full"` | With WAL, syncs each commit. Use `"normal"` if you can tolerate losing recent commits after a power failure. |
+| `busy_timeout_ms = 1000` | Waits up to a second when SQLite can retry a lock. Zero disables waiting. |
 
-Run `uv run narabi doctor` to inspect the runtime and effective options.
-Explicit WAL requires SQLite 3.51.3 or later, or the upstream fixes in
-the 3.44 series from 3.44.6 and the 3.50 series from 3.50.7. Vendor backports
-with an older version string do not satisfy the version check.
-See the [SQLite WAL-reset documentation](https://sqlite.org/wal.html#the_wal_reset_bug).
+Omit a setting to keep SQLite's default or the file's existing journal mode.
+Run `uv run narabi doctor` to inspect the runtime and effective settings.
 
-Use `async with db.transaction(write=True)` on an outer SQLite transaction
-when a read-modify-write operation should acquire the writer lock before
-reading. Ordinary transactions acquire write locks only when needed.
+> [!IMPORTANT]
+> Explicit WAL requires SQLite 3.51.3 or later, 3.50.7+ in the 3.50 series,
+> or 3.44.6+ in the 3.44 series. Narabi checks the reported version, so
+> vendor backports with older version strings fall outside the gate.
+> [SQLite WAL-reset fix](https://sqlite.org/wal.html#the_wal_reset_bug)
+
+### Take the writer lock before reading
+
+Use `db.transaction(write=True)` on an outer SQLite transaction when a
+read-modify-write operation needs the writer lock from the start.
+
+~~~~ python
+async with db.transaction(write=True):
+    seat = await Seat.require(42)
+    if not seat.reserved:
+        await seat.update(reserved=True)
+~~~~
+
+Ordinary transactions acquire the writer lock when they first need it.

@@ -3,11 +3,18 @@ Pool PostgreSQL connections
 
 [How-to guides](README.md)
 
-Install the `postgres` extra and set `pool = true` in the PostgreSQL
-database section or selected profile. Open the pool once per application
-worker and close it when the worker stops.
+Enable pooling when an application worker handles repeated database requests.
+Open one pool per worker at startup and close it at shutdown.
+
+~~~~ sh
+uv add 'narabi-orm[postgres]'
+~~~~
+
+Add `pool = true` to the PostgreSQL database section or selected profile.
 
 ~~~~ python
+from narabi import Database
+
 db = Database.from_config()
 await db.open()
 try:
@@ -17,12 +24,18 @@ finally:
     await db.close()
 ~~~~
 
-The transaction owns one connection, including its nested savepoints. See
-the [FastAPI lifespan example](../fastapi.md#run-it-with-pooled-postgresql).
+The transaction holds one connection for its lifetime. Nested savepoints
+share that connection. See the [FastAPI lifespan example](../fastapi.md#run-it-with-pooled-postgresql)
+for startup and shutdown in a web application.
 
-Cancellation during a SQL statement waits for the driver to finish before
-Narabi rolls back the transaction or savepoint. Catching that cancellation
-inside the same block leaves it marked for rollback. If cancellation arrives
-during commit and the commit succeeds, the data stays committed and Narabi
-runs the commit hooks before propagating cancellation. Check the persisted
-result before retrying a cancelled write.
+## When a transaction is cancelled
+
+| Cancellation point | What Narabi does |
+| --- | --- |
+| SQL statement | Waits for the driver, then rolls back the transaction or savepoint. |
+| Successful commit | Keeps the data and model state, runs commit hooks, then propagates cancellation. |
+
+> [!IMPORTANT]
+> Catching statement cancellation inside the block still leaves it marked
+> for rollback. Check whether the data committed before retrying a cancelled
+> write.
