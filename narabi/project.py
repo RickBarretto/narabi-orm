@@ -1,15 +1,14 @@
 """Project configuration shared by the application and CLI."""
 
+import os
+import sys
+import tomllib
 from contextvars import ContextVar
 from dataclasses import dataclass
 from importlib import import_module
-import os
 from pathlib import Path
-import sys
-import tomllib
 
 from .database import Database
-
 
 _model_project = ContextVar("narabi_model_project", default=None)
 

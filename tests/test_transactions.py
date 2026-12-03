@@ -1,9 +1,9 @@
 import asyncio
 import os
+import unittest
 from pathlib import Path
 from sqlite3 import IntegrityError
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import patch
 from uuid import uuid4
 

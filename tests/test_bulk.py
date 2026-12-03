@@ -1,13 +1,25 @@
-from datetime import UTC, datetime, timedelta
 import os
+import unittest
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from sqlite3 import IntegrityError
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from narabi import Database, Increment, Primary, Range, Unique, ValidationError, after, before, normalize, table, value
+from narabi import (
+    Database,
+    Increment,
+    Primary,
+    Range,
+    Unique,
+    ValidationError,
+    after,
+    before,
+    normalize,
+    table,
+    value,
+)
 from narabi.migrations import schema_from_models
 
 

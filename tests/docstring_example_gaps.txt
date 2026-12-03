@@ -227,7 +227,6 @@ narabi.models.bulk:bulk_write.<locals>.flush
 narabi.models.bulk:physical_values
 narabi.models.bulk:upsert_columns
 narabi.models.bulk:upsert_columns.<locals>.expand
-narabi.models.bulk:upsert_columns.<locals>.fields
 narabi.models.enums
 narabi.models.enums:EnumBinding
 narabi.models.enums:EnumLookup
@@ -258,7 +257,6 @@ narabi.models.lifecycle:_hook
 narabi.models.lifecycle:_hook.<locals>.decorate
 narabi.models.lifecycle:assign_fields
 narabi.models.lifecycle:configure_lifecycle
-narabi.models.lifecycle:configure_lifecycle.<locals>.tracked_setattr
 narabi.models.optimistic
 narabi.models.optimistic:StaleRecordError
 narabi.models.optimistic:StaleRecordError.__init__
@@ -270,12 +268,8 @@ narabi.models.privacy:redact_fields
 narabi.models.privacy:redact_fields.<locals>.transform
 narabi.models.serialization
 narabi.models.serialization:configure_serialization
-narabi.models.serialization:configure_serialization.<locals>.from_dict
 narabi.models.serialization:configure_serialization.<locals>.from_record
 narabi.models.serialization:configure_serialization.<locals>.matches
-narabi.models.serialization:configure_serialization.<locals>.structure
-narabi.models.serialization:configure_serialization.<locals>.to_dict
-narabi.models.serialization:configure_serialization.<locals>.to_json
 narabi.models.serialization:configure_serialization.<locals>.unstructure
 narabi.models.serialization:from_values
 narabi.models.soft_delete

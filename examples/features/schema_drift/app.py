@@ -6,11 +6,10 @@ An unexpected live-schema difference is a reason to investigate before applying 
 migrations.
 """
 
-from pathlib import Path
 import sqlite3
+from pathlib import Path
 
 from examples.features._support import cli, copy_project
-
 
 with copy_project(Path(__file__).parent) as root:
     cli(root, "migrate")

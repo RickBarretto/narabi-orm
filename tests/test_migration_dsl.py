@@ -1,7 +1,7 @@
+import unittest
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
 from narabi import Database, Indexed, Primary, Unique
 from narabi.migrations.decorators import migrate, rollback, seed, transform, verify

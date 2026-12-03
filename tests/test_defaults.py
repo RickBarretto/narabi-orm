@@ -5,7 +5,17 @@ from datetime import UTC, datetime
 from unittest.mock import patch
 from uuid import RFC_4122, UUID
 
-from narabi import AutoIncrement, Factory, Increment, Now, Primary, UUID4, UUID7, record, table
+from narabi import (
+    UUID4,
+    UUID7,
+    AutoIncrement,
+    Factory,
+    Increment,
+    Now,
+    Primary,
+    record,
+    table,
+)
 
 
 @record

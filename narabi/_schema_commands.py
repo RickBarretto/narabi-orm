@@ -1,6 +1,13 @@
 """Preview, snapshot, and adopt database schemas.
 
-Example scenario: cli_schema
+>>> from tempfile import TemporaryDirectory
+>>> from unittest.mock import patch
+>>> with TemporaryDirectory() as directory:
+...     project = Project(Path(directory), {})
+...     with patch.object(Project, "load", return_value=project):
+...         snapshot = Path(directory, "schema.json")
+...         dump_schema(snapshot)
+...     assert snapshot.is_file()
 """
 
 import sys
@@ -18,9 +25,18 @@ from .schema import generate_sql
 
 
 def schema(path: Path | None = None, *, dialect: str | None = None, from_models: bool = False):
-    """Print SQL from a TOML schema or from the configured migration files.
+    r"""Print SQL from a TOML schema or from the configured migration files.
 
-    Example scenario: cli_schema
+    >>> from tempfile import TemporaryDirectory
+    >>> from unittest.mock import patch
+    >>> from contextlib import redirect_stdout
+    >>> from io import StringIO
+    >>> with TemporaryDirectory() as directory:
+    ...     path = Path(directory, "schema.toml")
+    ...     _ = path.write_text('[[tables]]\nname = "notes"\nfields = [{name = "id", type = "integer", primary = true}]\n')
+    ...     with redirect_stdout(StringIO()) as output:
+    ...         schema(path, dialect="sqlite")
+    ...     assert 'CREATE TABLE "notes"' in output.getvalue()
     """
     if path is not None:
         if from_models:
@@ -38,7 +54,17 @@ def schema(path: Path | None = None, *, dialect: str | None = None, from_models:
 def _model_schema(project):
     """Build a schema from configured table models and their migration history.
 
-    Example scenario: cli_schema
+    >>> from narabi import Primary, table
+    >>> @table
+    ... class Note:
+    ...     id: Primary[int]
+
+    >>> from unittest.mock import patch
+    >>> project = Project(Path("."), {})
+    >>> with patch.object(Project, "models", return_value=(Note,)):
+    ...     declared = _model_schema(project)
+    >>> declared.tables[0].columns[0].name
+    'id'
     """
     models = tuple(model for model in project.models() if "_record_key" in vars(model))
     if not models:
@@ -48,9 +74,23 @@ def _model_schema(project):
 
 
 def load_models(*, database_config: Path | None = None, profile: str | None = None):
-    """Create the declared model schema in an empty database.
+    r"""Create the declared model schema in an empty database.
 
-    Example scenario: cli_schema
+    >>> from tempfile import TemporaryDirectory
+    >>> from unittest.mock import patch
+
+    >>> from narabi import Primary, table
+    >>> @table
+    ... class Note:
+    ...     id: Primary[int]
+    >>> with TemporaryDirectory() as directory:
+    ...     config = Path(directory, "narabi.toml")
+    ...     _ = config.write_text('[database]\npath = "notes.sqlite3"\n')
+    ...     with patch.object(Project, "models", return_value=(Note,)):
+    ...         load_models(database_config=config)
+    ...     db = Project.load(config).database()
+    ...     names = run(db.execute("SELECT name FROM sqlite_schema WHERE type = 'table'", fetch=True))
+    ...     assert len(names) == 1
     """
     from .migrations.bootstrap import load_schema
 
@@ -61,7 +101,14 @@ def load_models(*, database_config: Path | None = None, profile: str | None = No
 def dump_schema(path: Path):
     """Write a versioned snapshot of the configured migrations.
 
-    Example scenario: cli_schema
+    >>> from tempfile import TemporaryDirectory
+    >>> from unittest.mock import patch
+    >>> import json
+    >>> with TemporaryDirectory() as directory:
+    ...     with patch.object(Project, "load", return_value=Project(Path(directory), {})):
+    ...         snapshot = Path(directory, "schema.json")
+    ...         dump_schema(snapshot)
+    ...     assert json.loads(snapshot.read_text()) == {"version": 1, "migrations": [], "tables": []}
     """
     from .migrations.snapshot import dump_snapshot
 
@@ -69,9 +116,18 @@ def dump_schema(path: Path):
 
 
 def load_schema(path: Path, *, database_config: Path | None = None, profile: str | None = None):
-    """Initialize an empty database from a versioned snapshot.
+    r"""Initialize an empty database from a versioned snapshot.
 
-    Example scenario: cli_schema
+    >>> from tempfile import TemporaryDirectory
+    >>> from unittest.mock import patch
+    >>> with TemporaryDirectory() as directory:
+    ...     config = Path(directory, "narabi.toml")
+    ...     _ = config.write_text('[database]\npath = "notes.sqlite3"\n')
+    ...     snapshot = Path(directory, "schema.json")
+    ...     with patch.object(Project, "load", return_value=Project.load(config)):
+    ...         dump_schema(snapshot)
+    ...     load_schema(snapshot, database_config=config)
+    ...     assert Path(directory, "notes.sqlite3").is_file()
     """
     from .migrations.snapshot import load_snapshot
 
@@ -83,9 +139,18 @@ def infer(
     *, output: Path | None = None, force: bool = False,
     database_config: Path | None = None, profile: str | None = None,
 ):
-    """Generate Python models from the configured live database.
+    r"""Generate Python models from the configured live database.
 
-    Example scenario: cli_schema
+    >>> from tempfile import TemporaryDirectory
+    >>> from unittest.mock import patch
+    >>> with TemporaryDirectory() as directory:
+    ...     config = Path(directory, "narabi.toml")
+    ...     _ = config.write_text('[database]\npath = "notes.sqlite3"\n')
+    ...     db = Project.load(config).database()
+    ...     _ = run(db.execute("CREATE TABLE notes (id INTEGER PRIMARY KEY)"))
+    ...     output = Path(directory, "adopted.py")
+    ...     infer(output=output, database_config=config)
+    ...     assert "@table" in output.read_text()
     """
     from .migrations.catalog import inspect_catalog
     from .migrations.infer import render_models
@@ -108,7 +173,13 @@ def infer(
 def _write_inferred_models(output, source, database, *, force):
     """Write inferred models while protecting the inspected database files.
 
-    Example scenario: cli_schema
+    >>> from tempfile import TemporaryDirectory
+    >>> from unittest.mock import patch
+    >>> with TemporaryDirectory() as directory:
+    ...     output = Path(directory, "adopted.py")
+    ...     database = Project(Path(directory), {}).database()
+    ...     _write_inferred_models(output, "class Note: pass", database, force=False)
+    ...     assert output.read_text() == "class Note: pass"
     """
     from tempfile import NamedTemporaryFile
 

@@ -5,7 +5,6 @@ from dataclasses import dataclass, replace
 
 from .schema import Column, Index, Schema, Table
 
-
 SchemaValue = Table | Column | Index | str
 
 
@@ -35,6 +34,30 @@ def _compare(kind, table, before, after):
             yield Change(f"change_{kind}", table, before[key], after[key])
 
 
+def _validate_renames(before, after, renames):
+    """Require each rename to identify an old column and a distinct new column.
+
+    >>> before = {"items": Table("items", (Column("code", "text"),))}
+    >>> after = {"items": Table("items", (Column("sku", "text"),))}
+    >>> _validate_renames(before, after, {("items", "code"): "sku"})
+    >>> _validate_renames(before, after, {("items", "missing"): "sku"})
+    Traceback (most recent call last):
+    ...
+    ValueError: Invalid column rename items.missing to sku
+    """
+    rename_targets = set()
+    for (table, old), new in renames.items():
+        if table not in before or table not in after:
+            raise ValueError(f"Cannot rename a column on {table!r}, which must exist in both schemas")
+        old_names = {column.name for column in before[table].columns}
+        new_names = {column.name for column in after[table].columns}
+        if old not in old_names - new_names or new not in new_names - old_names:
+            raise ValueError(f"Invalid column rename {table}.{old} to {new}")
+        if (table, new) in rename_targets:
+            raise ValueError(f"Duplicate column rename destination {table}.{new}")
+        rename_targets.add((table, new))
+
+
 def diff(
     previous: Schema,
     desired: Schema,
@@ -49,17 +72,7 @@ def diff(
     before = {table.name: table for table in previous.tables}
     after = {table.name: table for table in desired.tables}
     common = before.keys() & after.keys()
-    rename_targets = set()
-    for (table, old), new in renames.items():
-        if table not in common:
-            raise ValueError(f"Cannot rename a column on {table!r}, which must exist in both schemas")
-        old_names = {column.name for column in before[table].columns}
-        new_names = {column.name for column in after[table].columns}
-        if old not in old_names - new_names or new not in new_names - old_names:
-            raise ValueError(f"Invalid column rename {table}.{old} to {new}")
-        if (table, new) in rename_targets:
-            raise ValueError(f"Duplicate column rename destination {table}.{new}")
-        rename_targets.add((table, new))
+    _validate_renames(before, after, renames)
 
     removed_tables = before.keys() - after.keys()
     added_tables = after.keys() - before.keys()

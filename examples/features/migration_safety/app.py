@@ -14,7 +14,6 @@ from shutil import copyfile
 
 from examples.features._support import cli, copy_project
 
-
 with copy_project(Path(__file__).parent) as root:
     # Start two independent CLI processes against the same SQLite file.
     with ThreadPoolExecutor(max_workers=2) as workers:

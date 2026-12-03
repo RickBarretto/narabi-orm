@@ -1,12 +1,18 @@
-from enum import Enum, IntEnum, StrEnum, auto
 import os
+import unittest
+from enum import Enum, IntEnum, StrEnum, auto
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from uuid import uuid4
 
 from narabi import Database, EnumMappingError, Increment, Primary, it, record, table
-from narabi.migrations import apply_pending, diff, generate_migration, rollback_migrations, schema_from_models
+from narabi.migrations import (
+    apply_pending,
+    diff,
+    generate_migration,
+    rollback_migrations,
+    schema_from_models,
+)
 from narabi.migrations.schema import Schema
 from narabi.migrations.snapshot import dump_snapshot
 

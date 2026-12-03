@@ -1,6 +1,20 @@
 """Insert and update individual rows and track their saved snapshots.
 
-Example scenario: model_declaration_and_persistence
+>>> from narabi import Primary, table
+>>> @table(name="books")
+... class Book:
+...     id: Primary[int]
+...     name: str
+>>> from asyncio import run
+>>> from narabi import Database
+>>> async def example():
+...     db = Database("sqlite", ":memory:")
+...     async with db.transaction():
+...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+...         book = await Book.create(id=1, name="Earthsea", db=db)
+...         await book.update(name="Tehanu")
+...         assert book.persisted and not book.changed
+>>> run(example())
 """
 
 from copy import deepcopy
@@ -16,7 +30,23 @@ from .state import PersistenceState, restore_on_rollback
 async def write_row(model, instance, state, values, database, *, clock):
     """Write a row and synchronize the instance with the new saved snapshot.
 
-    Example scenario: model_declaration_and_persistence
+    >>> from narabi import Primary, table
+    >>> @table(name="books")
+    ... class Book:
+    ...     id: Primary[int]
+    ...     name: str
+    >>> from asyncio import run
+    >>> from narabi import Database
+    >>> async def example():
+    ...     db = Database("sqlite", ":memory:")
+    ...     async with db.transaction():
+    ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+    ...         book = await Book.create(id=1, name="Earthsea", db=db)
+    ...         book.name = "Tehanu"
+    ...         assert book.changed
+    ...         await book.save()
+    ...         assert not book.changed and (await Book.find(1, db=db)).name == "Tehanu"
+    >>> run(example())
     """
     key = model._record_key
     current_key = values[key]
@@ -51,7 +81,23 @@ async def write_row(model, instance, state, values, database, *, clock):
 def _prepare_managed_values(model, state, values, clock):
     """Set write timestamps and collect managed values an update preserves.
 
-    Example scenario: model_declaration_and_persistence
+    >>> from narabi import Primary, table
+    >>> @table.timestamps(name="books")
+    ... class Book:
+    ...     id: Primary[int]
+    ...     name: str
+    >>> from asyncio import run
+    >>> from narabi import Database
+    >>> async def example():
+    ...     db = Database("sqlite", ":memory:")
+    ...     async with db.transaction():
+    ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT, created_at TEXT, updated_at TEXT)")
+    ...         book = await Book.create(id=1, name="Earthsea", db=db)
+    ...         created = book.created_at
+    ...         assert created == book.updated_at
+    ...         await book.update(name="Tehanu")
+    ...         assert book.created_at == created
+    >>> run(example())
     """
     timestamps = "updated_at" in model._record_managed_fields
     if timestamps:
@@ -76,7 +122,21 @@ def _prepare_managed_values(model, state, values, clock):
 async def _insert_row(model, values, database):
     """Insert a row and return its generated key and any lock version.
 
-    Example scenario: model_declaration_and_persistence
+    >>> from narabi import Increment
+    >>> from narabi import Primary, table
+    >>> @table(name="books")
+    ... class Book:
+    ...     id: Primary[int] = Increment()
+    ...     name: str
+    >>> from asyncio import run
+    >>> from narabi import Database
+    >>> async def example():
+    ...     db = Database("sqlite", ":memory:")
+    ...     async with db.transaction():
+    ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+    ...         book = await Book.create(name="Earthsea", db=db)
+    ...         assert book.id == 1
+    >>> run(example())
     """
     key = model._record_key
     if model._record_automatic_key is not None and values[key] is None:
@@ -101,7 +161,23 @@ async def _insert_row(model, values, database):
 async def _update_row(model, state, values, database):
     """Write changed columns or check for the current row on a no-op save.
 
-    Example scenario: model_declaration_and_persistence
+    >>> from narabi import Primary, table
+    >>> @table(name="books")
+    ... class Book:
+    ...     id: Primary[int]
+    ...     name: str
+    >>> from asyncio import run
+    >>> from narabi import Database
+    >>> async def example():
+    ...     db = Database("sqlite", ":memory:")
+    ...     async with db.transaction():
+    ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+    ...         book = await Book.create(id=1, name="Earthsea", db=db)
+    ...         await book.save()
+    ...         assert not book.changed
+    ...         await book.update(name="Tehanu")
+    ...         assert (await Book.find(1, db=db)).name == "Tehanu"
+    >>> run(example())
     """
     managed_fields = model._record_managed_fields
     updates = {

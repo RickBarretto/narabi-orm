@@ -1,10 +1,10 @@
 import os
-from pathlib import Path
 import sqlite3
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 
 class CLITests(unittest.TestCase):

@@ -6,11 +6,10 @@ Output: Rollback keeps the entry and reports the upgrade as pending again.
 A generated reversal can refuse to remove a column once it contains data.
 """
 
-from pathlib import Path
 import sqlite3
+from pathlib import Path
 
 from examples.features._support import cli, copy_project
-
 
 with copy_project(Path(__file__).parent) as root:
     cli(root, "migrate")

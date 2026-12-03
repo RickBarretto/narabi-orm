@@ -3,12 +3,11 @@
 import attrs
 
 from ..database import database_for, identifier
+from ..query.relation import Relation
+from ..relations.references import clear_relationship_cache
 from .lifecycle import assign_fields
 from .optimistic import VERSION, StaleRecordError, version_column, write_target
-from ..relations.references import clear_relationship_cache
-from ..query.relation import Relation
 from .timestamps import encode_datetime, utc_now
-
 
 DELETED_AT = "deleted_at"
 

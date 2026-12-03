@@ -8,8 +8,8 @@ from typing import Any, get_origin
 import attrs
 
 from ..fields import Length, Range, Ref
-from .lifecycle import assign_fields
 from ..relations.references import field_value
+from .lifecycle import assign_fields
 
 
 @dataclass(frozen=True)
@@ -98,6 +98,50 @@ def validation_rules(cls, fields):
     return rules
 
 
+def _apply_preparation_rules(rules, fields, values, automatic_key, unchanged, failed, errors):
+    """Apply conversions and normalizations in order and collect failures.
+
+    >>> rules = {"convert": [("pages", int, None)], "normalize": []}
+    >>> values = {"pages": "12"}
+    >>> _apply_preparation_rules(rules, {}, values, None, set(), set(), [])
+    >>> values
+    {'pages': 12}
+    """
+    for stage in ("convert", "normalize"):
+        for name, method, _ in rules[stage]:
+            if name in unchanged or name in failed or (
+                values[name] is None and (fields[name].nullable or name == automatic_key)
+            ):
+                continue
+            try:
+                values[name] = method(values[name])
+            except (ValueError, TypeError, ArithmeticError):
+                errors.append(FieldError(name, stage, f"Could not {stage} value"))
+                failed.add(name)
+
+
+def _check_constraints(fields, values, automatic_key, failed, errors):
+    """Collect field errors after conversion and normalization.
+
+    >>> from narabi.fields import Field
+    >>> errors = []
+    >>> _check_constraints({"pages": Field(int, markers=((Range, 1, 10),))},
+    ...                    {"pages": 12}, None, set(), errors)
+    >>> errors[0].code
+    'range'
+    """
+    for name, field in fields.items():
+        value = values[name]
+        if name in failed or (value is None and (field.nullable or name == automatic_key)):
+            continue
+        error = _constraint_error(name, field, value)
+        if hasattr(field.type, "_value_components") and not isinstance(value, field.type):
+            error = FieldError(name, "type", f"Expected {field.type.__name__}")
+        if error is not None:
+            errors.append(error)
+            failed.add(name)
+
+
 def configure_validation(cls, metadata, *, automatic_key=None):
     fields = {field.name: metadata[field.name] for field in attrs.fields(cls) if field.init}
     rules = validation_rules(cls, fields)
@@ -107,29 +151,8 @@ def configure_validation(cls, metadata, *, automatic_key=None):
         unchanged = {name for name in values if prepared is not None and values[name] == prepared[name]}
         errors = []
         failed = set()
-        for stage in ("convert", "normalize"):
-            for name, method, _ in rules[stage]:
-                if name in unchanged or name in failed or (
-                    values[name] is None and (fields[name].nullable or name == automatic_key)
-                ):
-                    continue
-                try:
-                    values[name] = method(values[name])
-                except (ValueError, TypeError, ArithmeticError):
-                    errors.append(FieldError(name, stage, f"Could not {stage} value"))
-                    failed.add(name)
-
-        for name, field in fields.items():
-            value = values[name]
-            if name in failed or (value is None and (field.nullable or name == automatic_key)):
-                continue
-            error = _constraint_error(name, field, value)
-            if hasattr(field.type, "_value_components") and not isinstance(value, field.type):
-                error = FieldError(name, "type", f"Expected {field.type.__name__}")
-            if error is not None:
-                errors.append(error)
-                failed.add(name)
-
+        _apply_preparation_rules(rules, fields, values, automatic_key, unchanged, failed, errors)
+        _check_constraints(fields, values, automatic_key, failed, errors)
         if rules["validate"]:
             candidate = copy(self)
             assign_fields(candidate, values)

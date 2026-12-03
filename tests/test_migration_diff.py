@@ -1,5 +1,5 @@
-from datetime import datetime
 import unittest
+from datetime import datetime
 
 from narabi import Increment, Indexed, Primary, Ref, Unique, record, table
 from narabi.migrations import diff, replay, schema_from_models

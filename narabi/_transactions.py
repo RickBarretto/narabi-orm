@@ -1,6 +1,12 @@
 """Manage task-owned transactions, savepoints, and driver cancellation.
 
-Example scenario: database_transactions
+>>> from narabi import Database
+>>> db = Database("sqlite", ":memory:")
+>>> from asyncio import run
+>>> async def example():
+...     async with run_transaction(db):
+...         assert db._active.get().owner is current_task()
+>>> run(example())
 """
 
 from asyncio import CancelledError, Task, current_task, ensure_future, shield
@@ -20,7 +26,8 @@ _Callback = Callable[[], Awaitable[None]]
 class _DriverOperation:
     """Wait for a driver operation even when its caller is cancelled.
 
-    Example scenario: database_transactions
+    >>> _DriverOperation().cancelled is None
+    True
     """
 
     cancelled: CancelledError | None = None
@@ -28,7 +35,12 @@ class _DriverOperation:
     async def wait(self, awaitable):
         """Return the driver result after recording caller cancellation.
 
-        Example scenario: database_transactions
+        >>> from asyncio import sleep
+        >>> from asyncio import run
+        >>> async def example():
+        ...     operation = _DriverOperation()
+        ...     assert await operation.wait(sleep(0, result=42)) == 42
+        >>> run(example())
         """
         operation = ensure_future(awaitable)
         while not operation.done():
@@ -44,7 +56,12 @@ class _DriverOperation:
     def check(self):
         """Deliver any caller cancellation recorded during a driver operation.
 
-        Example scenario: database_transactions
+        >>> operation = _DriverOperation()
+        >>> operation.cancelled = CancelledError("cancelled while committing")
+        >>> operation.check()
+        Traceback (most recent call last):
+        ...
+        asyncio.exceptions.CancelledError: cancelled while committing
         """
         if self.cancelled is not None:
             raise self.cancelled
@@ -54,7 +71,8 @@ class _DriverOperation:
 class _Transaction:
     """Track task ownership and work to finish with a transaction.
 
-    Example scenario: database_transactions
+    >>> _Transaction(database=None, connection=None, owner=None).rollback_only
+    False
     """
 
     database: "Database"
@@ -68,7 +86,16 @@ class _Transaction:
     async def finish(self, *, committed):
         """Run the completion callbacks for the observed database outcome.
 
-        Example scenario: database_transactions
+        >>> from unittest.mock import AsyncMock
+        >>> from asyncio import run
+        >>> async def example():
+        ...     commit, rollback = AsyncMock(), AsyncMock()
+        ...     transaction = _Transaction(None, None, current_task())
+        ...     transaction.completion["record"] = (commit, rollback)
+        ...     await transaction.finish(committed=True)
+        ...     assert commit.await_count == 1
+        ...     assert rollback.await_count == 0
+        >>> run(example())
         """
         errors = []
         for commit, rollback in self.completion.values():
@@ -90,7 +117,13 @@ _contextual_transaction = ContextVar("record_transaction", default=None)
 def _owned_transaction(context):
     """Resolve the active transaction only for its owning task.
 
-    Example scenario: database_transactions
+    >>> from narabi import Database
+    >>> db = Database("sqlite", ":memory:")
+    >>> from asyncio import run
+    >>> async def example():
+    ...     async with run_transaction(db):
+    ...         assert _owned_transaction(db._active).owner is current_task()
+    >>> run(example())
     """
     transaction = context.get()
     if transaction is None:
@@ -108,7 +141,13 @@ def _owned_transaction(context):
 async def checkout_connection(manager):
     """Acquire and return a connection even when the caller is cancelled.
 
-    Example scenario: database_transactions
+    >>> from contextlib import nullcontext
+    >>> manager = nullcontext("connection")
+    >>> from asyncio import run
+    >>> async def example():
+    ...     async with checkout_connection(manager) as connection:
+    ...         assert connection == "connection"
+    >>> run(example())
     """
     operation = _DriverOperation()
     connection = await operation.wait(manager.__aenter__())
@@ -123,7 +162,13 @@ async def checkout_connection(manager):
 async def run_transaction(database, *, write=False, migration=False):
     """Own a connection and finish its outer transaction.
 
-    Example scenario: database_transactions
+    >>> from narabi import Database
+    >>> db = Database("sqlite", ":memory:")
+    >>> from asyncio import run
+    >>> async def example():
+    ...     async with run_transaction(db) as active:
+    ...         assert active is db
+    >>> run(example())
     """
     if type(write) is not bool or (write and database.backend != "sqlite"):
         raise ValueError("write must be a boolean and requires SQLite when enabled")
@@ -152,7 +197,13 @@ async def run_transaction(database, *, write=False, migration=False):
 async def _outer_transaction(database, connection_context):
     """Commit or roll back the connection, then notify completion callbacks.
 
-    Example scenario: database_transactions
+    >>> from narabi import Database
+    >>> db = Database("sqlite", ":memory:")
+    >>> from asyncio import run
+    >>> async def example():
+    ...     async with _outer_transaction(db, db._connect()):
+    ...         assert await db.execute("SELECT 1", fetch=True) == [(1,)]
+    >>> run(example())
     """
     transaction = None
     committed = None
@@ -198,7 +249,14 @@ async def _outer_transaction(database, connection_context):
 async def _rollback_connection(connection, operation, failure):
     """Roll back failed work and discard a connection if cleanup fails.
 
-    Example scenario: database_transactions
+    >>> from unittest.mock import AsyncMock
+    >>> from asyncio import run
+    >>> async def example():
+    ...     connection = AsyncMock()
+    ...     await _rollback_connection(connection, _DriverOperation(), ValueError("abort"))
+    ...     assert connection.rollback.await_count == 1
+    ...     assert connection.close.await_count == 0
+    >>> run(example())
     """
     try:
         await operation.wait(connection.rollback())
@@ -215,7 +273,15 @@ async def _rollback_connection(connection, operation, failure):
 async def run_savepoint(database, parent):
     """Run a nested transaction on the parent connection.
 
-    Example scenario: database_transactions
+    >>> from narabi import Database
+    >>> db = Database("sqlite", ":memory:")
+    >>> from asyncio import run
+    >>> async def example():
+    ...     async with db.transaction():
+    ...         parent = db._active.get()
+    ...         async with run_savepoint(db, parent):
+    ...             assert db._active.get().connection is parent.connection
+    >>> run(example())
     """
     name = f"narabi_{uuid4().hex}"
     child = _Transaction(database, parent.connection, parent.owner)
@@ -263,7 +329,12 @@ async def run_savepoint(database, parent):
 def _merge_savepoint(parent, child):
     """Transfer rollback and completion callbacks to the parent.
 
-    Example scenario: database_transactions
+    >>> parent = _Transaction(None, None, None)
+    >>> child = _Transaction(None, None, None)
+    >>> child.completion["entry"] = (None, None)
+    >>> _merge_savepoint(parent, child)
+    >>> list(parent.completion)
+    ['entry']
     """
     parent.undo.extend(child.undo)
     for key, callbacks in child.completion.items():

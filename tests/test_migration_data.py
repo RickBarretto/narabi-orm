@@ -1,10 +1,9 @@
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
 from narabi import Database
 from narabi.migrations import MigrationError, apply_pending, migration_history
-
 
 _INITIAL = """
 from narabi import Primary, migrate, seed

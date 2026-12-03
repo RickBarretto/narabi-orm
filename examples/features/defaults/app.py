@@ -6,9 +6,10 @@ IDs are UUIDs.
 Use Factory(list) when each instance needs a fresh mutable collection.
 """
 
-from narabi import record
-from narabi.fields import Factory, Now, UUID4, UUID7
 from uuid import UUID
+
+from narabi import record
+from narabi.fields import UUID4, UUID7, Factory, Now
 
 
 @record

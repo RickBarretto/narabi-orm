@@ -6,7 +6,6 @@ import attrs
 
 from ..fields import Field
 
-
 PERSISTENCE_TIMESTAMPS = ("created_at", "updated_at")
 
 

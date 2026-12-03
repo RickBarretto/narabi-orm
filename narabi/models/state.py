@@ -1,6 +1,21 @@
 """Track loaded values and restore in-memory state when a write rolls back.
 
-Example scenario: model_declaration_and_persistence
+>>> from narabi import Primary, table
+>>> @table(name="books")
+... class Book:
+...     id: Primary[int]
+...     name: str
+>>> from asyncio import run
+>>> from narabi import Database
+>>> async def example():
+...     db = Database("sqlite", ":memory:")
+...     async with db.transaction():
+...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+...         book = await Book.create(id=1, name="Earthsea", db=db)
+...         assert book.persisted
+...         book.name = "Tehanu"
+...         assert book.changed
+>>> run(example())
 """
 
 from copy import deepcopy
@@ -16,7 +31,10 @@ from .lifecycle import assign_fields
 class PersistenceState:
     """Store the database, saved primary key, and original field values.
 
-    Example scenario: model_declaration_and_persistence
+    >>> db = Database("sqlite", ":memory:")
+    >>> snapshot = PersistenceState(db, 3, {"id": 3, "name": "Earthsea"})
+    >>> snapshot.key, snapshot.original["name"]
+    (3, 'Earthsea')
     """
     database: Database
     key: object
@@ -26,7 +44,13 @@ class PersistenceState:
 def field_values(instance, names):
     """Read model fields without following reference descriptors.
 
-    Example scenario: model_declaration_and_persistence
+    >>> from narabi import Primary, table
+    >>> @table
+    ... class Book:
+    ...     id: Primary[int]
+    ...     name: str
+    >>> field_values(Book(id=1, name="Earthsea"), ("name",))
+    {'name': 'Earthsea'}
     """
     return {name: field_value(instance, name) for name in names}
 
@@ -34,12 +58,54 @@ def field_values(instance, names):
 def restore_on_rollback(instance, database, state, key, value, managed=None):
     """Restore the saved snapshot, key, and managed fields on rollback.
 
-    Example scenario: model_declaration_and_persistence
+    >>> from narabi import Increment
+    >>> from narabi import Primary, table
+    >>> @table(name="books")
+    ... class Book:
+    ...     id: Primary[int] = Increment()
+    ...     name: str
+    >>> from asyncio import run
+    >>> from narabi import Database
+    >>> async def example():
+    ...     db = Database("sqlite", ":memory:")
+    ...     async with db.transaction():
+    ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+    ...         book = Book(name="Earthsea")
+    ...         try:
+    ...             async with db.transaction():
+    ...                 await book.save(db=db)
+    ...                 assert book.persisted
+    ...                 raise RuntimeError("cancel")
+    ...         except RuntimeError:
+    ...             pass
+    ...         assert not book.persisted and book.id is None
+    >>> run(example())
     """
     def restore():
         """Restore the in-memory values on rollback.
 
-        Example scenario: model_declaration_and_persistence
+        >>> from narabi import Increment
+        >>> from narabi import Primary, table
+        >>> @table(name="books")
+        ... class Book:
+        ...     id: Primary[int] = Increment()
+        ...     name: str
+        >>> from asyncio import run
+        >>> from narabi import Database
+        >>> async def example():
+        ...     db = Database("sqlite", ":memory:")
+        ...     async with db.transaction():
+        ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+        ...         book = Book(name="Earthsea")
+        ...         try:
+        ...             async with db.transaction():
+        ...                 await book.save(db=db)
+        ...                 assert book.persisted
+        ...                 raise RuntimeError("cancel")
+        ...         except RuntimeError:
+        ...             pass
+        ...         assert not book.persisted and book.id is None
+        >>> run(example())
         """
         instance._record_state = state
         assign_fields(instance, {key: value})
@@ -52,7 +118,21 @@ def restore_on_rollback(instance, database, state, key, value, managed=None):
 def configure_state(cls):
     """Expose the current snapshot and support refreshing a record.
 
-    Example scenario: model_declaration_and_persistence
+    >>> from narabi import Primary, table
+    >>> @table(name="books")
+    ... class Book:
+    ...     id: Primary[int]
+    ...     name: str
+    >>> from asyncio import run
+    >>> from narabi import Database
+    >>> async def example():
+    ...     db = Database("sqlite", ":memory:")
+    ...     async with db.transaction():
+    ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+    ...         book = await Book.create(id=1, name="Earthsea", db=db)
+    ...         book.name = "Tehanu"
+    ...         assert book.persisted and book.changes == {"name": ("Earthsea", "Tehanu")}
+    >>> run(example())
     """
     names = cls._record_fields
 
@@ -60,7 +140,21 @@ def configure_state(cls):
     def persisted(self):
         """Report whether the instance represents a saved row.
 
-        Example scenario: model_declaration_and_persistence
+        >>> from narabi import Primary, table
+        >>> @table(name="books")
+        ... class Book:
+        ...     id: Primary[int]
+        ...     name: str
+        >>> from asyncio import run
+        >>> from narabi import Database
+        >>> async def example():
+        ...     db = Database("sqlite", ":memory:")
+        ...     async with db.transaction():
+        ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+        ...         book = await Book.create(id=1, name="Earthsea", db=db)
+        ...         assert book.persisted
+        ...         assert not Book(id=2, name="Tehanu").persisted
+        >>> run(example())
         """
         return getattr(self, "_record_state", None) is not None
 
@@ -68,7 +162,21 @@ def configure_state(cls):
     def changes(self):
         """Return saved and current values for each changed field.
 
-        Example scenario: model_declaration_and_persistence
+        >>> from narabi import Primary, table
+        >>> @table(name="books")
+        ... class Book:
+        ...     id: Primary[int]
+        ...     name: str
+        >>> from asyncio import run
+        >>> from narabi import Database
+        >>> async def example():
+        ...     db = Database("sqlite", ":memory:")
+        ...     async with db.transaction():
+        ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+        ...         book = await Book.create(id=1, name="Earthsea", db=db)
+        ...         book.name = "Tehanu"
+        ...         assert book.changes == {"name": ("Earthsea", "Tehanu")}
+        >>> run(example())
         """
         state = getattr(self, "_record_state", None)
         if state is None:
@@ -83,7 +191,22 @@ def configure_state(cls):
     def changed(self):
         """Report whether field values differ from the saved snapshot.
 
-        Example scenario: model_declaration_and_persistence
+        >>> from narabi import Primary, table
+        >>> @table(name="books")
+        ... class Book:
+        ...     id: Primary[int]
+        ...     name: str
+        >>> from asyncio import run
+        >>> from narabi import Database
+        >>> async def example():
+        ...     db = Database("sqlite", ":memory:")
+        ...     async with db.transaction():
+        ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+        ...         book = await Book.create(id=1, name="Earthsea", db=db)
+        ...         assert not book.changed
+        ...         book.name = "Tehanu"
+        ...         assert book.changed
+        >>> run(example())
         """
         state = getattr(self, "_record_state", None)
         return state is not None and field_values(self, names) != state.original
@@ -91,7 +214,22 @@ def configure_state(cls):
     def discard_changes(self):
         """Restore the saved field values in memory.
 
-        Example scenario: model_declaration_and_persistence
+        >>> from narabi import Primary, table
+        >>> @table(name="books")
+        ... class Book:
+        ...     id: Primary[int]
+        ...     name: str
+        >>> from asyncio import run
+        >>> from narabi import Database
+        >>> async def example():
+        ...     db = Database("sqlite", ":memory:")
+        ...     async with db.transaction():
+        ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+        ...         book = await Book.create(id=1, name="Earthsea", db=db)
+        ...         book.name = "Tehanu"
+        ...         book.discard_changes()
+        ...         assert book.name == "Earthsea" and not book.changed
+        >>> run(example())
         """
         state = getattr(self, "_record_state", None)
         if state is not None:
@@ -107,7 +245,28 @@ def configure_state(cls):
 def _configure_refresh(cls):
     """Refresh a record by its saved key and preserve the rollback snapshot.
 
-    Example scenario: model_declaration_and_persistence
+    >>> from narabi import Primary, table
+    >>> @table(name="books")
+    ... class Book:
+    ...     id: Primary[int]
+    ...     name: str
+    >>> from asyncio import run
+    >>> from narabi import Database
+    >>> async def example():
+    ...     db = Database("sqlite", ":memory:")
+    ...     async with db.transaction():
+    ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+    ...         book = await Book.create(id=1, name="Earthsea", db=db)
+    ...         try:
+    ...             async with db.transaction():
+    ...                 await db.execute("UPDATE books SET name = ?", ("Tehanu",))
+    ...                 await book.refresh()
+    ...                 assert book.name == "Tehanu"
+    ...                 raise RuntimeError("cancel")
+    ...         except RuntimeError:
+    ...             pass
+    ...         assert book.name == "Earthsea" and not book.changed
+    >>> run(example())
     """
     key = cls._record_key
     names = cls._record_fields
@@ -116,7 +275,22 @@ def _configure_refresh(cls):
     async def refresh(self, *, db=None):
         """Reload the saved row using its database and key.
 
-        Example scenario: model_declaration_and_persistence
+        >>> from narabi import Primary, table
+        >>> @table(name="books")
+        ... class Book:
+        ...     id: Primary[int]
+        ...     name: str
+        >>> from asyncio import run
+        >>> from narabi import Database
+        >>> async def example():
+        ...     db = Database("sqlite", ":memory:")
+        ...     async with db.transaction():
+        ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+        ...         book = await Book.create(id=1, name="Earthsea", db=db)
+        ...         await db.execute("UPDATE books SET name = ?", ("Tehanu",))
+        ...         await book.refresh()
+        ...         assert book.name == "Tehanu"
+        >>> run(example())
         """
         state = getattr(self, "_record_state", None)
         if state is None:
@@ -133,7 +307,28 @@ def _configure_refresh(cls):
         def restore():
             """Restore the in-memory values on rollback.
 
-            Example scenario: model_declaration_and_persistence
+            >>> from narabi import Primary, table
+            >>> @table(name="books")
+            ... class Book:
+            ...     id: Primary[int]
+            ...     name: str
+            >>> from asyncio import run
+            >>> from narabi import Database
+            >>> async def example():
+            ...     db = Database("sqlite", ":memory:")
+            ...     async with db.transaction():
+            ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+            ...         book = await Book.create(id=1, name="Earthsea", db=db)
+            ...         try:
+            ...             async with db.transaction():
+            ...                 await db.execute("UPDATE books SET name = ?", ("Tehanu",))
+            ...                 await book.refresh()
+            ...                 assert book.name == "Tehanu"
+            ...                 raise RuntimeError("cancel")
+            ...         except RuntimeError:
+            ...             pass
+            ...         assert book.name == "Earthsea" and not book.changed
+            >>> run(example())
             """
             assign_fields(self, previous)
             self._record_state = state

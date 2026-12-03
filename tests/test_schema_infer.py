@@ -1,14 +1,13 @@
-from importlib.util import module_from_spec, spec_from_file_location
 import os
-from pathlib import Path
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
 import unittest
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from narabi import Database
-
 
 ROOT = Path(__file__).resolve().parents[1]
 

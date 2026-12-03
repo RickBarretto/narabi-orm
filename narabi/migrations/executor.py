@@ -1,6 +1,20 @@
 """Execute recorded schema edits and historical data steps.
 
-Example scenario: sqlite_migration_edits
+>>> from asyncio import run
+>>> from narabi import Primary
+>>> from types import ModuleType
+>>> from . import migrate
+>>> module = ModuleType("initial")
+>>> @migrate
+... async def initial(query):
+...     async with query.create("notes") as notes:
+...         notes.add("id", Primary[int])
+>>> initial.__module__ = module.__name__
+>>> module.initial = initial
+
+>>> schema = run(apply_migrations(Database("sqlite", ":memory:"), module))
+>>> schema.table("notes").name
+'notes'
 """
 
 from collections.abc import Iterable
@@ -23,7 +37,7 @@ from .sqlite_edits import apply_sqlite_edit
 def _require_backend(database):
     """Validate that an executor exists for the configured backend.
 
-    Example scenario: sqlite_migration_edits
+    >>> assert _require_backend(Database("sqlite", ":memory:")) is None
     """
     if database.backend not in ("sqlite", "postgresql"):
         raise MigrationError(f"Unsupported migration backend {database.backend!r}")
@@ -33,7 +47,14 @@ def _require_backend(database):
 async def _migration_transaction(database):
     """Own the migration connection and serialize concurrent PostgreSQL migrations.
 
-    Example scenario: sqlite_migration_edits
+    >>> from asyncio import run
+    >>> db = Database("sqlite", ":memory:")
+
+    >>> async def probe():
+    ...     async with _migration_transaction(db):
+    ...         return await db.execute("SELECT 1", fetch=True)
+    >>> run(probe())[0][0]
+    1
     """
     _require_backend(database)
     async with database.transaction(_migration=True):
@@ -49,7 +70,11 @@ async def _migration_transaction(database):
 async def _drift(database, expected):
     """Compare the expected schema with the live catalog for the configured backend.
 
-    Example scenario: sqlite_migration_edits
+    >>> from asyncio import run
+    >>> db = Database("sqlite", ":memory:")
+
+    >>> bool(run(_drift(db, Schema())))
+    False
     """
     if database.backend == "postgresql":
         from .postgresql import postgresql_drift
@@ -61,7 +86,19 @@ async def _drift(database, expected):
 async def _run_data_step(database, step):
     """Run a historical data callback against the schema recorded for its step.
 
-    Example scenario: sqlite_migration_edits
+    >>> from asyncio import run
+    >>> db = Database("sqlite", ":memory:")
+
+    >>> async def verify(query):
+    ...     return False
+    >>> async def run_verification():
+    ...     async with _migration_transaction(db):
+    ...         await _run_data_step(db, _DataStep(verify, "verify", Schema(), "initial.verify"))
+    >>> run(run_verification())
+    Traceback (most recent call last):
+    ...
+    narabi.migrations.errors.MigrationError: initial.verify: migration verification failed
+    While executing @verify step initial.verify
     """
     from .historical import HistoricalQuery
 
@@ -80,7 +117,13 @@ async def _run_data_step(database, step):
 async def _execute(database, existing, desired, actions, *, before_edit=None):
     """Apply a checked batch and verify the resulting database schema.
 
-    Example scenario: sqlite_migration_edits
+    >>> from asyncio import run
+    >>> db = Database("sqlite", ":memory:")
+
+    >>> async def execute_empty_plan():
+    ...     async with _migration_transaction(db):
+    ...         return await _execute(db, Schema(), Schema(), [])
+    >>> assert run(execute_empty_plan()) is None
     """
     backend = "PostgreSQL" if database.backend == "postgresql" else "SQLite"
     if await _drift(database, existing):
@@ -113,7 +156,21 @@ async def apply_migrations(
 ) -> Schema:
     """Apply migration modules with caller-supplied history.
 
-    Example scenario: sqlite_migration_edits
+    >>> from asyncio import run
+    >>> from narabi import Primary
+    >>> from types import ModuleType
+    >>> from . import migrate
+    >>> module = ModuleType("initial")
+    >>> @migrate
+    ... async def initial(query):
+    ...     async with query.create("notes") as notes:
+    ...         notes.add("id", Primary[int])
+    >>> initial.__module__ = module.__name__
+    >>> module.initial = initial
+
+    >>> schema = run(apply_migrations(Database("sqlite", ":memory:"), module))
+    >>> schema.table("notes").columns[0].primary
+    True
     """
     _require_backend(database)
     plan = await _prepare(modules, previous, allow_destructive=allow_destructive)

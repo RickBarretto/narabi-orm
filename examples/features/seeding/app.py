@@ -7,11 +7,10 @@ Project seeders run on every invocation. Make repeatable seeders idempotent if y
 to rerun them.
 """
 
-from pathlib import Path
 import sqlite3
+from pathlib import Path
 
 from examples.features._support import cli, copy_project
-
 
 with copy_project(Path(__file__).parent) as root:
     cli(root, "migrate")

@@ -6,6 +6,7 @@ SQLite can return a scalar without loading each record.
 from examples.features._support import Item, run_demo
 from narabi import it
 
+
 async def demo(db):
     """The shared fixture has three items with quantities 3, 0, and 7."""
     stocked = Item.where(it.quantity > 0, db=db)    # Items with quantity > 0

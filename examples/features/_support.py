@@ -2,17 +2,27 @@
 
 from __future__ import annotations
 
-from asyncio import run
-from contextlib import contextmanager
 import os
-from pathlib import Path
-from shutil import copytree, ignore_patterns
 import sqlite3
 import subprocess
 import sys
+from asyncio import run
+from contextlib import contextmanager
+from pathlib import Path
+from shutil import copytree, ignore_patterns
 from tempfile import TemporaryDirectory
 
-from narabi import Database, Increment, Primary, Ref, Relation, has_many, it, scope, table
+from narabi import (
+    Database,
+    Increment,
+    Primary,
+    Ref,
+    Relation,
+    has_many,
+    it,
+    scope,
+    table,
+)
 from narabi.migrations import schema_from_models
 
 

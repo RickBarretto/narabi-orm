@@ -184,7 +184,13 @@ it = _Fields()
 def _compile_comparison(operand, operator, value, column, bind, field_value, compare_value):
     """Compile a comparison, giving mapped fields first chance to expand it.
 
-    Example scenario: relation_queries
+    >>> def expand(path, operator, value):
+    ...     assert (path, operator, value) == ("location", "=", "A")
+    ...     return '"aisle" = ?'
+    >>> def render(field):
+    ...     raise AssertionError("The mapped comparison already rendered SQL")
+    >>> _compile_comparison(it.location, "=", "A", render, str, None, expand)
+    '"aisle" = ?'
     """
     if isinstance(operand, Field):
         expanded = compare_value(operand._path, operator, value)

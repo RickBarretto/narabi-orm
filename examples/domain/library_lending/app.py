@@ -16,6 +16,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from narabi import (
+    UUID7,
     Database,
     Increment,
     Length,
@@ -23,7 +24,6 @@ from narabi import (
     Range,
     Ref,
     Relation,
-    UUID7,
     has_many,
     it,
     normalize,

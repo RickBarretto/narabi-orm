@@ -1,12 +1,11 @@
 """Render usable Narabi models from supported live catalog tables."""
 
-from collections import Counter
 import keyword
 import re
+from collections import Counter
 
 from ..models.inflection import singular_model_name
 from .catalog import CatalogTable
-
 
 _RESERVED_FIELDS = {
     "bool", "datetime", "float", "int", "str",
@@ -49,8 +48,40 @@ def _unsupported(table):
     return None
 
 
-def render_models(catalog, *, inflections=None):
-    """Return Python source and human-readable diagnostics."""
+def _format_annotation(annotation, column, table, imports, warnings):
+    """Add model markers for a catalog column and warn about server defaults.
+
+    >>> from .catalog import CatalogColumn
+    >>> column = CatalogColumn("id", "int", nullable=False, automatic=True)
+    >>> table = CatalogTable("notes", (column,), ("id",), frozenset(), (), ())
+    >>> imports = set()
+    >>> _format_annotation("int", column, table, imports, [])
+    'Primary[int] = Increment()'
+    >>> imports
+    {'Increment'}
+    """
+    if column.nullable:
+        annotation += " | None"
+    if column.name in table.unique and column.name not in table.primary:
+        annotation = f"Unique[{annotation}]"
+        imports.add("Unique")
+    if column.name in table.primary:
+        annotation = f"Primary[{annotation}]"
+    if column.automatic:
+        annotation += " = Increment()"
+        imports.add("Increment")
+    elif column.default:
+        warnings.append(f"{table.name!r}.{column.name!r}: supply a value explicitly; server default stays in the database")
+    return annotation
+
+
+def _supported_tables(catalog):
+    """Sort supported tables by name and collect reasons for exclusions.
+
+    >>> table = CatalogTable("notes", (), (), frozenset(), (), ())
+    >>> _supported_tables([table])
+    ({}, ["Skipped 'notes': requires a single-column primary key"])
+    """
     warnings = []
     tables: dict[str, CatalogTable] = {}
     for table in sorted(catalog, key=lambda item: item.name):
@@ -58,6 +89,12 @@ def render_models(catalog, *, inflections=None):
             warnings.append(f"Skipped {table.name!r}: {reason}")
         else:
             tables[table.name] = table
+    return tables, warnings
+
+
+def render_models(catalog, *, inflections=None):
+    """Return Python source and human-readable diagnostics."""
+    tables, warnings = _supported_tables(catalog)
     if not tables:
         return "", warnings
 
@@ -96,18 +133,7 @@ def render_models(catalog, *, inflections=None):
                 else:
                     warnings.append(f"{name!r}.{column.name!r}: foreign key stays as a scalar field")
             datetime_used |= annotation == "datetime"
-            if column.nullable:
-                annotation += " | None"
-            if column.name in table.unique and column.name not in table.primary:
-                annotation = f"Unique[{annotation}]"
-                imports.add("Unique")
-            if column.name in table.primary:
-                annotation = f"Primary[{annotation}]"
-            if column.automatic:
-                annotation += " = Increment()"
-                imports.add("Increment")
-            elif column.default:
-                warnings.append(f"{name!r}.{column.name!r}: supply a value explicitly; server default stays in the database")
+            annotation = _format_annotation(annotation, column, table, imports, warnings)
             if physical != column.name:
                 overrides[field] = column.name
             columns.append(f"    {field}: {annotation}")

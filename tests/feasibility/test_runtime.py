@@ -1,15 +1,32 @@
 from __future__ import annotations
 
 import unittest
+from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 from .models import Author, Book
-from .prototype import Field, Length, Personal, Primary, Ref, Relation, Unique, fields, has_many, table
+from .prototype import (
+    Field,
+    Length,
+    Personal,
+    Primary,
+    Ref,
+    Relation,
+    Unique,
+    fields,
+    has_many,
+    table,
+)
 
 
 @table
 class ImportedOwner:
     author: Ref[Author]
+
+
+if TYPE_CHECKING:
+    # The forward reference intentionally has no runtime binding.
+    MissingModel = object
 
 
 class RuntimeTests(unittest.IsolatedAsyncioTestCase):
@@ -44,15 +61,15 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
 
         @table
         class Broken:
-            missing: Ref[MissingModel]
+            missing: Ref["MissingModel"]
 
             @has_many
-            def children(self) -> Relation[MissingModel]: ...
+            def children(self) -> Relation["MissingModel"]: ...
 
         with self.assertRaisesRegex(TypeError, r"Broken\.missing: .*MissingModel"):
             fields(Broken)
         with self.assertRaisesRegex(TypeError, r"Broken\.children: .*MissingModel"):
-            Broken(missing=None).children
+            _ = Broken(missing=None).children
 
     async def test_relation_is_lazy_and_immutable(self):
         author = Author("a1", "author@example.com")

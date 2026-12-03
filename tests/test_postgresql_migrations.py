@@ -1,6 +1,6 @@
 import os
-from pathlib import Path
 import unittest
+from pathlib import Path
 from uuid import uuid4
 
 from examples.domain.library_lending import catalog_locations, initial_migration
@@ -13,7 +13,12 @@ class PostgreSQLMigrationIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
         from narabi import Database
         from narabi.database import identifier
-        from narabi.migrations import apply_pending, migration_history, postgresql_drift, rollback_migrations
+        from narabi.migrations import (
+            apply_pending,
+            migration_history,
+            postgresql_drift,
+            rollback_migrations,
+        )
 
         dsn = os.environ["NARABI_TEST_POSTGRES"]
         name = f"narabi_migrations_{uuid4().hex}"

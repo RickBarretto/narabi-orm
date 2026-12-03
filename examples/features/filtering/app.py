@@ -8,6 +8,7 @@ Wrap comparison expressions in parentheses when combining them with & or |.
 from examples.features._support import Item, run_demo
 from narabi.query import it
 
+
 async def demo(db):
     matches = await Item.where(it.name.contains("Pen") & (it.quantity > 3), db=db)
     assert [item.name for item in matches] == ["Pen"]

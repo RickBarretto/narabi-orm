@@ -1,6 +1,7 @@
 """Open backend connections and apply SQLite settings at point of use.
 
-Example scenario: database_connections
+>>> _sqlite_wal_fixed((3, 51, 3))
+True
 """
 
 from contextlib import asynccontextmanager
@@ -10,14 +11,18 @@ from importlib import import_module
 class MissingDriverError(RuntimeError):
     """A configured database driver is missing from the installation.
 
-    Example scenario: database_connections
+    >>> isinstance(MissingDriverError("missing driver"), RuntimeError)
+    True
     """
 
 
 def _load_driver(module, extra):
     """Import an optional driver and provide an install hint if it is missing.
 
-    Example scenario: database_connections
+    >>> _load_driver("narabi_missing_example_driver", "sqlite")
+    Traceback (most recent call last):
+    ...
+    narabi._connections.MissingDriverError: Install narabi-orm[sqlite] to use narabi_missing_example_driver
     """
     try:
         return import_module(module)
@@ -30,14 +35,16 @@ def _load_driver(module, extra):
 class SQLiteWALRuntimeError(ValueError):
     """The runtime does not meet Narabi's WAL version requirement.
 
-    Example scenario: database_connections
+    >>> isinstance(SQLiteWALRuntimeError("unsupported runtime"), ValueError)
+    True
     """
 
 
 def _sqlite_wal_fixed(version):
     """Identify SQLite releases that include the WAL safety fix.
 
-    Example scenario: database_connections
+    >>> [_sqlite_wal_fixed(version) for version in [(3, 51, 2), (3, 51, 3)]]
+    [False, True]
     """
     return (
         version >= (3, 51, 3)
@@ -49,7 +56,11 @@ def _sqlite_wal_fixed(version):
 async def _sqlite_scalar(connection, sql):
     """Execute a query and read its first column.
 
-    Example scenario: database_connections
+    >>> from asyncio import run
+    >>> async def example():
+    ...     async with _sqlite_connection(":memory:") as connection:
+    ...         assert await _sqlite_scalar(connection, "SELECT 2 + 3") == 5
+    >>> run(example())
     """
     async with connection.execute(sql) as cursor:
         return (await cursor.fetchone())[0]
@@ -59,7 +70,11 @@ async def _sqlite_scalar(connection, sql):
 async def _sqlite_connection(target, *, migration=False, write=False, settings=None, inspect=False):
     """Apply SQLite connection settings and begin work when needed.
 
-    Example scenario: database_connections
+    >>> from asyncio import run
+    >>> async def example():
+    ...     async with _sqlite_connection(":memory:", settings={"busy_timeout_ms": 200}) as connection:
+    ...         assert await _sqlite_scalar(connection, "PRAGMA busy_timeout") == 200
+    >>> run(example())
     """
     driver = _load_driver("aiosqlite", "sqlite")
     settings = settings or {}
@@ -94,7 +109,18 @@ async def _sqlite_connection(target, *, migration=False, write=False, settings=N
 async def _postgresql_connection(target):
     """Open a standalone PostgreSQL connection and close it on exit.
 
-    Example scenario: database_connections
+    >>> from types import SimpleNamespace
+    >>> from unittest.mock import AsyncMock, patch
+    >>> from asyncio import run
+    >>> async def example():
+    ...     connection = AsyncMock()
+    ...     connect = AsyncMock(return_value=connection)
+    ...     driver = SimpleNamespace(AsyncConnection=SimpleNamespace(connect=connect))
+    ...     with patch("narabi._connections._load_driver", return_value=driver):
+    ...         async with _postgresql_connection("postgresql://localhost/books") as active:
+    ...             assert active is connection
+    ...     connection.close.assert_awaited_once()
+    >>> run(example())
     """
     driver = _load_driver("psycopg", "postgres")
     connection = await driver.AsyncConnection.connect(target)

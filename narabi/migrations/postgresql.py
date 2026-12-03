@@ -1,14 +1,13 @@
 """Inspect PostgreSQL schema shapes supported by Narabi migrations."""
 
-from dataclasses import dataclass, replace
 import re
+from dataclasses import dataclass, replace
 
 from ..database import Database
 from .diff import Change, diff
 from .lookup import lookup_drift
 from .schema import Column, Index, Reference, Schema, Table, _integer_default
 from .sqlite import HISTORY_TABLE
-
 
 _TYPES = {
     "integer": "integer",
@@ -147,13 +146,14 @@ def normalize_check(expression: str) -> str:
     ]
     while len(tokens) > 2 and tokens[0] == "(" and tokens[-1] == ")":
         depth = 0
-        for end, token in enumerate(tokens):
+        for token in tokens[:-1]:
             depth += (token == "(") - (token == ")")
             if depth == 0:
                 break
-        if end != len(tokens) - 1:
-            break
-        tokens = tokens[1:-1]
+        else:
+            tokens = tokens[1:-1]
+            continue
+        break
     # PostgreSQL also groups each simple comparison within AND and OR expressions.
     comparisons = {"=", "<", ">", "<=", ">=", "<>", "!="}
     combined = []

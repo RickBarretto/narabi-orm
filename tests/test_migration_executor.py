@@ -1,8 +1,8 @@
-from pathlib import Path
 import sqlite3
+import unittest
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import ModuleType
-import unittest
 
 from examples.domain.library_lending import catalog_locations, initial_migration
 from narabi import Database
