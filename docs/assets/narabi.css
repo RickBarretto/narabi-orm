@@ -1,0 +1,83 @@
+[data-md-color-scheme="default"] {
+  --md-default-bg-color: #fcf9f1;
+  --md-default-fg-color: #211d15;
+  --md-default-fg-color--light: #645747;
+  --md-default-fg-color--lightest: #ddd2bf;
+  --md-code-bg-color: #f2eadc;
+  --md-code-fg-color: #30291f;
+  --md-primary-fg-color: #a52b34;
+  --md-primary-fg-color--transparent: #a52b341a;
+  --md-accent-fg-color: #81202c;
+  --md-accent-fg-color--transparent: #81202c1a;
+  --md-typeset-mark-color: #f2dca5;
+  --color-foreground: 33 29 21;
+  --color-background: 252 249 241;
+  --color-background-subtle: 242 234 220;
+  --narabi-header-bg: #f2eadc;
+  --narabi-logo-filter: brightness(0);
+}
+
+[data-md-color-scheme="slate"] {
+  --md-hue: 42deg;
+  --md-default-bg-color: #211f19;
+  --md-default-fg-color: #f1e8d5;
+  --md-default-fg-color--light: #c8bda7;
+  --md-default-fg-color--lightest: #4e4738;
+  --md-code-bg-color: #2d2920;
+  --md-code-fg-color: #f1e8d5;
+  --md-primary-fg-color: #ff9d99;
+  --md-primary-fg-color--transparent: #ff9d9926;
+  --md-accent-fg-color: #ffc0b0;
+  --md-accent-fg-color--transparent: #ffc0b026;
+  --md-typeset-mark-color: #664827;
+  --color-foreground: 241 232 213;
+  --color-background: 33 31 25;
+  --color-background-subtle: 45 41 32;
+  --narabi-header-bg: #2d2920;
+  --narabi-logo-filter: brightness(0) invert(0.92) sepia(0.18);
+}
+
+.md-header {
+  background: var(--narabi-header-bg);
+}
+
+.md-tabs__link {
+  opacity: 1;
+  color: var(--md-default-fg-color--light);
+}
+
+.md-tabs__item--active {
+  border-color: var(--md-primary-fg-color);
+}
+
+.md-tabs__item--active .md-tabs__link,
+.md-tabs__link:is(:hover, :focus-visible) {
+  color: var(--md-primary-fg-color);
+}
+
+.md-logo img[src$="narabi-mark.svg"] {
+  width: 2.15rem;
+  height: auto;
+  filter: var(--narabi-logo-filter);
+}
+
+.md-typeset .narabi-home-logo {
+  float: inline-end;
+  width: min(44%, 12rem);
+  height: auto;
+  margin: 0 0 1rem 1.6rem;
+  filter: var(--narabi-logo-filter);
+}
+
+.md-typeset > p:has(.narabi-home-logo) ~ h2:first-of-type {
+  clear: both;
+}
+
+@media (max-width: 600px) {
+  .md-typeset .narabi-home-logo {
+    display: block;
+    float: none;
+    width: min(100%, 9rem);
+    margin: 0.8rem auto;
+  }
+}
