@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, Generic, Self, TypeVar
 import attrs
 
 from ..database import Database, default_database, identifier
-from ..models.optimistic import VERSION
+from ..models.optimistic import VERSION, version_column
 from ..models.serialization import from_values
 from ..models.timestamps import encode_datetime, utc_now
 from ..relations.references import cached_relationship, clear_relationship_cache, reference_for, require_lazy_loading
@@ -180,6 +180,9 @@ class Relation(Generic[T]):
         if "updated_at" in managed:
             timestamp = bind(encode_datetime(utc_now(), database.backend))
             assignments.append(f"{self._field('updated_at')} = {timestamp}")
+
+        if (version := version_column(model)) is not None:
+            assignments.append(f"{version} = {version} + 1")
 
         where = self._where_sql(database, bind)
         sql = f"UPDATE {model._record_table} SET {', '.join(assignments)}{where}"

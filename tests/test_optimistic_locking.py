@@ -117,6 +117,31 @@ class OptimisticLockingTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(StaleRecordError):
             await deleted.save()
 
+        await Article.bulk_insert([{"id": 10, "title": "Batch"}], db=db)
+        batch = await Article.require(10, db=db)
+        self.assertEqual(batch.version, 1)
+        await Article.bulk_upsert(
+            [{"id": 10, "title": "Updated"}, {"id": 11, "title": "Inserted"}],
+            conflict="id", update="title", db=db,
+        )
+        self.assertEqual((await Article.require(11, db=db)).version, 1)
+        with self.assertRaises(StaleRecordError):
+            await batch.save()
+        await batch.refresh()
+        self.assertEqual((batch.title, batch.version), ("Updated", 2))
+
+        matched = Article.where(it.version == 2, db=db)
+        self.assertEqual(await matched.update(title="Set-based"), 1)
+        with self.assertRaises(StaleRecordError):
+            await batch.delete()
+        await batch.refresh()
+        self.assertEqual((batch.title, batch.version), ("Set-based", 3))
+
+        with self.assertRaises(ValueError):
+            await Article.where(id=10, db=db).update(version=100)
+        with self.assertRaises(ValueError):
+            await Article.bulk_upsert([], conflict="id", update="version", db=db)
+
     def test_version_name_is_reserved_only_for_opted_in_models(self):
         with self.assertRaisesRegex(TypeError, "version is managed"):
             @table(optimistic_lock=True)
