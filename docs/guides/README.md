@@ -18,6 +18,7 @@ Work with data
 
 - [Manage PostgreSQL connections and transactions](transactions.md)
 - [Update matching rows in one statement](relation-updates.md)
+- [Prevent stale writes with optimistic locking](optimistic-locking.md)
 - [Build reports and keep stored totals in sync](reports-and-projections.md)
 - [Classify fields and control serialization](privacy.md)
 
