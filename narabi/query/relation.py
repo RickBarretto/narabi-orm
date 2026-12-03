@@ -314,17 +314,55 @@ class Relation(Generic[T]):
             params.append(value)
             return f"${len(params)}" if generic_plan else database.placeholder
 
+        sql += self._where_sql(database, bind)
+        group_columns = tuple(dict.fromkeys(map(self._field, self._groups)))
+        if group_columns:
+            sql += " GROUP BY " + ", ".join(group_columns)
+        if self._having:
+            sql += " HAVING " + " AND ".join(
+                compile_predicate(expression, self._group_operand, bind, database.backend,
+                                  lambda name, value: self._field_parameter(database, name, value),
+                                  self._group_value_comparison)
+                for expression in self._having
+            )
+        ordering = []
+        explicit = None
+        if self.ordering is not None:
+            operand, descending = self.ordering
+            if group_columns or aggregate_rows:
+                explicit = self._group_operand(operand)
+            else:
+                explicit = self._operand(operand)
+            ordering.append(f"{explicit} " + ("DESC" if descending else "ASC"))
+        defaults = group_columns
+        if not group_columns and not aggregate_rows:
+            defaults = (self._field(self.model._record_key), *join_keys)
+        ordering.extend(f"{name} ASC" for name in defaults if name != explicit)
+        if ordering:
+            sql += " ORDER BY " + ", ".join(ordering)
+        if self.maximum is not None:
+            sql += f" LIMIT {bind(self.maximum)}"
+        elif self.offset and database.backend == "sqlite":
+            sql += " LIMIT -1"
+        if self.offset:
+            sql += f" OFFSET {bind(self.offset)}"
+        return sql, params
+
+    def _field_parameter(self, database, name, value):
+        value = self._field_value(name, value)
+        model, field, _ = self._field_owner(name)
+        if field in model._record_columns.values() and field not in model._record_columns:
+            field = next(path for path, column in model._record_columns.items() if column == field)
+        parent, dot, component = field.partition(".")
+        if dot and parent in model._record_value_fields:
+            return model._record_value_fields[parent].unpack_component(component, value, database.backend)
+        if field in model._record_managed_fields:
+            value = encode_datetime(value, database.backend)
+        return value
+
+    def _where_sql(self, database, bind):
         def field_parameter(name, value):
-            value = self._field_value(name, value)
-            model, field, _ = self._field_owner(name)
-            if field in model._record_columns.values() and field not in model._record_columns:
-                field = next(path for path, column in model._record_columns.items() if column == field)
-            parent, dot, component = field.partition(".")
-            if dot and parent in model._record_value_fields:
-                return model._record_value_fields[parent].unpack_component(component, value, database.backend)
-            if field in model._record_managed_fields:
-                value = encode_datetime(value, database.backend)
-            return value
+            return self._field_parameter(database, name, value)
 
         def compare_value(path, operator, value):
             mapping = self._value_columns(path)
@@ -362,39 +400,7 @@ class Relation(Generic[T]):
             predicates.append(f"{self._field(name)} IN ({placeholders})")
         if getattr(self.model, "_record_soft_delete", False) and not self._show_deleted:
             predicates.append(f"{self._field('deleted_at')} IS NULL")
-        if predicates:
-            sql += " WHERE " + " AND ".join(predicates)
-        group_columns = tuple(dict.fromkeys(map(self._field, self._groups)))
-        if group_columns:
-            sql += " GROUP BY " + ", ".join(group_columns)
-        if self._having:
-            sql += " HAVING " + " AND ".join(
-                compile_predicate(expression, self._group_operand, bind, database.backend, field_parameter,
-                                  self._group_value_comparison)
-                for expression in self._having
-            )
-        ordering = []
-        explicit = None
-        if self.ordering is not None:
-            operand, descending = self.ordering
-            if group_columns or aggregate_rows:
-                explicit = self._group_operand(operand)
-            else:
-                explicit = self._operand(operand)
-            ordering.append(f"{explicit} " + ("DESC" if descending else "ASC"))
-        defaults = group_columns
-        if not group_columns and not aggregate_rows:
-            defaults = (self._field(self.model._record_key), *join_keys)
-        ordering.extend(f"{name} ASC" for name in defaults if name != explicit)
-        if ordering:
-            sql += " ORDER BY " + ", ".join(ordering)
-        if self.maximum is not None:
-            sql += f" LIMIT {bind(self.maximum)}"
-        elif self.offset and database.backend == "sqlite":
-            sql += " LIMIT -1"
-        if self.offset:
-            sql += f" OFFSET {bind(self.offset)}"
-        return sql, params
+        return " WHERE " + " AND ".join(predicates) if predicates else ""
 
     def _visible_join(self, model, alias):
         if getattr(model, "_record_soft_delete", False) and not self._show_deleted:
