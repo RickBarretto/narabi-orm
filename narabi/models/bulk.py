@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from itertools import chain
 
 from ..database import database_for, identifier
-from .optimistic import VERSION
+from .optimistic import VERSION, version_column
 from .soft_delete import DELETED_AT
 from .timestamps import encode_datetime, utc_now
 
@@ -77,8 +77,10 @@ async def bulk_write(model, rows, validate, *, db=None, upsert=None):
     if upsert is not None:
         target = ", ".join(identifier(columns[path]) for path in upsert.conflict)
         updates = [identifier(columns[path]) for path in upsert.update]
-        assignments = ", ".join(f"{column} = excluded.{column}" for column in updates)
-        suffix = f" ON CONFLICT ({target}) DO UPDATE SET {assignments}"
+        assignments = [f"{column} = excluded.{column}" for column in updates]
+        if (version := version_column(model)) is not None:
+            assignments.append(f'{version} = "_narabi_bulk_target".{version} + 1')
+        suffix = f" ON CONFLICT ({target}) DO UPDATE SET {', '.join(assignments)}"
         insert_into += ' AS "_narabi_bulk_target"'
 
     async def flush(shape, batch):
