@@ -3,11 +3,34 @@ Console
 
 [How-to guides](README.md)
 
-Install the `console` extra, then run `narabi console` from a configured
-project. `models()` lists the preloaded models. Enter
-`await Book.where(title="Kindred").first()` to query the database.
+Open an interactive session from your configured project.
 
-Run `narabi console --sandbox` to keep writes visible across cells and roll
-them back when the session ends. A failed cell rolls back to its savepoint.
-Run operations on the selected database in the prompt task and let the
-console manage transaction boundaries. Use `exit()` when you are done.
+~~~~ sh
+uv add 'narabi-orm[console]'
+uv run narabi console
+~~~~
+
+`models()` lists the preloaded models. Use `await` to query them in the prompt.
+
+~~~~ python
+models()
+await Book.where(title="Kindred").first()
+~~~~
+
+Exit with `exit()`.
+
+## Try a write and roll it back
+
+~~~~ sh
+uv run narabi console --sandbox
+~~~~
+
+| When | What happens |
+| --- | --- |
+| A cell succeeds | Its changes are visible to later cells in the session. |
+| A cell fails | Narabi rolls it back to its savepoint. |
+| The session ends | Narabi rolls back the session's writes. |
+
+> [!TIP]
+> Run database operations directly in the prompt task. The sandbox manages
+> transaction boundaries for you.

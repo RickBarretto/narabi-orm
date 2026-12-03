@@ -3,15 +3,26 @@ How-to guides
 
 [Back](../tutorial/08-console.md) · [Summary](../README.md) · [Next](../fastapi.md)
 
-Start with the [bookstore tutorial](../tutorial.md) if you are setting up a
-project for the first time.
+> [!TIP]
+> If you're setting up Narabi for the first time, start with the [bookstore tutorial](../tutorial.md).
 
-- [Configure a database](database-configuration.md)
+Set up a project
+----------------
+
+- [Configure databases and profiles](database-configuration.md)
 - [Customize table names](table-names.md)
-- [Pool PostgreSQL connections](transactions.md)
+- [Preview, apply, and roll back migrations](migrations.md)
+
+Work with data
+--------------
+
+- [Manage PostgreSQL connections and transactions](transactions.md)
 - [Update matching rows in one statement](relation-updates.md)
-- [Reports and synchronous projections](reports-and-projections.md)
-- [Migrations and recovery](migrations.md)
-- [Privacy and serialization](privacy.md)
-- [Test with SQLite](testing.md)
-- [Console](console.md)
+- [Build reports and keep stored totals in sync](reports-and-projections.md)
+- [Classify fields and control serialization](privacy.md)
+
+Test and inspect
+----------------
+
+- [Give each test its own SQLite database](testing.md)
+- [Explore a project in the console](console.md)
