@@ -58,7 +58,7 @@ from narabi import Increment, Primary, table
 
 
 @table(name="books")
-class Books:
+class Book:
     id: Primary[int] = Increment()
     title: str
 ~~~~

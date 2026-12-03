@@ -4,6 +4,7 @@ from collections import Counter
 import keyword
 import re
 
+from ..models.inflection import singular_model_name
 from .catalog import CatalogTable
 
 
@@ -24,14 +25,6 @@ def _available(name, used):
         number += 1
     used.add(name)
     return name
-
-
-def _class_name(name, used):
-    words = re.findall(r"[A-Za-z0-9]+", name)
-    base = "".join(word[0].upper() + word[1:] for word in words)
-    if not base or base[0].isdigit():
-        base = f"Table{base}"
-    return _available(base, used)
 
 
 def _field_name(name, used):
@@ -56,7 +49,7 @@ def _unsupported(table):
     return None
 
 
-def render_models(catalog):
+def render_models(catalog, *, inflections=None):
     """Return Python source and human-readable diagnostics."""
     warnings = []
     tables: dict[str, CatalogTable] = {}
@@ -69,7 +62,8 @@ def render_models(catalog):
         return "", warnings
 
     used = {"Increment", "Primary", "Ref", "Unique", "table", "datetime"}
-    class_names = {name: _class_name(name, used) for name in tables}
+    rules = inflections or {}
+    class_names = {name: _available(singular_model_name(name, rules), used) for name in tables}
     primary_kinds = {
         name: next(column.kind for column in table.columns if column.name == table.primary[0])
         for name, table in tables.items()
