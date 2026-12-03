@@ -67,6 +67,9 @@ PYTHONPATH=../../.. uv run --project ../../.. --no-sync python -m narabi migrate
 
 ### Queries
 
+ -  [Reports and synchronous projections](features/reports_and_projections/README.md)
+    Read typed sales rows and update a stored summary in the order transaction.
+
  -  [Query filters and expressions](features/filtering/README.md)
     Combine a text match and a numeric comparison in one database query.
  -  [Ordering and pagination](features/pagination/README.md)
