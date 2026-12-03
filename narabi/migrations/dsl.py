@@ -33,6 +33,8 @@ class TableBuilder:
         self._columns: list[Column] = []
         self._indexes: list[Index] = []
         self._checks: list[str] = []
+        self._lookup = None
+        self._retired = ()
 
     def add(
         self,
@@ -87,8 +89,25 @@ class TableBuilder:
     def check(self, expression: str) -> None:
         self._checks.append(expression)
 
+    def enum_values(self, mapping, *, retired=None):
+        """Set the active lookup rows while retaining their storage IDs."""
+        from .lookup import lookup_rows
+
+        rows = lookup_rows(mapping)
+        active = {key for key, _, _ in rows}
+        if retired is not None:
+            if not getattr(self, "_restoring_enums", False):
+                raise ValueError("Only an explicit rollback may restore retired enum IDs")
+            self._retired = tuple(sorted(set(retired)))
+        else:
+            if active.intersection(self._retired):
+                raise ValueError(f"{self._name}: enum lookup IDs cannot be reused")
+            removed = {key for key, _, _ in self._lookup or ()} - active
+            self._retired = tuple(sorted(set(self._retired) | removed))
+        self._lookup = rows
+
     def _build(self) -> Table:
-        return Table(self._name, tuple(self._columns), tuple(self._indexes), tuple(self._checks))
+        return Table(self._name, tuple(self._columns), tuple(self._indexes), tuple(self._checks), self._lookup, self._retired)
 
 
 class TableEditor(TableBuilder):
@@ -99,6 +118,8 @@ class TableEditor(TableBuilder):
         self._columns = list(table.columns)
         self._indexes = list(table.indexes)
         self._checks = list(table.checks)
+        self._lookup = table.lookup
+        self._retired = table.retired
         self._renames: list[tuple[str, str]] = []
         self._origins = {column.name: column.name for column in table.columns}
         self._stored_renames: list[tuple[str, str]] = []
@@ -253,6 +274,7 @@ class StructuralQuery:
         except KeyError as error:
             raise ValueError(f"Unknown table {name!r}") from error
         editor = TableEditor(original)
+        editor._restoring_enums = getattr(self, "_restoring_enums", False)
         yield editor
         if self._schema.table(name) != original:
             raise ValueError(f"{name}: table changed while its editor was open")

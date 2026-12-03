@@ -4,6 +4,7 @@ import re
 
 from ..database import Database
 from .diff import Change, diff
+from .lookup import lookup_drift
 from .schema import Column, Index, Reference, Schema, Table, _integer_default
 
 
@@ -128,4 +129,5 @@ async def sqlite_drift(database: Database, expected: Schema) -> tuple[Change, ..
         )
         for name, sql in rows:
             tables.append(await _table(database, name, sql, datetime_columns))
-    return diff(expected, Schema(tuple(tables)), allow_drop_add=True)
+        changes = diff(expected, Schema(tuple(tables)), allow_drop_add=True)
+        return changes or await lookup_drift(database, expected)

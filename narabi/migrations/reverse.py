@@ -53,6 +53,7 @@ class _RollbackQuery(_RecordingQuery):
     def __init__(self, schema, name):
         super().__init__(schema)
         self._location = name
+        self._restoring_enums = True
         self._data = []
 
     def data(self, function):
@@ -108,7 +109,10 @@ async def rollback_migrations(
                 if rollback_steps:
                     query = _RollbackQuery(existing, name)
                     result = await replay_steps(query, reversed(rollback_steps), phase="rollback")
-                    if diff(desired, result, allow_drop_add=True):
+                    if diff(desired, result, allow_drop_add=True) or any(
+                        (table.lookup, table.retired) != (result.table(table.name).lookup, result.table(table.name).retired)
+                        for table in desired.tables
+                    ):
                         raise MigrationError(f"{name}: explicit rollback did not restore the previous schema")
                     _validate_edits(existing, query.edits, allow_destructive=allow_destructive)
                     await _execute(database, existing, desired, query.actions())

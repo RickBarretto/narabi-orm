@@ -32,7 +32,9 @@ def ordered_changes(changes):
         Change("add_index", change.table, after=change.after)
         for change in changes if change.kind == "change_index"
     )
-    return sorted((*changes, *added_indexes), key=lambda change: (_PHASES[change.kind], change.table))
+    return sorted((*changes, *added_indexes), key=lambda change: (
+        _PHASES[change.kind], change.kind != "add_table" or change.after.lookup is None, change.table,
+    ))
 
 
 def destructive(change: Change) -> bool:
@@ -94,6 +96,8 @@ def _create_table(table: Table):
         *map(_add_column, table.columns),
         *map(_add_index, table.indexes),
         *(f"table.check({check!r})" for check in table.checks),
+        *(["table.enum_values(" + repr({key: (name, value) for key, name, value in table.lookup}) + ")"]
+          if table.lookup is not None else []),
     ]
 
 

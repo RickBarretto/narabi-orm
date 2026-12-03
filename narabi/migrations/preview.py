@@ -6,7 +6,7 @@ from graphlib import CycleError, TopologicalSorter
 from itertools import groupby
 
 from ..database import identifier
-from ..schema import _field_sql
+from ..schema import _field_sql, _lookup_statements
 from .diff import Change
 from .generate import _PHASES, destructive, ordered_changes
 from .schema import Index, Table
@@ -97,7 +97,7 @@ def _sql(change: Change, dialect: str):
     table = f"ALTER TABLE {name}"
     match change.kind:
         case "add_table":
-            return _table_sql(new, dialect), None
+            return (*_table_sql(new, dialect), *_lookup_statements(new.name, new.lookup or ())), None
         case "drop_table":
             return (f"DROP TABLE {name};",), None
         case "rename_column":
