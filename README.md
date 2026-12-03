@@ -41,6 +41,33 @@ The example assumes a project scaffolded with `narabi init` and a migrated
 [Changelog]: https://github.com/RickBarretto/narabi-orm/releases
 
 
+Already have a database?
+------------------------
+
+Point Narabi at an existing SQLite or PostgreSQL database and generate Python
+models from its live schema.
+
+~~~~ sh
+uv run narabi schema infer --output models.py
+~~~~
+
+An existing `books` table can give you a model like this:
+
+~~~~ python
+from narabi import Increment, Primary, table
+
+
+@table(name="books")
+class Books:
+    id: Primary[int] = Increment()
+    title: str
+~~~~
+
+Inference reads the schema without changing it. Review the generated code,
+then use it to query the existing rows. See
+[Adopt an existing database](docs/guides/adopt-a-database.md).
+
+
 Privacy belongs in the model
 ----------------------------
 
