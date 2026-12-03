@@ -157,3 +157,45 @@ def model_declaration_and_persistence():
     with TemporaryDirectory() as directory:
         database = Database("sqlite", Path(directory) / "inventory.sqlite3")
         asyncio.run(run(database))
+
+
+def sqlite_migration_edits():
+    """Replay a migration and rebuild an altered table with its data intact."""
+    from types import ModuleType
+
+    from narabi.migrations import apply_migrations, replay, sqlite_drift
+
+    create = ModuleType("create_entries")
+    exec('''
+from narabi import Primary, migrate
+
+@migrate
+async def entries(query):
+    async with query.create("entries") as table:
+        table.add("id", Primary[int])
+        table.add("title", str)
+''', vars(create))
+    upgrade = ModuleType("rename_title")
+    exec('''
+from narabi import migrate
+
+@migrate
+async def rename_title(query):
+    async with query.table("entries") as table:
+        table.rename("title", to="label")
+        table.unique("label")
+''', vars(upgrade))
+
+    async def run(path):
+        database = Database("sqlite", path)
+        await apply_migrations(database, create)
+        await database.execute("INSERT INTO entries VALUES (1, 'Earthsea')")
+        result = await apply_migrations(database, upgrade, previous=(create,))
+        assert result == await replay(create, upgrade)
+        assert not await sqlite_drift(database, result)
+        assert await database.execute("SELECT label FROM entries", fetch=True) == [("Earthsea",)]
+
+    with TemporaryDirectory() as directory:
+        asyncio.run(run(Path(directory) / "entries.sqlite3"))
+
+
