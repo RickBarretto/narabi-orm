@@ -10,6 +10,7 @@ from cattrs.preconf.json import make_converter
 
 from ..fields import Private
 from .lifecycle import assign_fields
+from .optimistic import VERSION
 from ..relations.references import field_value
 from .timestamps import decode_datetime
 from .validation import FieldError, ValidationError, prefix_errors
@@ -70,6 +71,9 @@ def configure_serialization(cls, metadata, *, automatic_key=None, value_object=F
                 continue
             field = metadata[name]
             try:
+                if name == VERSION and name in managed_fields:
+                    # A detached record has no loaded version to use for writes.
+                    continue
                 if name in managed_fields:
                     managed[name] = decode_datetime(value)
                 elif value_object:

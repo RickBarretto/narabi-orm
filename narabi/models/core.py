@@ -7,7 +7,7 @@ import attrs
 
 from .inflection import table_name
 from ..database import Database, database_for, identifier
-from ..fields import Increment, Primary, Ref
+from ..fields import Field, Increment, Primary, Ref
 from ..fields.defaults import configure_defaults
 from ..query import Relation
 from ..relations.references import (
@@ -15,6 +15,7 @@ from ..relations.references import (
 )
 from .bulk import bulk_write, physical_values, upsert_columns
 from .lifecycle import configure_lifecycle
+from .optimistic import VERSION, StaleRecordError, version_column, write_target
 from .privacy import redact_fields
 from .serialization import configure_serialization
 from .soft_delete import DELETED_AT, WithDeleted, set_deleted
@@ -67,7 +68,7 @@ class _Table:
     def soft_delete(self):
         return attrs.evolve(self, soft_delete=True)
 
-    def __call__(self, model=None, *, name=None, timestamps=None, soft_delete=None, columns=None):
+    def __call__(self, model=None, *, name=None, timestamps=None, soft_delete=None, columns=None, optimistic_lock=False):
         """Declare a persistent model."""
         timestamped = self._timestamps if timestamps is None else timestamps
         logical_deletion = self._soft_delete if soft_delete is None else soft_delete
@@ -75,7 +76,7 @@ class _Table:
         def decorate(cls):
             return _persistent(
                 cls, name, model_fields(cls), timestamps=timestamped, soft_delete=logical_deletion,
-                column_overrides=columns,
+                column_overrides=columns, optimistic_lock=optimistic_lock,
             )
 
         return decorate if model is None else decorate(model)
@@ -91,11 +92,25 @@ class _PersistenceState:
     original: dict
 
 
-def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False, column_overrides=None):
+def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False,
+                column_overrides=None, optimistic_lock=False):
     timestamps = timestamps or "created_at" in getattr(cls, "_record_managed_fields", ())
     soft_delete = soft_delete or getattr(cls, "_record_soft_delete", False)
     managed_fields = (PERSISTENCE_TIMESTAMPS if timestamps else ()) + ((DELETED_AT,) if soft_delete else ())
-    add_managed_datetimes(cls, metadata, managed_fields)
+    date_fields = managed_fields
+    add_managed_datetimes(cls, metadata, date_fields)
+    inherited_lock = getattr(cls, "_record_optimistic_lock", False)
+    optimistic_lock = optimistic_lock or inherited_lock
+    if optimistic_lock:
+        annotations = dict(vars(cls).get("__annotations__", {}))
+        if VERSION in annotations or VERSION in vars(cls) or (not inherited_lock and hasattr(cls, VERSION)):
+            raise TypeError(f"{cls.__qualname__}.version is managed by Narabi")
+        if not inherited_lock:
+            annotations[VERSION] = int | None
+            cls.__annotations__ = annotations
+            setattr(cls, VERSION, attrs.field(init=False, default=None))
+        metadata[VERSION] = Field(int, nullable=True)
+        managed_fields += (VERSION,)
     keys = [name for name, field in metadata.items() if (Primary,) in field.markers]
     if len(keys) != 1:
         raise TypeError(f"{cls.__name__} needs exactly one Primary field")
@@ -108,6 +123,7 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False, co
     cls._record_metadata = metadata
     cls._record_managed_fields = managed_fields
     cls._record_soft_delete = soft_delete
+    cls._record_optimistic_lock = optimistic_lock
     automatic_key = key if automatic else None
     cls._record_automatic_key = automatic_key
     prepare = configure_validation(cls, metadata, automatic_key=automatic_key)
@@ -131,6 +147,7 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False, co
     cls._record_table = identifier(cls._record_table_name)
     cls._record_key = key
     primary = identifier(columns[key])
+    version = version_column(cls)
     hooks = configure_lifecycle(cls, names)
 
     def field_values(instance):
@@ -139,7 +156,7 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False, co
     apply_values = hooks.assign
 
     def write_operation(database):
-        return database._operation() if hooks.has_persistence_hooks else nullcontext()
+        return database._operation() if optimistic_lock or hooks.has_persistence_hooks else nullcontext()
 
     @property
     def persisted(self):
@@ -206,7 +223,9 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False, co
             alias: bool(values[name]) if metadata[name].type is bool and values[name] is not None else values[name]
             for name, alias in aliases.items()
         })
-        apply_values(result, {name: decode_datetime(values[name]) for name in managed_fields})
+        apply_values(result, {name: decode_datetime(values[name]) for name in date_fields})
+        if optimistic_lock:
+            apply_values(result, {VERSION: values[VERSION]})
         result._record_state = _PersistenceState(
             database, getattr(result, key), deepcopy(field_values(result)),
         )
@@ -323,11 +342,14 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False, co
             else:
                 insert = "DEFAULT VALUES"
             rows = await database.execute(
-                f"INSERT INTO {cls._record_table} {insert} RETURNING {primary}",
+                f"INSERT INTO {cls._record_table} {insert} RETURNING {primary}"
+                + (f", {version}" if optimistic_lock else ""),
                 tuple(bound.values()), fetch=True,
             )
             restore_on_rollback(self, database, state, getattr(self, key), previous_managed)
             apply_values(self, {key: rows[0][0]})
+            if optimistic_lock:
+                values[VERSION] = original[VERSION] = rows[0][1]
         else:
             if current_key != state.key:
                 raise ValueError("The ID of a saved record cannot change")
@@ -337,23 +359,29 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False, co
                 if name == "updated_at" and timestamps
                 or (name not in managed_fields and value != state.original[name])
             }
+            condition, target = write_target(cls, state, database)
             if updates:
                 bound = physical_values(cls, updates, database)
                 assignments = ", ".join(
                     f"{identifier(columns[name])} = {placeholder}" for name in bound
                 )
+                if optimistic_lock:
+                    assignments += f", {version} = {version} + 1"
+                returning = f" RETURNING {version}" if optimistic_lock else ""
                 affected = await database.execute(
-                    f"UPDATE {cls._record_table} SET {assignments} "
-                    f"WHERE {primary} = {placeholder}",
-                    (*bound.values(), current_key),
+                    f"UPDATE {cls._record_table} SET {assignments} WHERE {condition}{returning}",
+                    (*bound.values(), *target), fetch=optimistic_lock,
                 )
             else:
                 affected = await database.execute(
-                    f"SELECT 1 FROM {cls._record_table} WHERE {primary} = {placeholder}",
-                    (current_key,), fetch=True,
+                    f"SELECT 1 FROM {cls._record_table} WHERE {condition}", target, fetch=True,
                 )
             if not affected:
+                if optimistic_lock:
+                    raise StaleRecordError(cls)
                 raise LookupError("The saved record no longer exists")
+            if optimistic_lock:
+                values[VERSION] = original[VERSION] = affected[0][0] if updates else state.original[VERSION]
             restore_on_rollback(self, database, state, getattr(self, key), previous_managed)
         values.pop(key, None)
         apply_values(self, values)
@@ -366,12 +394,15 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False, co
         self._record_state = _PersistenceState(database, saved_key, original)
 
     async def destroy_row(self, state, database):
-        affected = await database.execute(
-            f"DELETE FROM {cls._record_table} WHERE {primary} = {database.placeholder}",
-            (state.key,),
-        )
-        restore_on_rollback(self, database, state, getattr(self, key))
+        condition, target = write_target(cls, state, database)
+        affected = await database.execute(f"DELETE FROM {cls._record_table} WHERE {condition}", target)
+        if optimistic_lock and not affected:
+            raise StaleRecordError(cls)
+        managed = {VERSION: self.version} if optimistic_lock else None
+        restore_on_rollback(self, database, state, getattr(self, key), managed)
         self._record_state = None
+        if optimistic_lock:
+            apply_values(self, {VERSION: None})
         if automatic:
             apply_values(self, {key: None})
         return bool(affected)

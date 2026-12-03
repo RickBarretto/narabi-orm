@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, Generic, Self, TypeVar
 import attrs
 
 from ..database import Database, default_database, identifier
+from ..models.optimistic import VERSION
 from ..models.serialization import from_values
 from ..models.timestamps import encode_datetime, utc_now
 from ..relations.references import cached_relationship, clear_relationship_cache, reference_for, require_lazy_loading
@@ -404,7 +405,7 @@ class Relation(Generic[T]):
         parent, dot, component = field.partition(".")
         if dot and parent in model._record_value_fields:
             return model._record_value_fields[parent].unpack_component(component, value, database.backend)
-        if field in model._record_managed_fields:
+        if field != VERSION and field in model._record_managed_fields:
             value = encode_datetime(value, database.backend)
         return value
 
