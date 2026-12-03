@@ -55,13 +55,17 @@ class Project:
     def backend(self):
         return self.database_config().get("backend", "sqlite")
 
-    def database(self, *, profile=None, allow_pool=False):
+    def database(self, *, profile=None, allow_pool=False, database_class=Database):
         settings = self.database_config(profile)
         pool = settings.get("pool", False)
         backend, target = self.database_settings(profile)
         if type(pool) is not bool or (pool and backend != "postgresql"):
             raise ValueError("pool must be a boolean and requires PostgreSQL when enabled")
-        return Database(backend, target, pool=pool and allow_pool)
+        sqlite_options = {
+            key: settings[key] for key in ("journal_mode", "synchronous", "busy_timeout_ms")
+            if key in settings
+        }
+        return database_class(backend, target, pool=pool and allow_pool, **sqlite_options)
 
     def database_settings(self, profile=None):
         settings = self.database_config(profile)
@@ -74,7 +78,7 @@ class Project:
             target = settings.get("path", settings.get("database", self.default_sqlite_path))
             if backend != "sqlite":
                 raise ValueError("Configure database.url_env for PostgreSQL.")
-        if backend == "sqlite":
+        if backend == "sqlite" and target != ":memory:":
             target = self.root / target
         return backend, target
 

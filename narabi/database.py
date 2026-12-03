@@ -101,20 +101,56 @@ def _load_driver(module, extra):
         raise MissingDriverError(f"Install narabi-orm[{extra}] to use {module}") from error
 
 
+class SQLiteWALRuntimeError(ValueError):
+    """The runtime does not meet Narabi's WAL version requirement."""
+
+
+def _sqlite_wal_fixed(version):
+    return (
+        version >= (3, 51, 3)
+        or (version[:2] == (3, 44) and version[2] >= 6)
+        or (version[:2] == (3, 50) and version[2] >= 7)
+    )
+
+
+async def _sqlite_scalar(connection, sql):
+    async with connection.execute(sql) as cursor:
+        return (await cursor.fetchone())[0]
+
+
 @asynccontextmanager
-async def _sqlite_connection(target, *, migration):
+async def _sqlite_connection(target, *, migration=False, write=False, settings=None, inspect=False):
     driver = _load_driver("aiosqlite", "sqlite")
+    settings = settings or {}
+    wal = settings.get("journal_mode") == "wal"
+    if wal:
+        from sqlite3 import sqlite_version, sqlite_version_info
+
+        if not _sqlite_wal_fixed(sqlite_version_info):
+            raise SQLiteWALRuntimeError(
+                f"SQLite {sqlite_version} cannot enable WAL. Use SQLite 3.51.3 or later, "
+                "3.44.6 or later in the 3.44 series, or 3.50.7 or later in the 3.50 series."
+            )
     async with driver.connect(target) as connection:
+        if (timeout := settings.get("busy_timeout_ms")) is not None:
+            await _sqlite_scalar(connection, f"PRAGMA busy_timeout = {timeout}")
+        if wal and not inspect and await _sqlite_scalar(connection, "PRAGMA journal_mode") != "wal":
+            if await _sqlite_scalar(connection, "PRAGMA journal_mode = WAL") != "wal":
+                raise ValueError("SQLite did not enable WAL for the configured database")
+        if (synchronous := settings.get("synchronous")) is not None:
+            async with connection.execute(f"PRAGMA synchronous = {synchronous}"):
+                pass
         foreign_keys = "OFF" if migration else "ON"
         async with connection.execute(f"PRAGMA foreign_keys = {foreign_keys}"):
             pass
-        async with connection.execute("BEGIN IMMEDIATE" if migration else "BEGIN"):
-            pass
+        if not inspect:
+            async with connection.execute("BEGIN IMMEDIATE" if migration or write else "BEGIN"):
+                pass
         yield connection
 
 
 @asynccontextmanager
-async def _postgresql_connection(target, *, migration):
+async def _postgresql_connection(target):
     driver = _load_driver("psycopg", "postgres")
     connection = await driver.AsyncConnection.connect(target)
     try:
@@ -123,15 +159,31 @@ async def _postgresql_connection(target, *, migration):
         await connection.close()
 
 
-_CONNECTIONS = {"sqlite": _sqlite_connection, "postgresql": _postgresql_connection}
-
-
 class Database:
-    def __init__(self, backend, database, *, pool=False):
+    def __init__(self, backend, database, *, pool=False, journal_mode=None,
+                 synchronous=None, busy_timeout_ms=None):
         if type(pool) is not bool or (pool and backend != "postgresql"):
             raise ValueError("pool must be a boolean and requires PostgreSQL when enabled")
-        if backend not in _CONNECTIONS:
+        if backend not in ("sqlite", "postgresql"):
             raise ValueError(f"Unsupported backend: {backend}")
+        sqlite_settings = {
+            "journal_mode": journal_mode,
+            "synchronous": synchronous,
+            "busy_timeout_ms": busy_timeout_ms,
+        }
+        self._sqlite_settings = {key: value for key, value in sqlite_settings.items() if value is not None}
+        if backend != "sqlite" and self._sqlite_settings:
+            raise ValueError("journal_mode, synchronous and busy_timeout_ms require SQLite")
+        if journal_mode is not None and journal_mode != "wal":
+            raise ValueError("journal_mode must be wal")
+        if journal_mode == "wal" and str(database) == ":memory:":
+            raise ValueError("WAL requires a file-backed SQLite database")
+        if synchronous not in (None, "normal", "full"):
+            raise ValueError("synchronous must be normal or full")
+        if busy_timeout_ms is not None and (
+            type(busy_timeout_ms) is not int or not 0 <= busy_timeout_ms <= 2_147_483_647
+        ):
+            raise ValueError("busy_timeout_ms must be an integer from 0 through 2147483647")
         self._pool_enabled = pool
         self._pool = None
         self._pool_lock = Lock() if pool else None
@@ -145,9 +197,22 @@ class Database:
     def from_config(cls, path=None, *, profile=None):
         from .project import Project
 
-        project = Project.load(path)
-        backend, target = project.database_settings(profile)
-        return cls(backend, target, pool=project.database_config(profile).get("pool", False))
+        return Project.load(path).database(profile=profile, allow_pool=True, database_class=cls)
+
+    async def _sqlite_diagnostics(self, *, missing):
+        settings = self._sqlite_settings
+        target = ":memory:" if missing else self.database
+        async with self._checkout(_sqlite_connection(target, settings=settings, inspect=True)) as connection:
+            version = await _sqlite_scalar(connection, "SELECT sqlite_version()")
+            effective = {}
+            for key, pragma in (
+                ("journal_mode", "journal_mode"),
+                ("synchronous", "synchronous"),
+                ("busy_timeout_ms", "busy_timeout"),
+            ):
+                effective[key] = await _sqlite_scalar(connection, f"PRAGMA {pragma}")
+        effective["synchronous"] = ("off", "normal", "full", "extra")[effective["synchronous"]]
+        return version, _sqlite_wal_fixed(tuple(map(int, version.split(".")))), settings, effective
 
     async def open(self):
         """Start the configured PostgreSQL pool and wait for a connection."""
@@ -176,7 +241,7 @@ class Database:
                 await pool.close()
 
     @asynccontextmanager
-    async def _connect(self, *, migration=False):
+    async def _connect(self, *, migration=False, write=False):
         if self._pool_enabled:
             if self._pool is None:
                 raise RuntimeError("Open the PostgreSQL pool before using the database")
@@ -186,8 +251,13 @@ class Database:
                 yield connection
             finally:
                 await pool.putconn(connection)
+        elif self.backend == "sqlite":
+            async with _sqlite_connection(
+                self.database, migration=migration, write=write, settings=self._sqlite_settings,
+            ) as connection:
+                yield connection
         else:
-            async with _CONNECTIONS[self.backend](self.database, migration=migration) as connection:
+            async with _postgresql_connection(self.database) as connection:
                 yield connection
 
     @asynccontextmanager
@@ -202,20 +272,30 @@ class Database:
         operation.check()
 
     @asynccontextmanager
-    async def transaction(self, *, _migration=False):
+    async def transaction(self, *, write=False, _migration=False):
+        """Start a transaction, optionally acquiring SQLite's writer lock up front."""
+        if type(write) is not bool or (write and self.backend != "sqlite"):
+            raise ValueError("write must be a boolean and requires SQLite when enabled")
         if self._sandbox_owner is not None and self._sandbox_owner is not current_task():
             raise RuntimeError("Run sandbox database operations in the console task")
         parent = _owned_transaction(self._active)
         if parent is not None:
             if _migration:
                 raise RuntimeError("Migration transactions must be outermost")
+            if write:
+                raise ValueError("Write intent must be declared on the outermost transaction")
             async with self._savepoint(parent):
                 yield self
             return
         transaction = None
         committed = None
         try:
-            connection_context = self._connect(migration=True) if _migration else self._connect()
+            if _migration:
+                connection_context = self._connect(migration=True)
+            elif write:
+                connection_context = self._connect(write=True)
+            else:
+                connection_context = self._connect()
             async with self._checkout(connection_context) as connection:
                 transaction = _Transaction(self, connection, current_task())
                 token = self._active.set(transaction)
