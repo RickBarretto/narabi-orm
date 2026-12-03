@@ -129,6 +129,38 @@ runs the commit hooks before propagating cancellation. Check the persisted
 result before retrying a cancelled write.
 
 
+SQLite durability and writer locks
+----------------------------------
+
+For a file-backed database, these optional settings enable WAL, request a
+sync on each WAL commit, and allow SQLite to wait up to one second when its
+busy handler can retry a lock.
+
+~~~~ toml
+[database]
+backend = "sqlite"
+path = "app.sqlite3"
+journal_mode = "wal"
+synchronous = "full"
+busy_timeout_ms = 1000
+~~~~
+
+Use `[tool.narabi.database]` in `pyproject.toml`. Omit a setting to keep
+SQLite's default or the file's existing journal mode. WAL persists on the
+file. With WAL, `synchronous = "normal"` can lose recent commits after a power
+failure. A busy timeout of zero disables waiting.
+
+Run `uv run narabi doctor` to inspect the runtime and effective options.
+Explicit WAL requires SQLite 3.51.3 or later, or the upstream fixes in
+the 3.44 series from 3.44.6 and the 3.50 series from 3.50.7. Vendor backports
+with an older version string do not satisfy the version check.
+See the [SQLite WAL-reset documentation](https://sqlite.org/wal.html#the_wal_reset_bug).
+
+Use `async with db.transaction(write=True)` on an outer SQLite transaction
+when a read-modify-write operation should acquire the writer lock before
+reading. Ordinary transactions acquire write locks only when needed.
+
+
 Migrations and recovery
 -----------------------
 
