@@ -70,6 +70,10 @@ def render_models(catalog):
 
     used = {"Increment", "Primary", "Ref", "Unique", "table", "datetime"}
     class_names = {name: _class_name(name, used) for name in tables}
+    primary_kinds = {
+        name: next(column.kind for column in table.columns if column.name == table.primary[0])
+        for name, table in tables.items()
+    }
     imports = {"Primary", "table"}
     models = []
     datetime_used = False
@@ -90,7 +94,8 @@ def render_models(catalog):
                 target, key = references[column.name]
                 related = tables.get(target)
                 if (related is not None and (key is None or related.primary == (key,))
-                        and reference_counts[column.name] == 1 and column.name not in table.primary):
+                        and primary_kinds[target] == column.kind and reference_counts[column.name] == 1
+                        and column.name not in table.primary):
                     annotation = f"Ref[{class_names[target]}]"
                     imports.add("Ref")
                     physical += "_id"

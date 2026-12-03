@@ -89,6 +89,8 @@ class SchemaInferTests(unittest.IsolatedAsyncioTestCase):
         )
         await db.execute('CREATE INDEX books_title ON books ("Book Title")')
         await db.execute(f'CREATE TABLE collisions ("int" {key}, "save" TEXT NOT NULL)')
+        if db.backend == "sqlite":
+            await db.execute("CREATE TABLE mismatched (id INTEGER PRIMARY KEY, author TEXT REFERENCES authors(id))")
         await db.execute("CREATE TABLE unsupported (first INTEGER, second INTEGER, PRIMARY KEY (first, second))")
         await db.execute("INSERT INTO authors (name) VALUES ('Ursula K. Le Guin')")
 
@@ -111,3 +113,6 @@ class SchemaInferTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await module.Books.require(book.id, db=db)).book_title, "A Wizard of Earthsea")
         other = await module.Books.create(db=db, book_title="Alone", author_id=None, pages=10)
         self.assertIsNone((await module.Books.require(other.id, db=db)).author_id.id)
+        if db.backend == "sqlite":
+            row = await module.Mismatched.create(db=db, author="1")
+            self.assertEqual((await module.Mismatched.require(row.id, db=db)).author, "1")
