@@ -30,6 +30,6 @@ Working on Narabi
     Use the existing local environment and cache. When asked to fix or
     monitor CI, follow the relevant checks through completion.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the writing and review guide,
+See <CONTRIBUTING.md> for the writing and review guide,
 [architecture](docs/architecture.md) for how the code fits together, and
-[DECISIONS.md](DECISIONS.md) for the reasons behind specific choices.
+<DECISIONS.md> for the reasons behind specific choices.

@@ -99,7 +99,8 @@ models.CustomerContact.email: Personal
 models.CustomerContact.access_token: Private, Sensitive
 ~~~~
 
-See [Privacy and serialization](docs/guides/privacy.md#privacy-and-serialization).
+See
+[Privacy and serialization](docs/guides/privacy.md#privacy-and-serialization).
 
 
 Did you liked it?
@@ -107,9 +108,9 @@ Did you liked it?
 
 Try install Narabi ORM using:
 
-```sh
+~~~~ sh
 uv add narabi-orm[full]
-```
+~~~~
 
 
 From a model to a running app
