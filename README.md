@@ -10,7 +10,7 @@ model. Use SQLite for a local project or PostgreSQL for a service.
 [![Trusted Publishing](https://img.shields.io/badge/Trusted%20Publishing-1F73B7?style=flat-square&logo=pypi&logoColor=white)](https://docs.pypi.org/trusted-publishers/)
 [![License](https://img.shields.io/badge/BSD%203--Clause-22863A?style=flat-square)](https://github.com/RickBarretto/narabi-orm/blob/main/LICENSE)
 
-**[Documentation] ·
+**[Documentation site] ·
 [Tutorial] ·
 [API Reference] ·
 [Examples] ·
@@ -33,7 +33,7 @@ The example assumes a project scaffolded with `narabi init` and a migrated
 `books` table. Narabi infers `books` from `Book`. The
 [bookstore tutorial](docs/tutorial.md) builds both from a clean directory.
 
-[Documentation]: https://github.com/RickBarretto/narabi-orm/tree/main/docs
+[Documentation site]: https://rickbarretto.github.io/narabi-orm/
 [Tutorial]: https://github.com/RickBarretto/narabi-orm/blob/main/docs/tutorial.md
 [API Reference]: https://github.com/RickBarretto/narabi-orm/blob/main/docs/reference.md
 [Examples]: https://github.com/RickBarretto/narabi-orm/tree/main/examples
