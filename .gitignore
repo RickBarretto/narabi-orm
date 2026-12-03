@@ -2,5 +2,6 @@ __pycache__/
 *.sqlite3
 .venv/
 dist/
+/site/
 
 ROADMAP.md

@@ -6,7 +6,7 @@ Reports and synchronous projections
 Read order lines for one customer, group sales totals in SQL, and update
 the stored summary alongside each order.
 
-The [runnable SQLite example](../../examples/features/reports_and_projections/README.md)
+The [runnable SQLite example](https://github.com/RickBarretto/narabi-orm/blob/main/examples/features/reports_and_projections/README.md)
 creates both tables with a migration.
 
 | Table | Key | Data |

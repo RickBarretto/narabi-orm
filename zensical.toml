@@ -1,0 +1,76 @@
+[project]
+site_name = "Narabi"
+site_description = "An asynchronous Active Record ORM for Python."
+site_url = "https://rickbarretto.github.io/narabi-orm/"
+repo_url = "https://github.com/RickBarretto/narabi-orm"
+repo_name = "RickBarretto/narabi-orm"
+edit_uri = "edit/main/docs/"
+
+nav = [
+    { Home = "README.md" },
+    { "Bookstore tutorial" = [
+        "tutorial.md",
+        "tutorial/01-setup.md",
+        "tutorial/02-models-and-naming.md",
+        "tutorial/03-first-book.md",
+        "tutorial/04-queries.md",
+        "tutorial/05-authors.md",
+        "tutorial/06-orders.md",
+        "tutorial/07-privacy.md",
+        "tutorial/08-console.md",
+    ] },
+    { "How-to guides" = [
+        "guides/README.md",
+        { "Set up a project" = [
+            "guides/database-configuration.md",
+            "guides/adopt-a-database.md",
+            "guides/table-names.md",
+            "guides/migrations.md",
+        ] },
+        { "Work with data" = [
+            "guides/transactions.md",
+            "guides/relation-updates.md",
+            "guides/optimistic-locking.md",
+            "guides/reports-and-projections.md",
+            "guides/persistent-enums.md",
+            "guides/privacy.md",
+        ] },
+        { "Test and inspect" = [
+            "guides/testing.md",
+            "guides/console.md",
+        ] },
+    ] },
+    { Integrations = [
+        { FastAPI = "fastapi.md" },
+        { Flask = "flask.md" },
+    ] },
+    { "API reference" = "reference.md" },
+    { "Project design" = [
+        "architecture.md",
+        "comparisons.md",
+    ] },
+]
+
+[project.theme]
+variant = "modern"
+features = ["content.action.edit", "content.code.copy", "navigation.indexes", "navigation.top"]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to light mode"
+
+[project.markdown_extensions]
+tables = {}
+pymdownx.highlight = {}
+pymdownx.quotes.callouts = true
+pymdownx.superfences.custom_fences = [
+    { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]

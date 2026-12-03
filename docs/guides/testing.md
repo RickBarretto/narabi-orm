@@ -36,5 +36,5 @@ uv run pytest
 ~~~~
 
 Pass `db=narabi_db` when testing model operations. The
-[pytest fixture example](../../examples/features/pytest_fixture/README.md)
+[pytest fixture example](https://github.com/RickBarretto/narabi-orm/blob/main/examples/features/pytest_fixture/README.md)
 shows how the databases stay isolated across tests.

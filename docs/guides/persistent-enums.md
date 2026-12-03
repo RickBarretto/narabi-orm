@@ -75,7 +75,7 @@ external contract.
 
 ## Convert an existing scalar column
 
-The [runnable backfill example](../../examples/features/persistent_enums/README.md)
+The [runnable backfill example](https://github.com/RickBarretto/narabi-orm/blob/main/examples/features/persistent_enums/README.md)
 shows the complete migration against a temporary database.
 
 Create and seed the lookup. Add a nullable `status_id` alongside the old

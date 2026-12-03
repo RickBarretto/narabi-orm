@@ -23,7 +23,7 @@ dependencies = ["attrs>=23.2", "cattrs>=24.1", "cyclopts>=4,<5"]
 
 [project.urls]
 Homepage = "https://github.com/RickBarretto/narabi-orm"
-Documentation = "https://github.com/RickBarretto/narabi-orm/tree/main/docs"
+Documentation = "https://rickbarretto.github.io/narabi-orm/"
 Repository = "https://github.com/RickBarretto/narabi-orm"
 Issues = "https://github.com/RickBarretto/narabi-orm/issues"
 
@@ -38,6 +38,9 @@ all = ["narabi-orm[sqlite,postgres,console]"]
 test = ["aiosqlite", "pytest", "narabi-orm[console]"]
 
 [dependency-groups]
+docs = [
+    "zensical>=0.1.5",
+]
 examples = ["fastapi", "httpx", "pydantic>=2", "uvicorn"]
 
 [tool.hatch.build.targets.wheel]

@@ -82,6 +82,20 @@ Write for somebody trying it
   `add_book_author_reference`. Keep related steps in the same file when
   that helps readers follow the change.
 
+Preview the documentation
+-------------------------
+
+Run these commands from the repository root.
+
+~~~~ sh
+uv run --locked --only-group docs zensical serve
+uv run --locked --only-group docs zensical build --strict
+~~~~
+
+Open <http://localhost:8000/narabi-orm/> for the preview. Keep links between
+pages in `docs/` relative to their Markdown files. Link to GitHub for examples
+and other files outside `docs/`.
+
 Plan and review changes
 -----------------------
 
