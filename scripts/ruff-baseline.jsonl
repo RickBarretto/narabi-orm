@@ -27,8 +27,6 @@
 ["narabi/__main__.py", "I001", "Import block is un-sorted or un-formatted", "7dbf2a76763eb127", 0]
 ["narabi/cli.py", "I001", "Import block is un-sorted or un-formatted", "8bdeff0d9ef5b057", 0]
 ["narabi/console.py", "I001", "Import block is un-sorted or un-formatted", "bc8b1b4ed2153048", 0]
-["narabi/database.py", "C901", "`transaction` is too complex", "b338e2f7c9abb54b", 18]
-["narabi/database.py", "I001", "Import block is un-sorted or un-formatted", "dafa89769dcd8e03", 0]
 ["narabi/fields/__init__.py", "F401", "`.markers.CLASSIFICATIONS` imported but unused; consider removing, adding to `__all__`, or using a redundant alias", "1bc5ac3669024a55", 0]
 ["narabi/fields/__init__.py", "I001", "Import block is un-sorted or un-formatted", "1c3763396c7417c7", 0]
 ["narabi/migrations/catalog.py", "C901", "`_postgres_catalog` is too complex", "901b46b025b2548a", 13]
