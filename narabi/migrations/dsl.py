@@ -41,6 +41,7 @@ class TableBuilder:
         *,
         references: tuple[str, str] | None = None,
         auto_increment: bool = False,
+        default: int | None = None,
     ) -> None:
         if any(column.name == name for column in self._columns):
             raise ValueError(f"{self._name}: column {name!r} already exists")
@@ -52,7 +53,7 @@ class TableBuilder:
             nullable=field.nullable,
             unique=(Unique,) in field.markers,
             auto_increment=auto_increment,
-            references=_reference(references),
+            references=_reference(references), default=default,
         ))
         if (Indexed,) in field.markers:
             self.index(name)
@@ -148,6 +149,7 @@ class TableEditor(TableBuilder):
         self, name: str, annotation: object, *,
         primary: bool | None = None, unique: bool | None = None,
         auto_increment: bool | None = None, references: object = _UNCHANGED,
+        default: object = _UNCHANGED,
     ) -> None:
         position = self._position(name)
         current = self._columns[position]
@@ -158,6 +160,7 @@ class TableEditor(TableBuilder):
             unique=(current.unique or (Unique,) in field.markers) if unique is None else unique,
             auto_increment=current.auto_increment if auto_increment is None else auto_increment,
             references=current.references if references is _UNCHANGED else _reference(references),
+            default=current.default if default is _UNCHANGED else default,
         )
         if (Indexed,) in field.markers and not any(index.fields == (name,) for index in self._indexes):
             self.index(name)

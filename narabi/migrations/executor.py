@@ -103,7 +103,11 @@ async def _native_alter(database, before, after, edit):
     if any(current.get(name) != column for name, column in previous.items()):
         return False
     new_columns = [column for column in after.columns if column.name not in previous]
-    if any(not column.nullable or column.primary or column.unique for column in new_columns):
+    if any(
+        column.primary or column.unique or (not column.nullable and column.default is None)
+        or (column.references is not None and column.default is not None)
+        for column in new_columns
+    ):
         return False
 
     existing_indexes, desired_indexes = _indexes(before), _indexes(after)

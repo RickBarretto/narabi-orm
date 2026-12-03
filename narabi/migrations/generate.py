@@ -63,12 +63,14 @@ def _add_column(column: Column) -> str:
         args.append("auto_increment=True")
     if column.references is not None:
         args.append(f"references={_reference(column)!r}")
+    if column.default is not None:
+        args.append(f"default={column.default}")
     return f"table.add({', '.join(args)})"
 
 
 def _change_column(before: Column, after: Column) -> str:
     args = [repr(after.name), _annotation(after, markers=False)]
-    for name in ("primary", "unique", "auto_increment"):
+    for name in ("primary", "unique", "auto_increment", "default"):
         if getattr(before, name) != getattr(after, name):
             args.append(f"{name}={getattr(after, name)!r}")
     if before.references != after.references:

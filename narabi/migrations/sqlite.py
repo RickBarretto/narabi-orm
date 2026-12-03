@@ -4,7 +4,7 @@ import re
 
 from ..database import Database
 from .diff import Change, diff
-from .schema import Column, Index, Reference, Schema, Table
+from .schema import Column, Index, Reference, Schema, Table, _integer_default
 
 
 HISTORY_TABLE = "_narabi_migrations"
@@ -95,7 +95,7 @@ async def _table(database, name, sql, datetime_columns):
     columns = []
     for column, declared, not_null, default, primary, hidden in rows:
         kind = _TYPES.get(declared.upper())
-        if kind is None or hidden or default is not None or primary > 1:
+        if kind is None or hidden or primary > 1:
             raise ValueError(f"{name}.{column}: unsupported SQLite column definition")
         if primary and not not_null and kind != "integer":
             raise ValueError(f"{name}.{column}: unsupported nullable SQLite primary key")
@@ -105,6 +105,7 @@ async def _table(database, name, sql, datetime_columns):
             column, kind, primary=bool(primary), nullable=not (primary or not_null),
             unique=column in uniques, auto_increment=bool(primary and "AUTOINCREMENT" in words),
             references=references.get(column),
+            default=None if default is None else _integer_default(default, kind, f"{name}.{column}"),
         ))
     return Table(name, tuple(columns), indexes, _checks(sql, tokens))
 
