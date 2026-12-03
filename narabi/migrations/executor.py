@@ -12,6 +12,7 @@ from .diff import _indexes
 from .dsl import StructuralQuery
 from .errors import MigrationError
 from .preview import _index_sql, _table_sql
+from .lookup import apply_lookup
 from .replay import migration_steps, replay, replay_steps
 from .schema import Schema, Table
 from .sqlite import HISTORY_TABLE, sqlite_drift
@@ -283,6 +284,7 @@ async def _execute(database, existing, desired, actions, *, before_edit=None):
             await apply_postgresql_edit(database, action, deferred=deferred)
         else:
             await _apply_edit(database, action)
+        await apply_lookup(database, action.before, action.after)
     if database.backend == "postgresql":
         await finish_postgresql_edits(database, deferred)
     elif await database.execute("PRAGMA foreign_key_check", fetch=True):

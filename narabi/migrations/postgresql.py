@@ -5,6 +5,7 @@ import re
 
 from ..database import Database
 from .diff import Change, diff
+from .lookup import lookup_drift
 from .schema import Column, Index, Reference, Schema, Table, _integer_default
 from .sqlite import HISTORY_TABLE
 
@@ -270,4 +271,5 @@ async def postgresql_drift(database: Database, expected: Schema) -> tuple[Change
             if kind != "r" or persistence != "p" or inherited:
                 raise ValueError(f"{name}: unsupported PostgreSQL table definition")
             tables.append(await _table(database, name))
-    return diff(_canonical_checks(expected), _canonical_checks(Schema(tuple(tables))), allow_drop_add=True)
+        changes = diff(_canonical_checks(expected), _canonical_checks(Schema(tuple(tables))), allow_drop_add=True)
+        return changes or await lookup_drift(database, expected)

@@ -76,6 +76,16 @@ def _field_sql(field, dialect):
     return " ".join(parts)
 
 
+def _lookup_statements(name, rows):
+    for key, member, value in rows:
+        if type(key) is not int or type(member) is not str or type(value) not in (int, str):
+            raise ValueError(f"{name}: invalid enum lookup row")
+        yield (
+            f'INSERT INTO {identifier(name)} ("id", "name", "value") '
+            f'VALUES ({_literal(key)}, {_literal(member)}, {_literal(value)});'
+        )
+
+
 def generate_sql(schema, dialect):
     return "\n\n".join(schema_statements(schema, dialect))
 
@@ -128,6 +138,7 @@ def schema_statements(schema, dialect):
             definitions[name].append(f"CHECK ({check})")
         body = ",\n    ".join(definitions[name])
         statements.append(f"CREATE TABLE {identifier(name)} (\n    {body}\n);")
+        statements.extend(_lookup_statements(name, tables[name].get("lookup", ())))
         for number, index in enumerate(tables[name].get("indexes", []), 1):
             keys = index["fields"]
             if not keys or any(key not in fields[name] for key in keys):

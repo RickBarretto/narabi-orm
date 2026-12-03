@@ -114,12 +114,26 @@ class Table:
     columns: tuple[Column, ...]
     indexes: tuple[Index, ...] = ()
     checks: tuple[str, ...] = ()
+    lookup: tuple[tuple[int, str, int | str], ...] | None = None
+    retired: tuple[int, ...] = ()
 
     def __post_init__(self) -> None:
         _validate_name(self.name)
         object.__setattr__(self, "columns", tuple(self.columns))
         object.__setattr__(self, "indexes", tuple(self.indexes))
         object.__setattr__(self, "checks", tuple(self.checks))
+        if self.lookup is not None:
+            from .lookup import lookup_rows
+
+            rows = lookup_rows({key: (name, value) for key, name, value in self.lookup})
+            kinds = {c.name: c.kind for c in self.columns}
+            if (len(rows) != len(self.lookup) or set(kinds) != {"id", "name", "value"}
+                    or kinds["id"] != "integer" or kinds["name"] != "text"
+                    or kinds["value"] not in ("integer", "text")
+                    or any(type(value) is not _TYPES[kinds["value"]] for _, _, value in rows)
+                    or any(key in self.retired for key, _, _ in rows)):
+                raise ValueError(f"{self.name}: invalid enum lookup definition")
+            object.__setattr__(self, "lookup", rows)
         names = {column.name for column in self.columns}
         if not names or len(names) != len(self.columns):
             raise ValueError(f"{self.name}: columns must be nonempty and unique")
@@ -133,12 +147,16 @@ class Table:
                 raise ValueError(f"{self.name}: check must be a nonempty SQL expression")
 
     def _definition(self) -> dict:
-        return {
+        result = {
             "name": self.name,
             "fields": [field._definition() for field in self.columns],
             "indexes": [index._definition() for index in self.indexes],
             "checks": self.checks,
         }
+        if self.lookup is not None:
+            result["lookup"] = self.lookup
+            result["retired"] = self.retired
+        return result
 
 
 @dataclass(frozen=True, slots=True)
