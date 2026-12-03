@@ -199,3 +199,55 @@ async def rename_title(query):
         asyncio.run(run(Path(directory) / "entries.sqlite3"))
 
 
+
+
+def cli_command(project, *arguments, code=0):
+    """Run the public CLI from a disposable project."""
+    import os
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[1]
+    result = subprocess.run(
+        [sys.executable, "-m", "narabi", *arguments],
+        cwd=project, env={**os.environ, "PYTHONPATH": str(root)},
+        text=True, capture_output=True, timeout=15, check=False,
+    )
+    assert result.returncode == code, result.stdout + result.stderr
+    return result.stdout + result.stderr
+
+
+def cli_project():
+    """Scaffold a project and inspect it through public commands."""
+    with TemporaryDirectory() as directory:
+        project = Path(directory)
+        assert "configuration is ready" in cli_command(project, "init")
+        assert "connection check passed" in cli_command(project, "doctor")
+        assert "class Entry" in cli_command(project, "stubs", "models")
+        assert cli_command(project, "privacy", "inventory") == ""
+        assert "Configure tool.narabi.seed" in cli_command(project, "seed", code=1)
+
+
+def cli_migration():
+    """Generate, apply, inspect, and roll back a migration with the CLI."""
+    with TemporaryDirectory() as directory:
+        project = Path(directory)
+        cli_command(project, "init")
+        assert "CREATE TABLE" in cli_command(project, "diff")
+        assert "000001_initial.py" in cli_command(project, "migration", "create", "initial")
+        assert "Pending:" in cli_command(project, "migrate", "--dry-run")
+        cli_command(project, "migrate")
+        assert "000001_initial" in cli_command(project, "history")
+        assert "matches applied migration history" in cli_command(project, "status")
+        assert "Rollback complete." in cli_command(project, "rollback", "--allow-destructive")
+
+
+def cli_schema():
+    """Preview, create, and infer a schema from a configured SQLite database."""
+    with TemporaryDirectory() as directory:
+        project = Path(directory)
+        cli_command(project, "init")
+        assert "CREATE TABLE" in cli_command(project, "schema", "--from-models")
+        cli_command(project, "schema", "load-models")
+        cli_command(project, "schema", "infer", "--output", "adopted.py")
+        assert "class Entry" in (project / "adopted.py").read_text()
