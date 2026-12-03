@@ -1,11 +1,11 @@
 """File checksums and durable migration history."""
 
+import sys
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
-import sys
 from types import ModuleType
 from uuid import uuid4
 
@@ -15,7 +15,6 @@ from .errors import MigrationError
 from .executor import _execute, _migration_transaction, _prepare, _require_backend
 from .schema import Schema
 from .sqlite import HISTORY_TABLE
-
 
 _TABLE = identifier(HISTORY_TABLE)
 

@@ -1,7 +1,7 @@
+import unittest
 from datetime import UTC
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
 from narabi import Database, Increment, Primary, Ref, Relation, has_many, table
 

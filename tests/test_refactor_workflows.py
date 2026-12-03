@@ -1,12 +1,13 @@
-"""Shared executable scenarios for related Narabi definitions."""
+"""Run public workflows spanning the refactored modules."""
 
 import asyncio
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from relation_docstring_examples import relation_queries as relation_queries
+from relation_docstring_examples import relation_queries
 
 from narabi import Database
 from narabi._connections import MissingDriverError, _load_driver, _sqlite_wal_fixed
@@ -251,3 +252,19 @@ def cli_schema():
         cli_command(project, "schema", "load-models")
         cli_command(project, "schema", "infer", "--output", "adopted.py")
         assert "class Entry" in (project / "adopted.py").read_text()
+
+
+def load_tests(loader, tests, pattern):
+    workflows = (
+        database_transactions,
+        database_configuration,
+        database_connections,
+        model_declaration_and_persistence,
+        relation_queries,
+        sqlite_migration_edits,
+        cli_project,
+        cli_migration,
+        cli_schema,
+    )
+    tests.addTests(unittest.FunctionTestCase(workflow) for workflow in workflows)
+    return tests

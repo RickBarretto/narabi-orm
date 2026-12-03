@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-
 from .prototype import Primary, Ref, Relation, Unique, has_many, table
 
 

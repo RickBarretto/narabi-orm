@@ -97,29 +97,62 @@ def configure_lifecycle(cls, fields):
             hooks.setdefault((stage, event), []).append(method)
 
     changes = {event: methods for (stage, event), methods in hooks.items() if stage == "change"}
-    if changes or any(getattr(base.__setattr__, "_record_lifecycle_setter", False) for base in cls.__mro__):
-        original_setter = cls.__setattr__
-
-        def tracked_setattr(self, name, value):
-            if _quiet_receiver.get() is self:
-                original_setter(self, name, value)
-                return
-            watched = name in changes and name in vars(self)
-            previous = field_value(self, name) if watched else None
-            token = _quiet_receiver.set(self)
-            try:
-                original_setter(self, name, value)
-            finally:
-                _quiet_receiver.reset(token)
-            if watched and field_value(self, name) != previous:
-                for method in changes[name]:
-                    result = method(self)
-                    if isawaitable(result):
-                        if iscoroutine(result):
-                            result.close()
-                        raise TypeError("@on.change requires a synchronous method")
-
-        tracked_setattr._record_lifecycle_setter = True
-        cls.__setattr__ = tracked_setattr
-
+    _install_change_tracking(cls, changes)
     return Lifecycle(hooks)
+
+
+def _install_change_tracking(cls, changes):
+    """Wrap model assignment so observers only see actual field changes.
+
+    >>> class Book:
+    ...     def __init__(self):
+    ...         self.title = "Earthsea"
+    >>> observed = []
+    >>> _install_change_tracking(Book, {"title": [lambda book: observed.append(book.title)]})
+    >>> book = Book()
+    >>> book.title = "Tehanu"
+    >>> observed
+    ['Tehanu']
+    """
+    if not changes and not any(getattr(base.__setattr__, "_record_lifecycle_setter", False) for base in cls.__mro__):
+        return
+
+    original_setter = cls.__setattr__
+
+    def tracked_setattr(self, name, value):
+        """Notify observers after a watched field changes.
+
+        >>> from narabi import on, record
+        >>> observed = []
+        >>> @record
+        ... class Book:
+        ...     title: str
+        ...     @on.change("title")
+        ...     def changed_title(self):
+        ...         observed.append(self.title)
+        >>> book = Book("Earthsea")
+        >>> book.title = "Earthsea"
+        >>> book.title = "Tehanu"
+        >>> observed
+        ['Tehanu']
+        """
+        if _quiet_receiver.get() is self:
+            original_setter(self, name, value)
+            return
+        watched = name in changes and name in vars(self)
+        previous = field_value(self, name) if watched else None
+        token = _quiet_receiver.set(self)
+        try:
+            original_setter(self, name, value)
+        finally:
+            _quiet_receiver.reset(token)
+        if watched and field_value(self, name) != previous:
+            for method in changes[name]:
+                result = method(self)
+                if isawaitable(result):
+                    if iscoroutine(result):
+                        result.close()
+                    raise TypeError("@on.change requires a synchronous method")
+
+    tracked_setattr._record_lifecycle_setter = True
+    cls.__setattr__ = tracked_setattr

@@ -1,13 +1,15 @@
 """Quote SQL identifiers and execute statements with redacted bindings.
 
-Example scenario: database_transactions
+>>> identifier("order items")
+'"order items"'
 """
 
 
 def identifier(name):
     """Quote an SQL identifier, escaping embedded quotation marks.
 
-    Example scenario: database_transactions
+    >>> identifier('book"title')
+    '"book""title"'
     """
     return '"' + name.replace('"', '""') + '"'
 
@@ -15,12 +17,17 @@ def identifier(name):
 class _SQLParameters(tuple):
     """Carry positional SQL bindings without revealing their values in logs.
 
-    Example scenario: database_transactions
+    >>> params = _SQLParameters(["secret"])
+    >>> tuple(params)
+    ('secret',)
+    >>> repr(params)
+    '<redacted SQL parameters>'
     """
     def __repr__(self):
         """Redact the positional parameter values.
 
-        Example scenario: database_transactions
+        >>> repr(_SQLParameters(["secret"]))
+        '<redacted SQL parameters>'
         """
         return "<redacted SQL parameters>"
 
@@ -28,12 +35,17 @@ class _SQLParameters(tuple):
 class _NamedSQLParameters(dict):
     """Carry named SQL bindings without revealing their values in logs.
 
-    Example scenario: database_transactions
+    >>> params = _NamedSQLParameters(secret="hidden")
+    >>> params["secret"]
+    'hidden'
+    >>> repr(params)
+    '<redacted SQL parameters>'
     """
     def __repr__(self):
         """Redact the named parameter values.
 
-        Example scenario: database_transactions
+        >>> repr(_NamedSQLParameters(secret="hidden"))
+        '<redacted SQL parameters>'
         """
         return "<redacted SQL parameters>"
 
@@ -41,7 +53,13 @@ class _NamedSQLParameters(dict):
 async def execute_statement(connection, sql, params=(), *, fetch=False):
     """Bind parameters and fetch rows or return the affected row count.
 
-    Example scenario: database_transactions
+    >>> from aiosqlite import connect
+    >>> from asyncio import run
+    >>> async def example():
+    ...     async with connect(":memory:") as connection:
+    ...         rows = await execute_statement(connection, "SELECT ?", (42,), fetch=True)
+    ...         assert rows == [(42,)]
+    >>> run(example())
     """
     async with connection.cursor() as cursor:
         if params:

@@ -1,11 +1,16 @@
 import os
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import patch
 
 from narabi import Database, Increment, Primary, table
-from narabi.migrations import apply_pending, migration_history, rollback_migrations, schema_from_models
+from narabi.migrations import (
+    apply_pending,
+    migration_history,
+    rollback_migrations,
+    schema_from_models,
+)
 from narabi.migrations.bootstrap import load_schema
 from narabi.migrations.errors import MigrationError
 from narabi.migrations.snapshot import dump_snapshot, load_snapshot

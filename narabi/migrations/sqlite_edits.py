@@ -1,6 +1,18 @@
 """Apply recorded schema edits using SQLite DDL.
 
-Example scenario: sqlite_migration_edits
+>>> from asyncio import run
+>>> from ..database import Database
+>>> from .planning import _Edit
+>>> from .schema import Column, Table
+>>> db = Database("sqlite", ":memory:")
+>>> notes = Table("notes", (Column("id", "integer", primary=True),))
+
+>>> async def create_notes():
+...     async with db.transaction():
+...         await apply_sqlite_edit(db, _Edit(None, notes))
+...         return await db.execute("PRAGMA table_info(notes)", fetch=True)
+>>> run(create_notes())[0][1]
+'id'
 """
 
 from dataclasses import replace
@@ -16,7 +28,12 @@ from .preview import _index_sql, _table_sql
 def _renamed_table(edit):
     """Describe the previous table after applying its physical column renames.
 
-    Example scenario: sqlite_migration_edits
+    >>> from .planning import _Edit
+    >>> from .schema import Column, Table
+    >>> notes = Table("notes", (Column("id", "integer", primary=True),))
+    >>> edit = _Edit(notes, None, renames=(("id", "note_id"),))
+    >>> _renamed_table(edit).columns[0].name
+    'note_id'
     """
     previous = edit.before
     names = {column.name: column.name for column in previous.columns}
@@ -38,7 +55,17 @@ def _renamed_table(edit):
 async def _native_alter(database, before, after, edit):
     """Apply compatible additions and index changes using native SQLite DDL.
 
-    Example scenario: sqlite_migration_edits
+    >>> from asyncio import run
+    >>> from ..database import Database
+    >>> from .planning import _Edit
+    >>> from .schema import Column, Table
+    >>> db = Database("sqlite", ":memory:")
+    >>> notes = Table("notes", (Column("id", "integer", primary=True),))
+
+    >>> with_title = replace(notes, columns=notes.columns + (Column("title", "text"),))
+    >>> edit = _Edit(notes, with_title, (("id", "id"),))
+    >>> run(_native_alter(db, notes, with_title, edit))
+    False
     """
     if before.checks != after.checks or len(edit.origins) != len(before.columns):
         return False
@@ -70,7 +97,22 @@ async def _native_alter(database, before, after, edit):
 async def _rebuild(database, edit):
     """Copy retained data through a temporary table before restoring the original name.
 
-    Example scenario: sqlite_migration_edits
+    >>> from asyncio import run
+    >>> from ..database import Database
+    >>> from .planning import _Edit
+    >>> from .schema import Column, Table
+    >>> db = Database("sqlite", ":memory:")
+    >>> notes = Table("notes", (Column("id", "integer", primary=True),))
+
+    >>> before = replace(notes, columns=notes.columns + (Column("title", "text"),))
+    >>> async def rebuild_notes():
+    ...     async with db.transaction():
+    ...         await apply_sqlite_edit(db, _Edit(None, before))
+    ...         await db.execute("INSERT INTO notes VALUES (1, 'draft')")
+    ...         await _rebuild(db, _Edit(before, notes, (("id", "id"),)))
+    ...         return await db.execute("SELECT * FROM notes", fetch=True)
+    >>> tuple(run(rebuild_notes())[0])
+    (1,)
     """
     before, after = edit.before, edit.after
     table = identifier(after.name)
@@ -133,7 +175,20 @@ async def _rebuild(database, edit):
 async def apply_sqlite_edit(database, edit):
     """Apply a create, drop, or alteration to SQLite.
 
-    Example scenario: sqlite_migration_edits
+    >>> from asyncio import run
+    >>> from ..database import Database
+    >>> from .planning import _Edit
+    >>> from .schema import Column, Table
+    >>> db = Database("sqlite", ":memory:")
+    >>> notes = Table("notes", (Column("id", "integer", primary=True),))
+
+    >>> async def edit_notes():
+    ...     async with db.transaction():
+    ...         await apply_sqlite_edit(db, _Edit(None, notes))
+    ...         await apply_sqlite_edit(db, _Edit(notes, None))
+    ...         return await db.execute("PRAGMA table_info(notes)", fetch=True)
+    >>> run(edit_notes())
+    []
     """
     if edit.before is None:
         for statement in _table_sql(edit.after, "sqlite"):

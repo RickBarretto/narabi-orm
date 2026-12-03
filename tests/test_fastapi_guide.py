@@ -1,7 +1,7 @@
 import importlib.util
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
 
 @unittest.skipUnless(

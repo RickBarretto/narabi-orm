@@ -9,12 +9,12 @@ Use the temporary demo for repeated runs. The standalone app expects an existing
 configured database.
 """
 
+import sqlite3
+import tomllib
 from asyncio import run
 from contextlib import closing
 from pathlib import Path
-import sqlite3
 from tempfile import TemporaryDirectory
-import tomllib
 
 from narabi import Database, use_database
 from narabi.schema import generate_sql

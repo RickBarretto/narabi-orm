@@ -1,6 +1,11 @@
-"""Plan and run migration history commands.
+r"""Plan and run migration history commands.
 
-Example scenario: cli_migration
+>>> from tempfile import TemporaryDirectory
+>>> with TemporaryDirectory() as directory:
+...     config = Path(directory, "narabi.toml")
+...     _ = config.write_text('[database]\npath = "notes.sqlite3"\n')
+...     history(database_config=config)
+No applied migrations.
 """
 
 import re
@@ -28,9 +33,23 @@ from .project import Project
 
 
 async def _replay(project):
-    """Reconstruct the schema from the configured migration sources.
+    r"""Reconstruct the schema from the configured migration sources.
 
-    Example scenario: cli_migration
+    >>> from tempfile import TemporaryDirectory
+    >>> with TemporaryDirectory() as directory:
+    ...     migrations = Path(directory, "migrations")
+    ...     migrations.mkdir()
+    ...     path = migrations / "000001_initial.py"
+    ...     _ = path.write_text(
+    ...         "from narabi import Primary\n"
+    ...         "from narabi.migrations import migrate\n"
+    ...         "@migrate\n"
+    ...         "async def initial(query):\n"
+    ...         "    async with query.create('notes') as notes:\n"
+    ...         "        notes.add('id', Primary[int])\n"
+    ...     )
+    ...     project = Project(Path(directory), {})
+    ...     assert run(_replay(project)).table("notes").name == "notes"
     """
     with _load(_sources(project.migrations())) as modules:
         return await replay(*modules)
@@ -39,7 +58,18 @@ async def _replay(project):
 def _changes(project, rename, allow_drop_add):
     """Compare table declarations with replayed migrations.
 
-    Example scenario: cli_migration
+    >>> from tempfile import TemporaryDirectory
+    >>> from unittest.mock import patch
+
+    >>> from narabi import Primary, table
+    >>> @table
+    ... class Note:
+    ...     id: Primary[int]
+    >>> with TemporaryDirectory() as directory:
+    ...     project = Project(Path(directory), {})
+    ...     with patch.object(Project, "models", return_value=(Note,)):
+    ...         changes = _changes(project, (), False)
+    ...     assert [change.kind for change in changes] == ["add_table"]
     """
     renames = {}
     for value in rename:
@@ -69,7 +99,22 @@ def _changes(project, rename, allow_drop_add):
 def diff(*, rename: tuple[str, ...] = (), allow_drop_add: bool = False):
     """Preview changes from migration history to the configured table models.
 
-    Example scenario: cli_migration
+    >>> from tempfile import TemporaryDirectory
+    >>> from unittest.mock import patch
+
+    >>> from narabi import Primary, table
+    >>> @table
+    ... class Note:
+    ...     id: Primary[int]
+    >>> from contextlib import redirect_stdout
+    >>> from io import StringIO
+    >>> with TemporaryDirectory() as directory:
+    ...     project = Project(Path(directory), {})
+    ...     with patch.object(Project, "load", return_value=project):
+    ...         with patch.object(Project, "models", return_value=(Note,)):
+    ...             with redirect_stdout(StringIO()) as output:
+    ...                 diff()
+    ...     assert "CREATE TABLE" in output.getvalue()
     """
     project = Project.load()
     changes = _changes(project, rename, allow_drop_add)
@@ -79,7 +124,23 @@ def diff(*, rename: tuple[str, ...] = (), allow_drop_add: bool = False):
 def create(name: str = "schema", *, rename: tuple[str, ...] = (), allow_drop_add: bool = False):
     """Generate the next migration file from the model diff.
 
-    Example scenario: cli_migration
+    >>> from tempfile import TemporaryDirectory
+    >>> from unittest.mock import patch
+
+    >>> from narabi import Primary, table
+    >>> @table
+    ... class Note:
+    ...     id: Primary[int]
+    >>> from contextlib import redirect_stdout
+    >>> from io import StringIO
+    >>> with TemporaryDirectory() as directory:
+    ...     project = Project(Path(directory), {})
+    ...     with patch.object(Project, "load", return_value=project):
+    ...         with patch.object(Project, "models", return_value=(Note,)):
+    ...             with redirect_stdout(StringIO()) as output:
+    ...                 create("initial")
+    ...     assert Path(output.getvalue().strip()).name == "000001_initial.py"
+    ...     assert "async def" in project.migrations()[0].read_text()
     """
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", name):
         raise ValueError("Use letters, digits, hyphens, or underscores in the migration name.")
@@ -101,9 +162,27 @@ def create(name: str = "schema", *, rename: tuple[str, ...] = (), allow_drop_add
 
 
 def migrate(*, dry_run: bool = False, allow_destructive: bool = False, database_config: Path | None = None, profile: str | None = None):
-    """Apply pending migrations or preview their structural and data steps.
+    r"""Apply pending migrations or preview their structural and data steps.
 
-    Example scenario: cli_migration
+    >>> from tempfile import TemporaryDirectory
+    >>> with TemporaryDirectory() as directory:
+    ...     config = Path(directory, "narabi.toml")
+    ...     _ = config.write_text('[database]\npath = "notes.sqlite3"\n')
+    ...     migrations = Path(directory, "migrations")
+    ...     migrations.mkdir()
+    ...     path = migrations / "000001_initial.py"
+    ...     _ = path.write_text(
+    ...         "from narabi import Primary\n"
+    ...         "from narabi.migrations import migrate\n"
+    ...         "@migrate\n"
+    ...         "async def initial(query):\n"
+    ...         "    async with query.create('notes') as notes:\n"
+    ...         "        notes.add('id', Primary[int])\n"
+    ...     )
+    ...     migrate(dry_run=True, database_config=config)
+    ...     assert not (Path(directory) / "notes.sqlite3").exists()
+    Pending: 000001_initial
+      create notes
     """
     project = _selected_project(database_config, profile)
     paths = project.migrations()
@@ -128,9 +207,29 @@ def migrate(*, dry_run: bool = False, allow_destructive: bool = False, database_
 
 
 def rollback(*, steps: int = 1, allow_destructive: bool = False, database_config: Path | None = None, profile: str | None = None):
-    """Roll back the most recently applied migrations.
+    r"""Roll back the most recently applied migrations.
 
-    Example scenario: cli_migration
+    >>> from tempfile import TemporaryDirectory
+    >>> with TemporaryDirectory() as directory:
+    ...     config = Path(directory, "narabi.toml")
+    ...     _ = config.write_text('[database]\npath = "notes.sqlite3"\n')
+    ...     migrations = Path(directory, "migrations")
+    ...     migrations.mkdir()
+    ...     path = migrations / "000001_initial.py"
+    ...     _ = path.write_text(
+    ...         "from narabi import Primary\n"
+    ...         "from narabi.migrations import migrate\n"
+    ...         "@migrate\n"
+    ...         "async def initial(query):\n"
+    ...         "    async with query.create('notes') as notes:\n"
+    ...         "        notes.add('id', Primary[int])\n"
+    ...     )
+    ...     migrate(database_config=config)
+    ...     rollback(allow_destructive=True, database_config=config)
+    ...     history(database_config=config)
+    Migration history is up to date.
+    Rollback complete.
+    No applied migrations.
     """
     project = _selected_project(database_config, profile)
     run(rollback_migrations(
@@ -141,9 +240,14 @@ def rollback(*, steps: int = 1, allow_destructive: bool = False, database_config
 
 
 def history(*, database_config: Path | None = None, profile: str | None = None):
-    """List recorded migrations in apply order.
+    r"""List recorded migrations in apply order.
 
-    Example scenario: cli_migration
+    >>> from tempfile import TemporaryDirectory
+    >>> with TemporaryDirectory() as directory:
+    ...     config = Path(directory, "narabi.toml")
+    ...     _ = config.write_text('[database]\npath = "notes.sqlite3"\n')
+    ...     history(database_config=config)
+    No applied migrations.
     """
     project = _selected_project(database_config, profile)
     applied = run(migration_history(_read_database(project)))
@@ -154,9 +258,14 @@ def history(*, database_config: Path | None = None, profile: str | None = None):
 
 
 def status(*, database_config: Path | None = None, profile: str | None = None):
-    """Check migration checksums, pending files, and live schema drift.
+    r"""Check migration checksums, pending files, and live schema drift.
 
-    Example scenario: cli_migration
+    >>> from tempfile import TemporaryDirectory
+    >>> with TemporaryDirectory() as directory:
+    ...     config = Path(directory, "narabi.toml")
+    ...     _ = config.write_text('[database]\npath = "notes.sqlite3"\n')
+    ...     status(database_config=config)
+    Live schema matches applied migration history.
     """
     project = _selected_project(database_config, profile)
     paths = project.migrations()

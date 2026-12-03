@@ -1,20 +1,15 @@
-"""Verify inline doctests and named scenarios for definitions in Narabi."""
+"""Verify inline doctests for definitions in Narabi."""
 
 import ast
 import doctest
-import inspect
 import unittest
 from collections import Counter
 from dataclasses import dataclass
 from importlib import import_module
 from pathlib import Path
-from textwrap import dedent
-
-import docstring_examples
 
 ROOT = Path(__file__).resolve().parents[1]
 LEGACY_GAPS = Path(__file__).with_name("docstring_example_gaps.txt")
-SCENARIO_PREFIX = "Example scenario:"
 DEFINITIONS = (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 
 
@@ -27,20 +22,8 @@ class Docstring:
     text: str
 
     @property
-    def scenarios(self):
-        lines = (line.strip() for line in self.text.splitlines())
-        return [
-            line.removeprefix(SCENARIO_PREFIX).strip()
-            for line in lines
-            if line.startswith(SCENARIO_PREFIX)
-        ]
-
-    @property
     def has_example(self):
-        return bool(
-            self.scenarios
-            or any(line.lstrip().startswith(">>>") for line in self.text.splitlines())
-        )
+        return any(line.lstrip().startswith(">>> ") for line in self.text.splitlines())
 
 
 class DocstringInventory(ast.NodeVisitor):
@@ -103,7 +86,7 @@ class DocstringExamplesTests(unittest.TestCase):
             messages = []
             if new_gaps:
                 messages.append(
-                    "Add an executable docstring example or an Example scenario reference for:\n"
+                    "Add an inline >>> doctest for:\n"
                     + "\n".join(sorted(new_gaps))
                 )
             if resolved_gaps:
@@ -115,52 +98,28 @@ class DocstringExamplesTests(unittest.TestCase):
 
     def test_docstring_examples_run(self):
         parser = doctest.DocTestParser()
-        scenarios = set()
         for docstring in inventory():
             if not docstring.has_example:
                 continue
             with self.subTest(definition=docstring.name, line=docstring.line):
                 examples = parser.get_examples(docstring.text, docstring.name)
-                if examples:
-                    self.assertTrue(
-                        any(example.want or contains_assert(example.source) for example in examples),
-                        "An inline example needs an assertion or expected output",
-                    )
-                    self.assertFalse(
-                        any(example.options.get(doctest.SKIP) for example in examples),
-                        "Executable docstring examples cannot use doctest +SKIP",
-                    )
-                    test = doctest.DocTest(
-                        examples,
-                        vars(import_module(docstring.module)),
-                        docstring.name,
-                        str(docstring.path),
-                        docstring.line - 1,
-                        docstring.text,
-                    )
-                    output = []
-                    result = doctest.DocTestRunner().run(test, out=output.append)
-                    self.assertEqual(result.failed, 0, "".join(output))
-                elif not docstring.scenarios:
-                    self.fail("No doctest statements found")
-
-                for name in docstring.scenarios:
-                    self.assertTrue(name.isidentifier(), f"Invalid example scenario name {name!r}")
-                    scenario = getattr(docstring_examples, name, None)
-                    self.assertTrue(
-                        inspect.isfunction(scenario),
-                        f"Define or explicitly import {name} in docstring_examples.py",
-                    )
-                    if name in scenarios:
-                        continue
-                    self.assertFalse(
-                        inspect.iscoroutinefunction(scenario) or inspect.isgeneratorfunction(scenario)
-                        or inspect.isasyncgenfunction(scenario),
-                        f"Call asynchronous code from a synchronous scenario function ({name})",
-                    )
-                    self.assertTrue(
-                        contains_assert(dedent(inspect.getsource(scenario))),
-                        f"Add an assertion to {name}",
-                    )
-                    scenario()
-                    scenarios.add(name)
+                self.assertTrue(examples, "No doctest statements found")
+                self.assertTrue(
+                    any(example.want or contains_assert(example.source) for example in examples),
+                    "An inline example needs an assertion or expected output",
+                )
+                self.assertFalse(
+                    any(example.options.get(doctest.SKIP) for example in examples),
+                    "Executable docstring examples cannot use doctest +SKIP",
+                )
+                test = doctest.DocTest(
+                    examples,
+                    vars(import_module(docstring.module)),
+                    docstring.name,
+                    str(docstring.path),
+                    docstring.line - 1,
+                    docstring.text,
+                )
+                output = []
+                result = doctest.DocTestRunner().run(test, out=output.append)
+                self.assertEqual(result.failed, 0, "".join(output))

@@ -1,6 +1,20 @@
 """Coordinate validation, lifecycle hooks, and table writes.
 
-Example scenario: model_declaration_and_persistence
+>>> from narabi import Primary, table
+>>> @table(name="books")
+... class Book:
+...     id: Primary[int]
+...     name: str
+>>> from asyncio import run
+>>> from narabi import Database
+>>> async def example():
+...     db = Database("sqlite", ":memory:")
+...     async with db.transaction():
+...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+...         book = Book(id=1, name="Earthsea")
+...         await book.save(db=db)
+...         assert book.persisted and not book.changed
+>>> run(example())
 """
 
 from contextlib import nullcontext
@@ -19,21 +33,67 @@ from .validation import ValidationError
 def configure_writes(cls, prepare, aliases, hooks, *, clock):
     """Attach validated persistence operations to the declared table class.
 
-    Example scenario: model_declaration_and_persistence
+    >>> from narabi import Primary, table
+    >>> @table(name="books")
+    ... class Book:
+    ...     id: Primary[int]
+    ...     name: str
+    >>> from asyncio import run
+    >>> from narabi import Database
+    >>> async def example():
+    ...     db = Database("sqlite", ":memory:")
+    ...     async with db.transaction():
+    ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+    ...         book = await Book.create(id=1, name="Earthsea", db=db)
+    ...         assert book.persisted
+    ...         assert (await Book.find(1, db=db)).name == "Earthsea"
+    >>> run(example())
     """
     needs_transaction = cls._record_optimistic_lock or hooks.has_persistence_hooks
 
     def write_operation(database):
         """Wrap operations that need a transaction boundary.
 
-        Example scenario: model_declaration_and_persistence
+        >>> from narabi import Primary, table
+        >>> @table(name="books", optimistic_lock=True)
+        ... class Book:
+        ...     id: Primary[int]
+        ...     name: str
+        >>> from asyncio import run
+        >>> from narabi import Database
+        >>> async def example():
+        ...     db = Database("sqlite", ":memory:")
+        ...     async with db.transaction():
+        ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT, version INTEGER NOT NULL DEFAULT 1)")
+        ...         book = await Book.create(id=1, name="Earthsea", db=db)
+        ...         assert book.version == 1
+        ...         await book.update(name="Tehanu")
+        ...         assert book.version == 2
+        >>> run(example())
         """
         return database._operation() if needs_transaction else nullcontext()
 
     async def validated_values(instance, *, prepared=None):
         """Prepare validated storage values or raise the model validation error.
 
-        Example scenario: model_declaration_and_persistence
+        >>> from narabi import Length, Primary, table
+        >>> @table(name="books")
+        ... class Book:
+        ...     id: Primary[int]
+        ...     name: Length[str, 2, 40]
+        >>> from asyncio import run
+        >>> from narabi import Database
+        >>> async def example():
+        ...     db = Database("sqlite", ":memory:")
+        ...     async with db.transaction():
+        ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+        ...         try:
+        ...             await Book.create(id=1, name="X", db=db)
+        ...         except ValidationError:
+        ...             assert await Book.find(1, db=db) is None
+        ...         else:
+        ...             raise AssertionError("Expected validation to reject the name")
+        >>> run(example())
         """
         values, result = await prepare(instance, prepared=prepared)
         if not result.valid:
@@ -48,14 +108,41 @@ def configure_writes(cls, prepare, aliases, hooks, *, clock):
 def _configure_creation(cls, validated_values):
     """Attach individual creation and bulk writes.
 
-    Example scenario: model_declaration_and_persistence
+    >>> from narabi import Primary, table
+    >>> @table(name="books")
+    ... class Book:
+    ...     id: Primary[int]
+    ...     name: str
+    >>> from asyncio import run
+    >>> from narabi import Database
+    >>> async def example():
+    ...     db = Database("sqlite", ":memory:")
+    ...     async with db.transaction():
+    ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+    ...         assert await Book.bulk_insert([{"id": 1, "name": "Earthsea"}], db=db) == 1
+    ...         assert (await Book.find(1, db=db)).name == "Earthsea"
+    >>> run(example())
     """
 
     @classmethod
     async def create(cls, *, db=None, **values):
         """Construct and save a new row.
 
-        Example scenario: model_declaration_and_persistence
+        >>> from narabi import Primary, table
+        >>> @table(name="books")
+        ... class Book:
+        ...     id: Primary[int]
+        ...     name: str
+        >>> from asyncio import run
+        >>> from narabi import Database
+        >>> async def example():
+        ...     db = Database("sqlite", ":memory:")
+        ...     async with db.transaction():
+        ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+        ...         book = await Book.create(id=1, name="Earthsea", db=db)
+        ...         assert book.persisted
+        ...         assert (await Book.find(1, db=db)).name == "Earthsea"
+        >>> run(example())
         """
         instance = cls(**values)
         await instance.save(db=db)
@@ -65,7 +152,20 @@ def _configure_creation(cls, validated_values):
     async def bulk_insert(cls, rows, *, db=None):
         """Insert validated constructor mappings and return the number of rows written.
 
-        Example scenario: model_declaration_and_persistence
+        >>> from narabi import Primary, table
+        >>> @table(name="books")
+        ... class Book:
+        ...     id: Primary[int]
+        ...     name: str
+        >>> from asyncio import run
+        >>> from narabi import Database
+        >>> async def example():
+        ...     db = Database("sqlite", ":memory:")
+        ...     async with db.transaction():
+        ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+        ...         assert await Book.bulk_insert([{"id": 1, "name": "Earthsea"}], db=db) == 1
+        ...         assert (await Book.find(1, db=db)).name == "Earthsea"
+        >>> run(example())
         """
         return await bulk_write(cls, rows, validated_values, db=db)
 
@@ -73,7 +173,23 @@ def _configure_creation(cls, validated_values):
     async def bulk_upsert(cls, rows, *, conflict, update, db=None):
         """Insert rows or update the specified fields when the conflict key matches.
 
-        Example scenario: model_declaration_and_persistence
+        >>> from narabi import Primary, table
+        >>> @table(name="books")
+        ... class Book:
+        ...     id: Primary[int]
+        ...     name: str
+        >>> from asyncio import run
+        >>> from narabi import Database
+        >>> async def example():
+        ...     db = Database("sqlite", ":memory:")
+        ...     async with db.transaction():
+        ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+        ...         book = await Book.create(id=1, name="Earthsea", db=db)
+        ...         count = await Book.bulk_upsert(
+        ...             [{"id": 1, "name": "Tehanu"}], conflict="id", update="name", db=db,
+        ...         )
+        ...         assert count == 1 and (await Book.find(1, db=db)).name == "Tehanu"
+        >>> run(example())
         """
         upsert = upsert_columns(cls, conflict, update)
         return await bulk_write(cls, rows, validated_values, db=db, upsert=upsert)
@@ -86,13 +202,41 @@ def _configure_creation(cls, validated_values):
 def _configure_save(cls, validated_values, aliases, hooks, write_operation, clock):
     """Attach validated updates and saves that dispatch lifecycle hooks.
 
-    Example scenario: model_declaration_and_persistence
+    >>> from narabi import Primary, table
+    >>> @table(name="books")
+    ... class Book:
+    ...     id: Primary[int]
+    ...     name: str
+    >>> from asyncio import run
+    >>> from narabi import Database
+    >>> async def example():
+    ...     db = Database("sqlite", ":memory:")
+    ...     async with db.transaction():
+    ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+    ...         book = await Book.create(id=1, name="Earthsea", db=db)
+    ...         assert await book.update(name="Tehanu") is book
+    ...         assert (await Book.find(1, db=db)).name == "Tehanu"
+    >>> run(example())
     """
 
     async def update(self, *, db=None, **values):
         """Assign constructor fields, save the record, and return it.
 
-        Example scenario: model_declaration_and_persistence
+        >>> from narabi import Primary, table
+        >>> @table(name="books")
+        ... class Book:
+        ...     id: Primary[int]
+        ...     name: str
+        >>> from asyncio import run
+        >>> from narabi import Database
+        >>> async def example():
+        ...     db = Database("sqlite", ":memory:")
+        ...     async with db.transaction():
+        ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+        ...         book = await Book.create(id=1, name="Earthsea", db=db)
+        ...         assert await book.update(name="Tehanu") is book
+        ...         assert (await Book.find(1, db=db)).name == "Tehanu"
+        >>> run(example())
         """
         for name in values:
             if name not in aliases:
@@ -105,7 +249,21 @@ def _configure_save(cls, validated_values, aliases, hooks, write_operation, cloc
     async def save(self, *, db=None):
         """Validate and persist field values with lifecycle notifications.
 
-        Example scenario: model_declaration_and_persistence
+        >>> from narabi import Primary, table
+        >>> @table(name="books")
+        ... class Book:
+        ...     id: Primary[int]
+        ...     name: str
+        >>> from asyncio import run
+        >>> from narabi import Database
+        >>> async def example():
+        ...     db = Database("sqlite", ":memory:")
+        ...     async with db.transaction():
+        ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+        ...         book = Book(id=1, name="Earthsea")
+        ...         await book.save(db=db)
+        ...         assert book.persisted and not book.changed
+        >>> run(example())
         """
         state = getattr(self, "_record_state", None)
         values = await validated_values(self)
@@ -129,14 +287,42 @@ def _configure_save(cls, validated_values, aliases, hooks, write_operation, cloc
 def _configure_deletion(cls, hooks, write_operation):
     """Attach deletion, and restoration when logical deletion is enabled.
 
-    Example scenario: model_declaration_and_persistence
+    >>> from narabi import Primary, table
+    >>> @table(name="books")
+    ... class Book:
+    ...     id: Primary[int]
+    ...     name: str
+    >>> from asyncio import run
+    >>> from narabi import Database
+    >>> async def example():
+    ...     db = Database("sqlite", ":memory:")
+    ...     async with db.transaction():
+    ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+    ...         book = await Book.create(id=1, name="Earthsea", db=db)
+    ...         assert await book.delete()
+    ...         assert not book.persisted and await Book.find(1, db=db) is None
+    >>> run(example())
     """
     soft_delete = cls._record_soft_delete
 
     async def remove(self, db, *, hard):
         """Delete a row and dispatch deletion hooks.
 
-        Example scenario: model_declaration_and_persistence
+        >>> from narabi import Primary, table
+        >>> @table(name="books")
+        ... class Book:
+        ...     id: Primary[int]
+        ...     name: str
+        >>> from asyncio import run
+        >>> from narabi import Database
+        >>> async def example():
+        ...     db = Database("sqlite", ":memory:")
+        ...     async with db.transaction():
+        ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+        ...         book = await Book.create(id=1, name="Earthsea", db=db)
+        ...         assert await book.delete()
+        ...         assert not book.persisted and await Book.find(1, db=db) is None
+        >>> run(example())
         """
         state = getattr(self, "_record_state", None)
         if state is None:
@@ -156,14 +342,44 @@ def _configure_deletion(cls, hooks, write_operation):
     async def delete(self, *, db=None):
         """Remove the record according to the model deletion policy.
 
-        Example scenario: model_declaration_and_persistence
+        >>> from narabi import Primary, table
+        >>> @table.soft_delete(name="books")
+        ... class Book:
+        ...     id: Primary[int]
+        ...     name: str
+        >>> from asyncio import run
+        >>> from narabi import Database
+        >>> async def example():
+        ...     db = Database("sqlite", ":memory:")
+        ...     async with db.transaction():
+        ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT, deleted_at TEXT)")
+        ...         book = await Book.create(id=1, name="Earthsea", db=db)
+        ...         assert await book.delete()
+        ...         assert book.persisted and book.deleted_at is not None
+        ...         assert await Book.find(1, db=db) is None
+        >>> run(example())
         """
         return await remove(self, db, hard=not soft_delete)
 
     async def destroy(self, *, db=None):
         """Permanently remove the record from storage.
 
-        Example scenario: model_declaration_and_persistence
+        >>> from narabi import Primary, table
+        >>> @table.soft_delete(name="books")
+        ... class Book:
+        ...     id: Primary[int]
+        ...     name: str
+        >>> from asyncio import run
+        >>> from narabi import Database
+        >>> async def example():
+        ...     db = Database("sqlite", ":memory:")
+        ...     async with db.transaction():
+        ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT, deleted_at TEXT)")
+        ...         book = await Book.create(id=1, name="Earthsea", db=db)
+        ...         assert await book.destroy()
+        ...         assert not book.persisted
+        ...         assert await db.execute("SELECT id FROM books", fetch=True) == []
+        >>> run(example())
         """
         return await remove(self, db, hard=True)
 
@@ -176,13 +392,45 @@ def _configure_deletion(cls, hooks, write_operation):
 def _configure_restoration(cls, hooks, write_operation):
     """Attach the operation that restores soft-deleted records.
 
-    Example scenario: model_declaration_and_persistence
+    >>> from narabi import Primary, table
+    >>> @table.soft_delete(name="books")
+    ... class Book:
+    ...     id: Primary[int]
+    ...     name: str
+    >>> from asyncio import run
+    >>> from narabi import Database
+    >>> async def example():
+    ...     db = Database("sqlite", ":memory:")
+    ...     async with db.transaction():
+    ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT, deleted_at TEXT)")
+    ...         book = await Book.create(id=1, name="Earthsea", db=db)
+    ...         assert await book.delete()
+    ...         assert await Book.find(1, db=db) is None
+    ...         assert await book.restore()
+    ...         assert (await Book.find(1, db=db)).name == "Earthsea"
+    >>> run(example())
     """
 
     async def restore(self, *, db=None):
         """Restore a logically deleted record to normal queries.
 
-        Example scenario: model_declaration_and_persistence
+        >>> from narabi import Primary, table
+        >>> @table.soft_delete(name="books")
+        ... class Book:
+        ...     id: Primary[int]
+        ...     name: str
+        >>> from asyncio import run
+        >>> from narabi import Database
+        >>> async def example():
+        ...     db = Database("sqlite", ":memory:")
+        ...     async with db.transaction():
+        ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT, deleted_at TEXT)")
+        ...         book = await Book.create(id=1, name="Earthsea", db=db)
+        ...         assert await book.delete()
+        ...         assert await Book.find(1, db=db) is None
+        ...         assert await book.restore()
+        ...         assert (await Book.find(1, db=db)).name == "Earthsea"
+        >>> run(example())
         """
         state = getattr(self, "_record_state", None)
         if state is None:
@@ -201,7 +449,21 @@ def _configure_restoration(cls, hooks, write_operation):
 async def _destroy_row(model, instance, state, database):
     """Delete the stored row and clear persistence state on the instance.
 
-    Example scenario: model_declaration_and_persistence
+    >>> from narabi import Primary, table
+    >>> @table(name="books")
+    ... class Book:
+    ...     id: Primary[int]
+    ...     name: str
+    >>> from asyncio import run
+    >>> from narabi import Database
+    >>> async def example():
+    ...     db = Database("sqlite", ":memory:")
+    ...     async with db.transaction():
+    ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
+    ...         book = await Book.create(id=1, name="Earthsea", db=db)
+    ...         assert await book.delete()
+    ...         assert not book.persisted and await Book.find(1, db=db) is None
+    >>> run(example())
     """
     key = model._record_key
     automatic = model._record_automatic_key is not None

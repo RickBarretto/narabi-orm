@@ -1,11 +1,17 @@
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import ModuleType
-import unittest
 
 from examples.domain.library_lending import catalog_locations, initial_migration
 from narabi import Database
-from narabi.migrations import diff, generate_migration, preview_sql, replay, sqlite_drift
+from narabi.migrations import (
+    diff,
+    generate_migration,
+    preview_sql,
+    replay,
+    sqlite_drift,
+)
 from narabi.migrations.schema import Column, Index, Reference, Schema, Table
 
 

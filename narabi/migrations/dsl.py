@@ -1,14 +1,13 @@
 """Record structural changes without opening a database connection."""
 
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import datetime
-import re
 
 from ..fields import Indexed, Primary, Unique, describe
 from .schema import COLUMN_KINDS, Column, Index, Reference, Schema, Table
-
 
 _UNCHANGED = object()
 

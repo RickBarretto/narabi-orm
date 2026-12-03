@@ -1,6 +1,9 @@
 """Select a database and execute statements through its transactions.
 
-Example scenario: database_transactions
+>>> from asyncio import run
+>>> db = Database("sqlite", ":memory:")
+>>> run(db.execute("SELECT ? + ?", (2, 3), fetch=True))
+[(5,)]
 """
 
 import os
@@ -42,13 +45,16 @@ from ._transactions import (
 class Database:
     """Own connections and transaction state for one configured backend.
 
-    Example scenario: database_transactions
+    >>> db = Database("sqlite", ":memory:")
+    >>> db.backend, db.placeholder
+    ('sqlite', '?')
     """
     def __init__(self, backend, database, *, pool=False, journal_mode=None,
                  synchronous=None, busy_timeout_ms=None):
         """Validate backend options and initialize a database handle.
 
-        Example scenario: database_configuration
+        >>> Database("postgresql", "").placeholder
+        '%s'
         """
         if type(pool) is not bool or (pool and backend != "postgresql"):
             raise ValueError("pool must be a boolean and requires PostgreSQL when enabled")
@@ -85,7 +91,13 @@ class Database:
     def from_config(cls, path=None, *, profile=None):
         """Resolve a named profile from the project configuration.
 
-        Example scenario: database_configuration
+        >>> from tempfile import TemporaryDirectory
+        >>> with TemporaryDirectory() as directory:
+        ...     config = Path(directory) / "narabi.toml"
+        ...     _ = config.write_text('[database]\\nbackend = "sqlite"\\npath = "books.db"\\n')
+        ...     db = Database.from_config(config)
+        >>> db.database.name
+        'books.db'
         """
         from .project import Project
 
@@ -94,7 +106,11 @@ class Database:
     async def _sqlite_diagnostics(self, *, missing):
         """Read SQLite version and effective connection settings.
 
-        Example scenario: database_connections
+        >>> from asyncio import run
+        >>> db = Database("sqlite", ":memory:", busy_timeout_ms=200)
+        >>> _, _, configured, effective = run(db._sqlite_diagnostics(missing=False))
+        >>> configured["busy_timeout_ms"] == effective["busy_timeout_ms"] == 200
+        True
         """
         settings = self._sqlite_settings
         target = ":memory:" if missing else self.database
@@ -113,7 +129,12 @@ class Database:
     async def open(self):
         """Start the configured PostgreSQL pool and wait for a connection.
 
-        Example scenario: database_connections
+        >>> from asyncio import run
+        >>> async def example():
+        ...     db = Database("sqlite", ":memory:")
+        ...     await db.open()
+        ...     assert db._pool is None
+        >>> run(example())
         """
         if self._pool_lock is None:
             return
@@ -133,7 +154,12 @@ class Database:
     async def close(self):
         """Close the PostgreSQL pool during application shutdown.
 
-        Example scenario: database_connections
+        >>> from asyncio import run
+        >>> async def example():
+        ...     db = Database("sqlite", ":memory:")
+        ...     await db.close()
+        ...     assert db._pool is None
+        >>> run(example())
         """
         if self._pool_lock is None:
             return
@@ -146,7 +172,12 @@ class Database:
     async def _connect(self, *, migration=False, write=False):
         """Acquire a pooled or standalone connection for this operation.
 
-        Example scenario: database_transactions
+        >>> db = Database("sqlite", ":memory:")
+        >>> from asyncio import run
+        >>> async def example():
+        ...     async with db._connect() as connection:
+        ...         assert connection.in_transaction
+        >>> run(example())
         """
         if self._pool_enabled:
             if self._pool is None:
@@ -173,7 +204,13 @@ class Database:
     async def transaction(self, *, write=False, _migration=False):
         """Start a transaction, optionally acquiring SQLite's writer lock up front.
 
-        Example scenario: database_transactions
+        >>> db = Database("sqlite", ":memory:")
+        >>> from asyncio import run
+        >>> async def example():
+        ...     async with db.transaction() as active:
+        ...         assert active is db
+        ...         assert await db.execute("SELECT 1", fetch=True) == [(1,)]
+        >>> run(example())
         """
         async with run_transaction(self, write=write, migration=_migration):
             yield self
@@ -182,7 +219,14 @@ class Database:
     async def _operation(self):
         """Reuse the owning transaction or start one for the operation.
 
-        Example scenario: database_transactions
+        >>> db = Database("sqlite", ":memory:")
+        >>> from asyncio import run
+        >>> async def example():
+        ...     async with db.transaction():
+        ...         outer = db._active.get()
+        ...         async with db._operation():
+        ...             assert db._active.get() is outer
+        >>> run(example())
         """
         if _owned_transaction(self._active) is not None:
             yield
@@ -193,7 +237,16 @@ class Database:
     def _on_completion(self, key, *, commit=None, rollback=None):
         """Register one set of completion callbacks for the given key.
 
-        Example scenario: database_transactions
+        >>> db = Database("sqlite", ":memory:")
+        >>> from asyncio import run
+        >>> async def example():
+        ...     commits = []
+        ...     async def record_commit():
+        ...         commits.append("committed")
+        ...     async with db.transaction():
+        ...         db._on_completion("entry", commit=record_commit)
+        ...     assert commits == ["committed"]
+        >>> run(example())
         """
         transaction = _owned_transaction(self._active)
         if transaction is None:
@@ -203,7 +256,17 @@ class Database:
     def _on_rollback(self, restore):
         """Register in-memory state restoration for an active transaction.
 
-        Example scenario: database_transactions
+        >>> db = Database("sqlite", ":memory:")
+        >>> from asyncio import run
+        >>> async def example():
+        ...     restored = []
+        ...     try:
+        ...         async with db.transaction():
+        ...             db._on_rollback(lambda: restored.append(True))
+        ...             raise ValueError("abort")
+        ...     except ValueError:
+        ...         assert restored == [True]
+        >>> run(example())
         """
         transaction = _owned_transaction(self._active)
         if transaction is not None:
@@ -212,7 +275,10 @@ class Database:
     async def execute(self, sql, params=(), *, fetch=False):
         """Execute SQL with native placeholders and optionally return rows.
 
-        Example scenario: database_transactions
+        >>> from asyncio import run
+        >>> db = Database("sqlite", ":memory:")
+        >>> run(db.execute("SELECT ? + ?", (2, 3), fetch=True))
+        [(5,)]
         """
         transaction = _owned_transaction(self._active)
         if transaction is None:
@@ -242,7 +308,11 @@ _configured = {}
 def use_database(database):
     """Set the fallback database for records without a bound connection.
 
-    Example scenario: database_configuration
+    >>> from unittest.mock import patch
+    >>> db = Database("sqlite", ":memory:")
+    >>> with patch("narabi.database._default", None):
+    ...     use_database(db)
+    ...     assert default_database() is db
     """
     global _default
     _default = database
@@ -251,7 +321,12 @@ def use_database(database):
 def default_database():
     """Resolve the task transaction, explicit default, or configured profile.
 
-    Example scenario: database_configuration
+    >>> db = Database("sqlite", ":memory:")
+    >>> from asyncio import run
+    >>> async def example():
+    ...     async with db.transaction():
+    ...         assert default_database() is db
+    >>> run(example())
     """
     transaction = _owned_transaction(_contextual_transaction)
     if transaction is not None:
@@ -267,7 +342,10 @@ def default_database():
 def database_for(state, requested):
     """Select a database while preserving the database affinity of a record.
 
-    Example scenario: database_configuration
+    >>> from types import SimpleNamespace
+    >>> db = Database("sqlite", ":memory:")
+    >>> database_for(SimpleNamespace(database=db), None) is db
+    True
     """
     if state is None:
         return requested if requested is not None else default_database()

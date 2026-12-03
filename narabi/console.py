@@ -1,9 +1,17 @@
 """Optional IPython console and task-owned rollback sandbox."""
 
-from asyncio import CancelledError, Queue, Runner, create_task, current_task, get_running_loop, shield
+import sys
+from asyncio import (
+    CancelledError,
+    Queue,
+    Runner,
+    create_task,
+    current_task,
+    get_running_loop,
+    shield,
+)
 from contextlib import nullcontext
 from pathlib import Path
-import sys
 
 
 class _RollbackSandbox(Exception):

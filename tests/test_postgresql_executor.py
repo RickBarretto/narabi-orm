@@ -1,8 +1,11 @@
-from types import SimpleNamespace
 import unittest
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from narabi.migrations.postgres_executor import apply_postgresql_edit, finish_postgresql_edits
+from narabi.migrations.postgres_executor import (
+    apply_postgresql_edit,
+    finish_postgresql_edits,
+)
 from narabi.migrations.schema import Column, Index, Reference, Table
 
 

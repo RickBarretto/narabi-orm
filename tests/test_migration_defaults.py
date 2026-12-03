@@ -1,17 +1,22 @@
 import json
 import os
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from uuid import uuid4
 
 from narabi import Database
 from narabi.migrations import (
-    apply_pending, diff, generate_migration, postgresql_drift, preview_sql, rollback_migrations, sqlite_drift,
+    apply_pending,
+    diff,
+    generate_migration,
+    postgresql_drift,
+    preview_sql,
+    rollback_migrations,
+    sqlite_drift,
 )
 from narabi.migrations.schema import Column, Schema, Table
 from narabi.migrations.snapshot import dump_snapshot
-
 
 _INITIAL = """
 from narabi import Primary, migrate

@@ -3,10 +3,10 @@
 from asyncio import run
 from pathlib import Path
 
+from examples.features._support import cli, copy_project
 from narabi import Database, it
 from narabi.query import count, sum
 
-from examples.features._support import cli, copy_project
 from .models import CustomerSummary, Order, OrderLine
 
 

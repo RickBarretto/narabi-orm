@@ -1,8 +1,74 @@
+import unittest
+from operator import itemgetter
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
-from narabi import Database, Increment, Length, Primary, ValidationError, after, before, normalize, on, table, validate
+from narabi import (
+    Database,
+    Increment,
+    Length,
+    Primary,
+    ValidationError,
+    after,
+    before,
+    normalize,
+    on,
+    table,
+    validate,
+)
+
+
+def _trim_title(title):
+    return title.strip()
+
+
+def _entry_with_lifecycle(database, events):
+    @table(name="entries")
+    class Entry:
+        id: Primary[int] = Increment()
+        title: Length[str, 1, 40]
+
+        trim = normalize("title")(_trim_title)
+
+        @before.save
+        def before_save(self):
+            events.append(("before.save", self.title))
+
+        @before.create
+        async def before_create(self):
+            events.append(("before.create", self.title))
+            self.title += "!"
+
+        @after.create
+        def after_create(self):
+            events.append(("after.create", self.persisted))
+
+        @before.update
+        def before_update(self):
+            events.append(("before.update", self.title))
+
+        @after.update
+        def after_update(self):
+            events.append(("after.update", self.changed))
+
+        @before.delete
+        def before_delete(self):
+            events.append(("before.delete", self.persisted))
+
+        @after.delete
+        def after_delete(self):
+            events.append(("after.delete", self.persisted))
+
+        @after.save
+        async def after_save(self):
+            events.append(("after.save", self.title))
+
+        @after.commit
+        async def committed(self):
+            rows = await database.execute("SELECT title FROM entries", fetch=True)
+            events.append(("after.commit", tuple(map(itemgetter(0), rows))))
+
+    return Entry
 
 
 class LifecycleTests(unittest.IsolatedAsyncioTestCase):
@@ -16,52 +82,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         database = self.db
         events = []
 
-        @table(name="entries")
-        class Entry:
-            id: Primary[int] = Increment()
-            title: Length[str, 1, 40]
-
-            @normalize("title")
-            def trim(title):
-                return title.strip()
-
-            @before.save
-            def before_save(self):
-                events.append(("before.save", self.title))
-
-            @before.create
-            async def before_create(self):
-                events.append(("before.create", self.title))
-                self.title += "!"
-
-            @after.create
-            def after_create(self):
-                events.append(("after.create", self.persisted))
-
-            @before.update
-            def before_update(self):
-                events.append(("before.update", self.title))
-
-            @after.update
-            def after_update(self):
-                events.append(("after.update", self.changed))
-
-            @before.delete
-            def before_delete(self):
-                events.append(("before.delete", self.persisted))
-
-            @after.delete
-            def after_delete(self):
-                events.append(("after.delete", self.persisted))
-
-            @after.save
-            async def after_save(self):
-                events.append(("after.save", self.title))
-
-            @after.commit
-            async def committed(self):
-                rows = await database.execute("SELECT title FROM entries", fetch=True)
-                events.append(("after.commit", tuple(row[0] for row in rows)))
+        Entry = _entry_with_lifecycle(database, events)
 
         async with database.transaction():
             entry = await Entry.create(title=" first ")

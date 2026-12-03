@@ -1,6 +1,14 @@
-"""Configure, inspect, and seed a project.
+r"""Configure, inspect, and seed a project.
 
-Example scenario: cli_project
+>>> from tempfile import TemporaryDirectory
+>>> with TemporaryDirectory() as directory:
+...     config = Path(directory, "narabi.toml")
+...     _ = config.write_text('[database]\npath = "notes.sqlite3"\n')
+...     doctor(database_config=config)  # doctest: +ELLIPSIS
+Database backend: sqlite
+SQLite database has not been created. In-memory connection check passed.
+...
+Discovered models: 0
 """
 
 import sys
@@ -20,7 +28,16 @@ from .stubs import generate_stub
 def init(*, config: Path | None = None):
     """Configure Narabi and scaffold a model package.
 
-    Example scenario: cli_project
+    >>> from tempfile import TemporaryDirectory
+    >>> from unittest.mock import patch
+    >>> from io import StringIO
+    >>> with TemporaryDirectory() as directory:
+    ...     config = Path(directory, "narabi.toml")
+    ...     with redirect_stdout(StringIO()) as output:
+    ...         init(config=config)
+    ...     assert "configuration is ready" in output.getvalue()
+    ...     assert (Path(directory) / "models" / "__init__.py").exists()
+    ...     assert (Path(directory) / "migrations").is_dir()
     """
     path = config or (Path("narabi.toml") if Path("narabi.toml").exists() else Path("pyproject.toml"))
     content = path.read_text() if path.exists() else ""
@@ -53,9 +70,18 @@ def init(*, config: Path | None = None):
 
 
 def stubs(module: str):
-    """Print a typing stub for an importable model module.
+    r"""Print a typing stub for an importable model module.
 
-    Example scenario: cli_project
+    >>> from tempfile import TemporaryDirectory
+    >>> from unittest.mock import patch
+    >>> from io import StringIO
+    >>> with TemporaryDirectory() as directory:
+    ...     file = Path(directory, "stub_example.py")
+    ...     _ = file.write_text("from narabi import record\n@record\nclass Note:\n    title: str\n")
+    ...     with patch.dict(sys.modules), patch.object(Path, "cwd", return_value=Path(directory)):
+    ...         with redirect_stdout(StringIO()) as output:
+    ...             stubs("stub_example")
+    ...     assert "class Note" in output.getvalue()
     """
     root = str(Path.cwd())
     sys.path.insert(0, root)
@@ -68,9 +94,15 @@ def stubs(module: str):
 
 
 def _selected_project(database_config, profile):
-    """Load the requested project and select its database profile.
+    r"""Load the requested project and select its database profile.
 
-    Example scenario: cli_project
+    >>> from tempfile import TemporaryDirectory
+    >>> from unittest.mock import patch
+    >>> with TemporaryDirectory() as directory:
+    ...     config = Path(directory, "narabi.toml")
+    ...     _ = config.write_text('[profiles.test]\npath = ":memory:"\n')
+    ...     project = _selected_project(config, "test")
+    ...     assert project.database_settings() == ("sqlite", ":memory:")
     """
     project = Project.load(database_config)
     return replace(project, profile=profile)
@@ -79,7 +111,12 @@ def _selected_project(database_config, profile):
 def _read_database(project):
     """Inspect a fresh SQLite project without creating its database file.
 
-    Example scenario: cli_project
+    >>> from tempfile import TemporaryDirectory
+    >>> from unittest.mock import patch
+    >>> with TemporaryDirectory() as directory:
+    ...     project = Project(Path(directory), {})
+    ...     assert str(_read_database(project).database) == ":memory:"
+    ...     assert not project.database().database.exists()
     """
     db = project.database()
     if db.backend == "sqlite" and str(db.database) != ":memory:" and not db.database.exists():
@@ -88,9 +125,21 @@ def _read_database(project):
 
 
 def seed(*, database_config: Path | None = None, profile: str | None = None):
-    """Run the configured async project seeder in a transaction.
+    r"""Run the configured async project seeder in a transaction.
 
-    Example scenario: cli_project
+    >>> from tempfile import TemporaryDirectory
+    >>> from unittest.mock import patch
+    >>> from types import SimpleNamespace
+    >>> with TemporaryDirectory() as directory:
+    ...     config = Path(directory, "narabi.toml")
+    ...     _ = config.write_text('seed = "seed_data:populate"\n')
+    ...     async def populate(db):
+    ...         await db.execute("CREATE TABLE notes (id INTEGER PRIMARY KEY)")
+    ...     with patch("narabi._project_commands.import_module", return_value=SimpleNamespace(populate=populate)):
+    ...         seed(database_config=config)
+    ...     db = Project.load(config).database()
+    ...     assert run(db.execute("PRAGMA table_info(notes)", fetch=True))[0][1] == "id"
+    Seeding complete.
     """
     project = _selected_project(database_config, profile)
     module, separator, name = project.settings.get("seed", "").partition(":")
@@ -102,9 +151,19 @@ def seed(*, database_config: Path | None = None, profile: str | None = None):
         db = project.database()
 
         async def execute():
-            """Run the seed callback with the project's active transaction.
+            r"""Run the seed callback with the project's active transaction.
 
-            Example scenario: cli_project
+            >>> from tempfile import TemporaryDirectory
+            >>> from unittest.mock import patch
+            >>> from types import SimpleNamespace
+            >>> with TemporaryDirectory() as directory:
+            ...     config = Path(directory, "narabi.toml")
+            ...     _ = config.write_text('seed = "seed_data:populate"\n')
+            ...     async def populate(db):
+            ...         assert db._active.get() is not None
+            ...     with patch("narabi._project_commands.import_module", return_value=SimpleNamespace(populate=populate)):
+            ...         seed(database_config=config)
+            Seeding complete.
             """
             async with db.transaction():
                 await function(db)
@@ -116,9 +175,17 @@ def seed(*, database_config: Path | None = None, profile: str | None = None):
 
 
 def doctor(*, database_config: Path | None = None, profile: str | None = None):
-    """Check configuration, model discovery and database connectivity.
+    r"""Check configuration, model discovery and database connectivity.
 
-    Example scenario: cli_project
+    >>> from tempfile import TemporaryDirectory
+    >>> with TemporaryDirectory() as directory:
+    ...     config = Path(directory, "narabi.toml")
+    ...     _ = config.write_text('[database]\npath = "notes.sqlite3"\n')
+    ...     doctor(database_config=config)  # doctest: +ELLIPSIS
+    Database backend: sqlite
+    SQLite database has not been created. In-memory connection check passed.
+    ...
+    Discovered models: 0
     """
     try:
         project = _selected_project(database_config, profile)
@@ -154,7 +221,20 @@ def doctor(*, database_config: Path | None = None, profile: str | None = None):
 def inventory():
     """List classified model fields without reading their values.
 
-    Example scenario: cli_project
+    >>> from io import StringIO
+    >>> from unittest.mock import patch
+    >>> from narabi import Personal, Primary, table
+    >>> @table
+    ... class Person:
+    ...     id: Primary[int]
+    ...     name: Personal[str]
+    >>> project = Project(Path("."), {})
+    >>> with patch.object(Project, "load", return_value=project), patch.object(
+    ...     Project, "models", return_value=(Person,)
+    ... ), redirect_stdout(StringIO()) as output:
+    ...     inventory()
+    >>> output.getvalue().strip().split(".")[-2:]
+    ['Person', 'name: Personal']
     """
     for model in Project.load().models():
         for name, field in model._record_metadata.items():
@@ -164,9 +244,17 @@ def inventory():
 
 
 def console(*, database_config: Path | None = None, profile: str | None = None, sandbox: bool = False):
-    """Open a Python console with models, db and top-level await.
+    r"""Open a Python console with models, db and top-level await.
 
-    Example scenario: cli_project
+    >>> from tempfile import TemporaryDirectory
+    >>> from unittest.mock import patch
+    >>> with TemporaryDirectory() as directory:
+    ...     config = Path(directory, "narabi.toml")
+    ...     _ = config.write_text('[database]\npath = "notes.sqlite3"\n')
+    ...     with patch("narabi.console.interact") as interact, patch("narabi.database._default", None):
+    ...         console(database_config=config, sandbox=True)
+    ...         assert interact.call_args.args[1].backend == "sqlite"
+    ...         assert interact.call_args.kwargs == {"sandbox": True}
     """
     from .console import interact
 

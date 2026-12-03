@@ -1,8 +1,8 @@
 """Read the live catalog facts needed for model inference."""
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
-import re
 
 from ..database import _load_driver
 from .postgresql import _COLUMNS, _CONSTRAINTS, _INDEXES, _TABLES
@@ -43,6 +43,29 @@ def _sqlite_kind(declared):
     return None
 
 
+async def _sqlite_indexes(read, indexes):
+    """Report single-column uniqueness and indexes that remain database-only.
+
+    >>> from asyncio import run
+    >>> from unittest.mock import AsyncMock
+    >>> read = AsyncMock(return_value=[("title", "BINARY")])
+    >>> run(_sqlite_indexes(read, [("unique_title", True, "u", False)]))
+    ({'title'}, [])
+    """
+    unique = set()
+    notes = []
+    for index, is_unique, origin, partial in indexes:
+        if origin == "pk":
+            continue
+        fields = await read('SELECT name, coll FROM pragma_index_xinfo(?) WHERE "key" ORDER BY seqno', (index,))
+        if is_unique and not partial and len(fields) == 1 and fields[0][0] and fields[0][1].upper() == "BINARY":
+            unique.add(fields[0][0])
+            if origin == "u":
+                continue
+        notes.append(f"index {index!r} stays in the database")
+    return unique, notes
+
+
 async def _sqlite_catalog(read):
     result = []
     tables = await read(
@@ -70,17 +93,7 @@ async def _sqlite_catalog(read):
                 column, _sqlite_kind(declared), not (not_null or automatic or (key and without_rowid)),
                 automatic, default is not None, bool(hidden),
             ))
-        unique = set()
-        notes = []
-        for index, is_unique, origin, partial in indexes:
-            if origin == "pk":
-                continue
-            fields = await read('SELECT name, coll FROM pragma_index_xinfo(?) WHERE "key" ORDER BY seqno', (index,))
-            if is_unique and not partial and len(fields) == 1 and fields[0][0] and fields[0][1].upper() == "BINARY":
-                unique.add(fields[0][0])
-                if origin == "u":
-                    continue
-            notes.append(f"index {index!r} stays in the database")
+        unique, notes = await _sqlite_indexes(read, indexes)
         if _checks(sql, _sql_tokens(sql)):
             notes.append("CHECK constraints stay in the database")
 
@@ -106,6 +119,30 @@ _POSTGRES_KINDS = {
 }
 
 
+def _postgres_constraints(constraints):
+    """Read primary keys, single-column uniqueness, and supported foreign keys.
+
+    >>> _postgres_constraints([("books_pkey", "p", ["id"], True, None, [])])
+    (('id',), set(), [], [])
+    """
+    primary = ()
+    unique = set()
+    references = []
+    notes = []
+    for constraint in constraints:
+        _, key, fields, same_schema, target, targets, *_ = constraint
+        if key == "p":
+            primary = tuple(fields)
+        elif key == "u" and len(fields) == 1:
+            unique.add(fields[0])
+        elif key == "f" and same_schema and len(fields) == len(targets) == 1:
+            references.append((fields[0], target, targets[0]))
+        elif key != "n":
+            notes.append("CHECK constraint stays in the database" if key == "c"
+                         else f"constraint {constraint[0]!r} stays in the database")
+    return primary, unique, references, notes
+
+
 async def _postgres_catalog(db):
     async def read(sql, params=()):
         return await db.execute(sql, params, fetch=True)
@@ -116,21 +153,7 @@ async def _postgres_catalog(db):
             result.append(CatalogTable(name, (), (), frozenset(), (), (), unsupported=True))
             continue
 
-        primary = ()
-        unique = set()
-        references = []
-        notes = []
-        for constraint in await read(_CONSTRAINTS, (name,)):
-            _, key, fields, same_schema, target, targets, *_ = constraint
-            if key == "p":
-                primary = tuple(fields)
-            elif key == "u" and len(fields) == 1:
-                unique.add(fields[0])
-            elif key == "f" and same_schema and len(fields) == len(targets) == 1:
-                references.append((fields[0], target, targets[0]))
-            elif key != "n":
-                notes.append("CHECK constraint stays in the database" if key == "c"
-                             else f"constraint {constraint[0]!r} stays in the database")
+        primary, unique, references, notes = _postgres_constraints(await read(_CONSTRAINTS, (name,)))
 
         columns = []
         for column, declared, not_null, identity, default, generated, *_ in await read(_COLUMNS, (name,)):

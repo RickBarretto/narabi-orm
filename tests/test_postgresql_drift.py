@@ -1,14 +1,13 @@
 """Regression checks for PostgreSQL catalog inspection."""
 
-from contextlib import asynccontextmanager
 import os
 import unittest
+from contextlib import asynccontextmanager
 from uuid import uuid4
 
 from narabi.database import Database, identifier
 from narabi.migrations.postgresql import normalize_check, postgresql_drift
 from narabi.migrations.schema import Column, Index, Reference, Schema, Table
-
 
 _EXPECTED = Schema((
     Table("authors", (

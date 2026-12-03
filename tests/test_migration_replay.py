@@ -1,5 +1,5 @@
-from types import ModuleType
 import unittest
+from types import ModuleType
 
 from narabi.migrations.replay import replay
 

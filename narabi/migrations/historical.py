@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, replace
 
-from ..database import Database, _Transaction, _owned_transaction, identifier
+from ..database import Database, _owned_transaction, _Transaction, identifier
 from ..models.timestamps import decode_datetime, encode_datetime
 from .errors import MigrationError
 from .schema import Schema, Table
@@ -72,7 +72,7 @@ class HistoricalRelation:
 
     def where(self, **values: object) -> "HistoricalRelation":
         encoded = self._parameters(values)
-        return replace(self, _filters=self._filters + tuple(zip(values, encoded)))
+        return replace(self, _filters=self._filters + tuple(zip(values, encoded, strict=False)))
 
     async def all(self) -> list[dict[str, object]]:
         where, params = self._where_sql()

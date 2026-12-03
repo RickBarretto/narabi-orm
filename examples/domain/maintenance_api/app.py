@@ -1,15 +1,24 @@
 """Track facilities maintenance tickets with FastAPI and Narabi."""
 
-from contextlib import asynccontextmanager
 import logging
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel
 
-from narabi import Database, Increment, Length, Personal, Primary, ValidationError, after, normalize, table
-
+from narabi import (
+    Database,
+    Increment,
+    Length,
+    Personal,
+    Primary,
+    ValidationError,
+    after,
+    normalize,
+    table,
+)
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -51,41 +60,45 @@ class TicketResponse(BaseModel):
         return cls(id=ticket.id, title=ticket.title, resolved=ticket.resolved)
 
 
+async def _prepare_ticket_schema(database: Database):
+    async with database.transaction():
+        await database.execute(
+            """
+            CREATE TABLE IF NOT EXISTS tickets (
+                id INTEGER PRIMARY KEY,
+                title TEXT NOT NULL,
+                resolved BOOLEAN NOT NULL,
+                deleted_at TEXT,
+                reporter TEXT
+            )
+            """
+        )
+        columns = await database.execute("PRAGMA table_info(tickets)", fetch=True)
+        names = {column[1] for column in columns}
+        if "reporter" not in names:
+            await database.execute("ALTER TABLE tickets ADD COLUMN reporter TEXT")
+        if "deleted_at" not in names:
+            await database.execute("ALTER TABLE tickets ADD COLUMN deleted_at TEXT")
+
+
+async def _get_ticket(database: Database, ticket_id: int, *, include_archived=False):
+    tickets = Ticket.where(db=database, id=ticket_id)
+    if include_archived:
+        tickets = tickets.with_deleted
+    ticket = await tickets.first()
+    if ticket is None:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    return ticket
+
 def create_app(path: Path) -> FastAPI:
     database = Database("sqlite", path)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        async with database.transaction():
-            await database.execute(
-                """
-                CREATE TABLE IF NOT EXISTS tickets (
-                    id INTEGER PRIMARY KEY,
-                    title TEXT NOT NULL,
-                    resolved BOOLEAN NOT NULL,
-                    deleted_at TEXT,
-                    reporter TEXT
-                )
-                """
-            )
-            columns = await database.execute("PRAGMA table_info(tickets)", fetch=True)
-            names = {column[1] for column in columns}
-            if "reporter" not in names:
-                await database.execute("ALTER TABLE tickets ADD COLUMN reporter TEXT")
-            if "deleted_at" not in names:
-                await database.execute("ALTER TABLE tickets ADD COLUMN deleted_at TEXT")
+        await _prepare_ticket_schema(database)
         yield
 
     app = FastAPI(title="Facilities Maintenance", lifespan=lifespan)
-
-    async def get_ticket(ticket_id: int, *, include_archived=False):
-        tickets = Ticket.where(db=database, id=ticket_id)
-        if include_archived:
-            tickets = tickets.with_deleted
-        ticket = await tickets.first()
-        if ticket is None:
-            raise HTTPException(status_code=404, detail="Ticket not found")
-        return ticket
 
     @app.post("/tickets", status_code=201)
     async def create_ticket(request: TicketRequest) -> TicketResponse:
@@ -105,25 +118,25 @@ def create_app(path: Path) -> FastAPI:
 
     @app.get("/tickets/{ticket_id}")
     async def find_ticket(ticket_id: int) -> TicketResponse:
-        ticket = await get_ticket(ticket_id)
+        ticket = await _get_ticket(database, ticket_id)
         return TicketResponse.from_ticket(ticket)
 
     @app.patch("/tickets/{ticket_id}/resolve")
     async def resolve_ticket(ticket_id: int) -> TicketResponse:
-        ticket = await get_ticket(ticket_id)
+        ticket = await _get_ticket(database, ticket_id)
         await ticket.update(resolved=True)
         return TicketResponse.from_ticket(ticket)
 
     @app.delete("/tickets/{ticket_id}", status_code=204)
     async def archive_ticket(ticket_id: int) -> Response:
-        ticket = await get_ticket(ticket_id)
+        ticket = await _get_ticket(database, ticket_id)
         if not await ticket.delete():
             raise HTTPException(status_code=404, detail="Ticket not found")
         return Response(status_code=204)
 
     @app.patch("/tickets/{ticket_id}/restore")
     async def restore_ticket(ticket_id: int) -> TicketResponse:
-        ticket = await get_ticket(ticket_id, include_archived=True)
+        ticket = await _get_ticket(database, ticket_id, include_archived=True)
         await ticket.restore()
         return TicketResponse.from_ticket(ticket)
 

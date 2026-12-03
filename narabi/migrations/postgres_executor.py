@@ -166,15 +166,19 @@ async def apply_postgresql_edit(database, edit, *, deferred=None):
         await finish_postgresql_edits(database, deferred)
 
 
-async def _edit_table(database, edit, deferred):
-    before, after = edit.before, edit.after
-    table = edit.name
-    alter = f"ALTER TABLE {identifier(table)}"
-    retained = {source for _, source in edit.origins}
-    renamed = {source: target for target, source in edit.origins}
-    removed = [column.name for column in before.columns if column.name not in retained]
-    changes = tuple(_column_changes(before, after, edit.origins))
+async def _obsolete_constraints(database, table, removed, changes, deferred):
+    """Defer incoming links and identify constraints replaced by an edit.
 
+    >>> from asyncio import run
+    >>> from unittest.mock import AsyncMock, patch
+    >>> old = Column("id", "integer", primary=True)
+    >>> new = Column("id", "integer")
+    >>> with patch("narabi.migrations.postgres_executor._defer_incoming", new_callable=AsyncMock) as defer:
+    ...     drops, canceled = run(_obsolete_constraints(None, "notes", (), ((old, old, new),), []))
+    ...     assert defer.await_args.args[2] == {"id"}
+    >>> drops, canceled
+    ({('p', ('id',))}, set())
+    """
     affected = set(removed)
     for old, previous, current in changes:
         if (
@@ -196,6 +200,47 @@ async def _edit_table(database, edit, deferred):
             if previous.references is not None and old.name not in pending:
                 drops.add(("f", (old.name,)))
 
+    return drops, canceled
+
+
+async def _apply_columns(database, table, changes, additions, deferred):
+    """Alter retained columns and add new columns before restoring their foreign keys.
+
+    >>> from asyncio import run
+    >>> from types import SimpleNamespace
+    >>> from unittest.mock import AsyncMock
+    >>> db = SimpleNamespace(execute=AsyncMock())
+    >>> reference = Reference("users", "id")
+    >>> author = Column("author_id", "integer", references=reference)
+    >>> deferred = []
+    >>> run(_apply_columns(db, "notes", (), (author,), deferred))
+    >>> db.execute.await_args.args[0]
+    'ALTER TABLE "notes" ADD COLUMN "author_id" INTEGER NOT NULL'
+    >>> assert deferred == [_ForeignKey("notes", "author_id", reference)]
+    """
+    for _, previous, current in changes:
+        await _alter_column(database, table, previous, current)
+        if current.references is not None and previous.references != current.references:
+            deferred.append(_ForeignKey(table, current.name, current.references))
+    alter = f"ALTER TABLE {identifier(table)}"
+    for column in additions:
+        definition = _field_sql(replace(column, references=None)._definition(), "postgresql")
+        await database.execute(f"{alter} ADD COLUMN {definition}")
+        if column.references is not None:
+            deferred.append(_ForeignKey(table, column.name, column.references))
+
+
+
+async def _edit_table(database, edit, deferred):
+    before, after = edit.before, edit.after
+    table = edit.name
+    alter = f"ALTER TABLE {identifier(table)}"
+    retained = {source for _, source in edit.origins}
+    renamed = {source: target for target, source in edit.origins}
+    removed = [column.name for column in before.columns if column.name not in retained]
+    changes = tuple(_column_changes(before, after, edit.origins))
+
+    drops, canceled = await _obsolete_constraints(database, table, removed, changes, deferred)
     original_checks = Counter(map(normalize_check, before.checks))
     final_checks = Counter(map(normalize_check, after.checks))
     await _drop_constraints(database, table, drops, original_checks - final_checks)
@@ -221,17 +266,8 @@ async def _edit_table(database, edit, deferred):
         await database.execute(f"{alter} RENAME COLUMN {identifier(old)} TO {identifier(new)}")
     _rename_links(deferred, table, renames)
 
-    for _, previous, current in changes:
-        await _alter_column(database, table, previous, current)
-        if current.references is not None and previous.references != current.references:
-            deferred.append(_ForeignKey(table, current.name, current.references))
-    for column in after.columns:
-        if column.name in renamed.values():
-            continue
-        definition = _field_sql(replace(column, references=None)._definition(), "postgresql")
-        await database.execute(f"{alter} ADD COLUMN {definition}")
-        if column.references is not None:
-            deferred.append(_ForeignKey(table, column.name, column.references))
+    additions = (column for column in after.columns if column.name not in renamed.values())
+    await _apply_columns(database, table, changes, additions, deferred)
 
     new_checks = final_checks - original_checks
     for expression in after.checks:

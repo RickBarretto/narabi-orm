@@ -1,6 +1,14 @@
 """Compile SELECT clauses and filters for immutable relations.
 
-Example scenario: relation_queries
+>>> from narabi import Database, Primary, table
+>>> @table
+... class Entry:
+...     id: Primary[int]
+...     label: str
+>>> db = Database("sqlite", ":memory:")
+
+>>> Entry.where(db=db, label="Ada").to_sql()
+'SELECT "id", "label" FROM "entry" WHERE "label" = ? ORDER BY "id" ASC'
 """
 
 from functools import partial
@@ -16,7 +24,24 @@ from .expressions import Aggregate, Field, Operand, compile_predicate
 def _join_sql(relation, index, join):
     """Render a direct or through join and return its stable ordering keys.
 
-    Example scenario: relation_queries
+    >>> from narabi import Primary, Ref, Relation, has_many, table
+    >>> @table
+    ... class Team:
+    ...     id: Primary[int]
+    ...
+    ...     @has_many
+    ...     def members(self) -> "Relation[Member]": ...
+    >>> @table
+    ... class Member:
+    ...     id: Primary[int]
+    ...     team: Ref[Team]
+
+    >>> query = Team.all.join("members", kind="left")
+    >>> clause, keys = _join_sql(query, 0, query._joins[0])
+    >>> assert ' LEFT JOIN "member"' in clause
+    >>> assert '"_narabi_root"."id" = "_narabi_join_0"."team_id"' in clause
+    >>> keys
+    ('"_narabi_join_0"."id"',)
     """
     alias = identifier(f"_narabi_join_{index}")
     source = relation._field(join.source_field)
@@ -44,7 +69,15 @@ def _join_sql(relation, index, join):
 def _ordering_sql(relation, group_columns, join_keys, *, aggregate_rows):
     """Append stable ordering without duplicating an explicit sort column.
 
-    Example scenario: relation_queries
+    >>> from narabi import Database, Primary, table
+    >>> @table
+    ... class Entry:
+    ...     id: Primary[int]
+    ...     label: str
+    >>> db = Database("sqlite", ":memory:")
+
+    >>> _ordering_sql(Entry.all.order_by("id", descending=True), (), (), aggregate_rows=False)
+    ' ORDER BY "id" DESC'
     """
     ordering = []
     explicit = None
@@ -63,7 +96,15 @@ def _ordering_sql(relation, group_columns, join_keys, *, aggregate_rows):
 def _pagination_sql(relation, database, bind):
     """Bind limit and offset in statement order, including SQLite offset-only queries.
 
-    Example scenario: relation_queries
+    >>> from narabi import Database, Primary, table
+    >>> @table
+    ... class Entry:
+    ...     id: Primary[int]
+    ...     label: str
+    >>> db = Database("sqlite", ":memory:")
+
+    >>> _pagination_sql(Entry.all[3:], db, lambda value: f"${value}")
+    ' LIMIT -1 OFFSET $3'
     """
     sql = ""
     if relation.maximum is not None:
@@ -78,7 +119,15 @@ def _pagination_sql(relation, database, bind):
 def select_sql(relation, database, columns=None, *, aggregate_rows=False, generic_plan=False):
     """Compile a SELECT statement and its parameter list.
 
-    Example scenario: relation_queries
+    >>> from narabi import Database, Primary, table
+    >>> @table
+    ... class Entry:
+    ...     id: Primary[int]
+    ...     label: str
+    >>> db = Database("sqlite", ":memory:")
+
+    >>> select_sql(Entry.where(label="Ada").limit(2), db)
+    ('SELECT "id", "label" FROM "entry" WHERE "label" = ? ORDER BY "id" ASC LIMIT ?', ['Ada', 2])
     """
     if columns is None:
         columns = ", ".join(map(relation._field, relation.model._record_columns))
@@ -95,7 +144,18 @@ def select_sql(relation, database, columns=None, *, aggregate_rows=False, generi
     def bind(value):
         """Collect parameters and number placeholders for a generic plan.
 
-        Example scenario: relation_queries
+        >>> from narabi import Database, Primary, table
+        >>> @table
+        ... class Entry:
+        ...     id: Primary[int]
+        ...     label: str
+        >>> db = Database("sqlite", ":memory:")
+
+        >>> sql, params = select_sql(Entry.where(label="Ada")[1:3], db, generic_plan=True)
+        >>> assert 'WHERE "label" = $1' in sql
+        >>> assert sql.endswith("LIMIT $2 OFFSET $3")
+        >>> params
+        ['Ada', 2, 1]
         """
         params.append(value)
         return f"${len(params)}" if generic_plan else database.placeholder
@@ -121,7 +181,24 @@ def select_sql(relation, database, columns=None, *, aggregate_rows=False, generi
 def _value_comparison(relation, database, bind, path, operator, value):
     """Expand filters for persistent enums and fields stored in multiple columns.
 
-    Example scenario: relation_queries
+    >>> from narabi import Database, Primary, table, value
+    >>> @value
+    ... class Location:
+    ...     aisle: str
+    ...     shelf: int
+    >>> @table
+    ... class Item:
+    ...     id: Primary[int]
+    ...     location: Location
+    >>> params = []
+    >>> def bind(value):
+    ...     params.append(value)
+    ...     return "?"
+    >>> db = Database("sqlite", ":memory:")
+    >>> predicate = _value_comparison(Item.all, db, bind, "location", "=", Location("A", 3))
+    >>> assert predicate == "(" + " AND ".join(f"{Item.all._field(path)} = ?" for path in ("location.aisle", "location.shelf")) + ")"
+    >>> params
+    ['A', 3]
     """
     model, name, _ = relation._field_owner(path)
     if name not in model._record_columns:
@@ -156,7 +233,15 @@ def _value_comparison(relation, database, bind, path, operator, value):
 def where_sql(relation, database, bind):
     """Compile explicit filters, association membership, and soft-delete visibility.
 
-    Example scenario: relation_queries
+    >>> from narabi import Database, Primary, table
+    >>> @table
+    ... class Entry:
+    ...     id: Primary[int]
+    ...     label: str
+    >>> db = Database("sqlite", ":memory:")
+
+    >>> where_sql(Entry.where(label=None), db, lambda _: "?")
+    ' WHERE "label" IS NULL'
     """
     field_parameter = partial(relation._field_parameter, database)
     compare_value = partial(_value_comparison, relation, database, bind)
@@ -185,7 +270,20 @@ def where_sql(relation, database, bind):
 def field_owner(relation, path):
     """Resolve a root or joined column path to model metadata.
 
-    Example scenario: relation_queries
+    >>> from narabi import Primary, Ref, Relation, has_many, table
+    >>> @table
+    ... class Team:
+    ...     id: Primary[int]
+    ...
+    ...     @has_many
+    ...     def members(self) -> "Relation[Member]": ...
+    >>> @table
+    ... class Member:
+    ...     id: Primary[int]
+    ...     team: Ref[Team]
+
+    >>> field_owner(Team.all.join("members"), "members.team") == (Member, "team", "_narabi_join_0")
+    True
     """
     association, dot, name = path.partition(".")
     if (
@@ -202,7 +300,13 @@ def field_owner(relation, path):
 def field_sql(relation, path):
     """Render a logical or physical field as a quoted SQL column.
 
-    Example scenario: relation_queries
+    >>> from narabi import Primary, table
+    >>> @table(columns={"label": "display_name"})
+    ... class Entry:
+    ...     id: Primary[int]
+    ...     label: str
+    >>> field_sql(Entry.all, "label")
+    '"display_name"'
     """
     model, name, alias = relation._field_owner(path)
     columns = model._record_columns
@@ -217,7 +321,16 @@ def field_sql(relation, path):
 def operand_sql(relation, operand, *, aggregates):
     """Render a field or an aggregate expression in SQL.
 
-    Example scenario: relation_queries
+    >>> from narabi import Database, Primary, table
+    >>> @table
+    ... class Entry:
+    ...     id: Primary[int]
+    ...     label: str
+    >>> db = Database("sqlite", ":memory:")
+
+    >>> from narabi.query import count
+    >>> operand_sql(Entry.all, count(), aggregates=True)
+    'COUNT(*)'
     """
     if isinstance(operand, Field):
         return relation._field(operand._path)
@@ -232,7 +345,20 @@ def operand_sql(relation, operand, *, aggregates):
 def field_value(relation, name, value):
     """Resolve a reference filter to its scalar key.
 
-    Example scenario: relation_queries
+    >>> from narabi import Primary, Ref, Relation, has_many, table
+    >>> @table
+    ... class Team:
+    ...     id: Primary[int]
+    ...
+    ...     @has_many
+    ...     def members(self) -> "Relation[Member]": ...
+    >>> @table
+    ... class Member:
+    ...     id: Primary[int]
+    ...     team: Ref[Team]
+
+    >>> field_value(Member.all, "team", Member(id=1, team=3).team)
+    3
     """
     model, name, _ = relation._field_owner(name)
     reference = reference_for(model, name)
@@ -245,7 +371,22 @@ def field_value(relation, name, value):
 def field_parameter(relation, database, name, value):
     """Encode a bound value using its field metadata.
 
-    Example scenario: relation_queries
+    >>> from narabi import Primary, Ref, Relation, has_many, table
+    >>> @table
+    ... class Team:
+    ...     id: Primary[int]
+    ...
+    ...     @has_many
+    ...     def members(self) -> "Relation[Member]": ...
+    >>> @table
+    ... class Member:
+    ...     id: Primary[int]
+    ...     team: Ref[Team]
+
+    >>> from narabi import Database
+    >>> db = Database("sqlite", ":memory:")
+    >>> field_parameter(Member.all, db, "team", Member(id=1, team=3).team)
+    3
     """
     value = relation._field_value(name, value)
     model, field, _ = relation._field_owner(name)
@@ -262,7 +403,14 @@ def field_parameter(relation, database, name, value):
 def visible_join(relation, model, alias):
     """Exclude soft-deleted joined rows unless explicitly requested.
 
-    Example scenario: relation_queries
+    >>> from narabi import Primary, table
+    >>> @table(soft_delete=True)
+    ... class Entry:
+    ...     id: Primary[int]
+    >>> visible_join(Entry.all, Entry, '"joined"')
+    ' AND "joined"."deleted_at" IS NULL'
+    >>> visible_join(Entry.all.with_deleted, Entry, '"joined"')
+    ''
     """
     if getattr(model, "_record_soft_delete", False) and not relation._show_deleted:
         return f" AND {alias}.{identifier(model._record_columns['deleted_at'])} IS NULL"

@@ -1,5 +1,5 @@
-from dataclasses import FrozenInstanceError
 import unittest
+from dataclasses import FrozenInstanceError
 
 from narabi.migrations.schema import Column, Index, Reference, Schema, Table
 

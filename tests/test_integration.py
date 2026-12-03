@@ -1,18 +1,27 @@
-from contextlib import chdir
-from datetime import UTC, datetime
 import os
-from pathlib import Path
-from tempfile import TemporaryDirectory
 import tomllib
 import unittest
+from contextlib import chdir
+from datetime import UTC, datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from examples.toml_schema.app import Post, User
-from narabi import Database, Ref, Relation, StrictLoadingError, belongs_to, has_many, it, record, table
+from narabi import (
+    Database,
+    Ref,
+    Relation,
+    StrictLoadingError,
+    belongs_to,
+    has_many,
+    it,
+    record,
+    table,
+)
 from narabi.fields import Primary
 from narabi.query import avg, count, sum
 from narabi.schema import generate_sql
-
 
 SCHEMA = tomllib.loads(
     (Path(__file__).resolve().parents[1] / "examples" / "toml_schema" / "schema.toml").read_text()

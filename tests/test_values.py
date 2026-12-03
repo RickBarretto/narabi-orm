@@ -1,14 +1,33 @@
 import os
+import unittest
 from dataclasses import replace
 from pathlib import Path
 from sqlite3 import IntegrityError
 from tempfile import TemporaryDirectory
 from types import ModuleType
-import unittest
 from uuid import uuid4
 
-from narabi import Database, Increment, Length, Primary, Range, ValidationError, it, record, table, validate, value
-from narabi.migrations import diff, generate_migration, postgresql_drift, replay, schema_from_models, sqlite_drift
+from narabi import (
+    Database,
+    Increment,
+    Length,
+    Primary,
+    Range,
+    ValidationError,
+    it,
+    record,
+    table,
+    validate,
+    value,
+)
+from narabi.migrations import (
+    diff,
+    generate_migration,
+    postgresql_drift,
+    replay,
+    schema_from_models,
+    sqlite_drift,
+)
 from narabi.migrations.schema import Schema
 
 

@@ -7,7 +7,6 @@ from .diff import Change, diff
 from .lookup import lookup_drift
 from .schema import Column, Index, Reference, Schema, Table, _integer_default
 
-
 HISTORY_TABLE = "_narabi_migrations"
 
 

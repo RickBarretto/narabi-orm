@@ -1,6 +1,6 @@
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
 from narabi import Database, Increment, Length, Primary, ValidationError, table
 

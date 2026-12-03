@@ -1,6 +1,12 @@
 """Decorate records and attach persistence behavior to table models.
 
-Example scenario: model_declaration_and_persistence
+>>> from narabi import Primary, table
+>>> @table
+... class Book:
+...     id: Primary[int]
+...     name: str
+>>> Book(id=1, name="Earthsea").persisted
+False
 """
 
 from enum import Enum
@@ -29,13 +35,21 @@ from .values import table_columns
 def record(model=None, *, table=None):
     """Construct a data record, with compatibility for existing primary-key models.
 
-    Example scenario: model_declaration_and_persistence
+    >>> @record
+    ... class Label:
+    ...     name: str
+    >>> Label(name="Earthsea").name
+    'Earthsea'
     """
 
     def decorate(cls):
         """Choose the declared model behavior using its class and field metadata.
 
-        Example scenario: model_declaration_and_persistence
+        >>> @record
+        ... class Book:
+        ...     id: Primary[int]
+        >>> Book._record_key
+        'id'
         """
         metadata = model_fields(cls)
         if table is not None or any((Primary,) in field.markers for field in metadata.values()):
@@ -57,7 +71,9 @@ def record(model=None, *, table=None):
 class _Table:
     """Carry the options configured by the table decorator.
 
-    Example scenario: model_declaration_and_persistence
+    >>> options = _Table()
+    >>> options._timestamps, options.soft_delete._soft_delete
+    (False, True)
     """
     _timestamps: bool = False
     _soft_delete: bool = False
@@ -66,7 +82,13 @@ class _Table:
     def timestamps(self):
         """Enable managed creation and update timestamps.
 
-        Example scenario: model_declaration_and_persistence
+        >>> from narabi import Primary, table
+        >>> @table.timestamps
+        ... class Book:
+        ...     id: Primary[int]
+        ...     name: str
+        >>> Book(id=1, name="Earthsea").created_at is None
+        True
         """
         return attrs.evolve(self, timestamps=True)
 
@@ -74,14 +96,26 @@ class _Table:
     def soft_delete(self):
         """Enable logical deletion and restoration.
 
-        Example scenario: model_declaration_and_persistence
+        >>> from narabi import Primary, table
+        >>> @table.soft_delete
+        ... class Book:
+        ...     id: Primary[int]
+        ...     name: str
+        >>> Book(id=1, name="Earthsea").deleted_at is None
+        True
         """
         return attrs.evolve(self, soft_delete=True)
 
     def __call__(self, model=None, *, name=None, timestamps=None, soft_delete=None, columns=None, optimistic_lock=False):
         """Declare a persistent model.
 
-        Example scenario: model_declaration_and_persistence
+        >>> from narabi import Primary, table
+        >>> @table(name="catalogue")
+        ... class Book:
+        ...     id: Primary[int]
+        ...     name: str
+        >>> Book._record_table_name
+        'catalogue'
         """
         timestamped = self._timestamps if timestamps is None else timestamps
         logical_deletion = self._soft_delete if soft_delete is None else soft_delete
@@ -89,7 +123,12 @@ class _Table:
         def decorate(cls):
             """Choose the declared model behavior using its class and field metadata.
 
-            Example scenario: model_declaration_and_persistence
+            >>> @table
+            ... class Status(Enum):
+            ...     OPEN = "open"
+            >>> Status.OPEN.value
+            'open'
+            >>> assert hasattr(Status, "_record_enum")
             """
             if issubclass(cls, Enum):
                 return declare_enum(cls, name or table_name(cls.__name__))
@@ -108,7 +147,11 @@ def _persistent(cls, name, metadata, *, timestamps=False, soft_delete=False,
                 column_overrides=None, optimistic_lock=False):
     """Prepare a table model and attach its public record operations.
 
-    Example scenario: model_declaration_and_persistence
+    >>> class Book:
+    ...     id: Primary[int]
+    >>> Book = _persistent(Book, "catalogue", model_fields(Book))
+    >>> Book(id=1).persisted, Book._record_table_name
+    (False, 'catalogue')
     """
     timestamps = timestamps or "created_at" in getattr(cls, "_record_managed_fields", ())
     soft_delete = soft_delete or getattr(cls, "_record_soft_delete", False)
@@ -144,7 +187,11 @@ def _persistent(cls, name, metadata, *, timestamps=False, soft_delete=False,
 def _primary_key(cls, metadata):
     """Find the single field designated as the primary key.
 
-    Example scenario: model_declaration_and_persistence
+    >>> class Book:
+    ...     id: Primary[int]
+    ...     name: str
+    >>> _primary_key(Book, model_fields(Book))
+    'id'
     """
     keys = [name for name, field in metadata.items() if (Primary,) in field.markers]
     if len(keys) != 1:
@@ -155,7 +202,12 @@ def _primary_key(cls, metadata):
 def _configure_increment(cls, key):
     """Allow a generated key to be omitted during construction.
 
-    Example scenario: model_declaration_and_persistence
+    >>> class Book:
+    ...     id: Primary[int] = Increment()
+    >>> _configure_increment(Book, "id")
+    'id'
+    >>> attrs.define(Book)().id is None
+    True
     """
     if isinstance(getattr(cls, key, None), Increment):
         setattr(cls, key, attrs.field(default=None, kw_only=True, alias=key))
@@ -166,7 +218,13 @@ def _configure_increment(cls, key):
 def _configure_storage(cls, name, metadata, key, column_overrides):
     """Resolve physical columns and install field descriptors.
 
-    Example scenario: model_declaration_and_persistence
+    >>> from narabi import Primary, table
+    >>> @table(columns={"name": "title"})
+    ... class Book:
+    ...     id: Primary[int]
+    ...     name: str
+    >>> Book._record_columns["name"]
+    'title'
     """
     names = cls._record_fields
     references = {

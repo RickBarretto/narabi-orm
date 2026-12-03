@@ -1,9 +1,9 @@
 import sqlite3
 import subprocess
 import sys
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
 from narabi import Database
 from narabi.database import SQLiteWALRuntimeError, _sqlite_wal_fixed
@@ -96,8 +96,9 @@ class SQLiteSettingsTests(unittest.IsolatedAsyncioTestCase):
 
     @unittest.skipUnless(_sqlite_wal_fixed(sqlite3.sqlite_version_info), "requires fixed SQLite")
     async def test_wal_migration_round_trip(self):
-        from narabi.migrations import apply_pending, rollback_migrations
         from test_migration_rollback import INITIAL, LOCATIONS
+
+        from narabi.migrations import apply_pending, rollback_migrations
 
         db = Database("sqlite", self.path, journal_mode="wal")
         initial = self.root / "0001_books.py"

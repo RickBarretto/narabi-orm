@@ -1,6 +1,6 @@
 """Register the Narabi command tree and report CLI failures.
 
-Example scenario: cli_project
+>>> assert app["migration"]["create"].help == "Generate the next migration file from the model diff."
 """
 
 import sys
@@ -24,7 +24,14 @@ app.command(schema_app)
 def _register_commands():
     """Expose the command summaries in the CLI help.
 
-    Example scenario: cli_project
+    >>> from unittest.mock import patch
+    >>> isolated = App(name="narabi")
+    >>> with patch("narabi.cli.app", isolated), patch("narabi.cli.schema_app", App()), patch(
+    ...     "narabi.cli.migration", App()
+    ... ), patch("narabi.cli.privacy", App()):
+    ...     _register_commands()
+    >>> isolated["doctor"].help
+    'Check configuration, model discovery and database connectivity.'
     """
     for command in (init, stubs, diff, migrate, rollback, history, status, seed, doctor, console):
         app.command(command, help=command.__doc__.splitlines()[0])
@@ -41,7 +48,17 @@ _register_commands()
 def main():
     """Run the CLI and report expected failures with an error exit status.
 
-    Example scenario: cli_project
+    >>> from contextlib import redirect_stderr
+    >>> from io import StringIO
+    >>> from unittest.mock import patch
+    >>> error = StringIO()
+    >>> with patch("narabi.cli.app", side_effect=MigrationError("Invalid history")), redirect_stderr(error):
+    ...     try:
+    ...         main()
+    ...     except SystemExit as result:
+    ...         assert result.code == 1
+    >>> error.getvalue().strip()
+    'Error: Invalid history'
     """
     try:
         app()

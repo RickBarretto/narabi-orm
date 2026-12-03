@@ -6,7 +6,15 @@ from pathlib import Path
 from ..database import Database, identifier
 from .diff import diff
 from .errors import MigrationError
-from .executor import _DataStep, _Edit, _RecordingQuery, _execute, _migration_transaction, _require_backend, _validate_edits
+from .executor import (
+    _DataStep,
+    _Edit,
+    _execute,
+    _migration_transaction,
+    _RecordingQuery,
+    _require_backend,
+    _validate_edits,
+)
 from .history import _TABLE, _load, _read, _sources, _verify
 from .replay import migration_steps, replay_steps
 from .schema import Schema
@@ -122,7 +130,7 @@ async def rollback_migrations(
                     edits = _inverse(recorded.edits[start:stop], name)
                     await _execute(
                         database, existing, desired, edits,
-                        before_edit=lambda edit: _protect_data(database, edit, name),
+                        before_edit=lambda edit, name=name: _protect_data(database, edit, name),
                     )
 
                 await database.execute(

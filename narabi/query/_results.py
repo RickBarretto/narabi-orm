@@ -1,6 +1,16 @@
 """Fetch records, projections, and scalar values from relations.
 
-Example scenario: relation_queries
+>>> from narabi import Database, Primary, table
+>>> @table
+... class Entry:
+...     id: Primary[int]
+...     label: str
+>>> db = Database("sqlite", ":memory:")
+>>> import asyncio
+>>> from unittest.mock import AsyncMock, patch
+
+>>> with patch.object(db, "execute", AsyncMock(return_value=[("Ada",)])):
+...     assert asyncio.run(Entry.where(db=db).rows(label="label")) == [{"label": "Ada"}]
 """
 
 from collections.abc import Callable, Coroutine, Generator
@@ -19,7 +29,13 @@ S = TypeVar("S")
 class _Scalar(Generic[S]):
     """Expose a scalar query by direct await or explicit call.
 
-    Example scenario: relation_queries
+    >>> import asyncio
+    >>> async def fetch():
+    ...     return 4
+    >>> scalar = _Scalar(fetch)
+
+    >>> asyncio.run(scalar())
+    4
     """
 
     fetch: Callable[[], Coroutine[Any, Any, S]]
@@ -27,14 +43,28 @@ class _Scalar(Generic[S]):
     def __await__(self) -> Generator[Any, None, S]:
         """Evaluate the scalar by direct await.
 
-        Example scenario: relation_queries
+        >>> import asyncio
+        >>> async def fetch():
+        ...     return 4
+        >>> scalar = _Scalar(fetch)
+
+        >>> async def read():
+        ...     return await scalar
+        >>> asyncio.run(read())
+        4
         """
         return self.fetch().__await__()
 
     def __call__(self) -> Coroutine[Any, Any, S]:
         """Return the coroutine that evaluates the scalar.
 
-        Example scenario: relation_queries
+        >>> import asyncio
+        >>> async def fetch():
+        ...     return 4
+        >>> scalar = _Scalar(fetch)
+
+        >>> asyncio.run(scalar())
+        4
         """
         return self.fetch()
 
@@ -42,7 +72,12 @@ class _Scalar(Generic[S]):
 def _decode_row(row, mappings):
     """Replace persistent enum IDs with the corresponding enum members.
 
-    Example scenario: relation_queries
+    >>> from enum import Enum
+    >>> class Status(Enum):
+    ...     READY = "ready"
+    >>> result = _decode_row(("Ada", 2, None), [(1, "status", {2: Status.READY}), (2, "previous", {})])
+    >>> result == ["Ada", Status.READY, None]
+    True
     """
     values = list(row)
     for index, field, members in mappings:
@@ -56,7 +91,19 @@ def _decode_row(row, mappings):
 async def fetch_rows(relation, database, sql, params, paths):
     """Load lookup maps and query enum rows through one database operation.
 
-    Example scenario: relation_queries
+    >>> from narabi import Database, Primary, table
+    >>> @table
+    ... class Entry:
+    ...     id: Primary[int]
+    ...     label: str
+    >>> db = Database("sqlite", ":memory:")
+    >>> import asyncio
+    >>> from unittest.mock import AsyncMock, patch
+
+    >>> query = Entry.where(db=db)
+    >>> with patch.object(db, "execute", AsyncMock(return_value=[("Ada",)])) as execute:
+    ...     assert asyncio.run(fetch_rows(query, db, 'SELECT "label" FROM entry', [], ("label",))) == [("Ada",)]
+    ...     execute.assert_awaited_once_with('SELECT "label" FROM entry', [], fetch=True)
     """
     codecs = []
     for index, path in enumerate(paths):
@@ -79,7 +126,19 @@ async def fetch_rows(relation, database, sql, params, paths):
 async def all_records(relation):
     """Fetch the relation or reuse a preloaded collection.
 
-    Example scenario: relation_queries
+    >>> from narabi import Database, Primary, table
+    >>> @table
+    ... class Entry:
+    ...     id: Primary[int]
+    ...     label: str
+    >>> db = Database("sqlite", ":memory:")
+    >>> import asyncio
+    >>> from unittest.mock import AsyncMock, patch
+
+    >>> with patch.object(db, "execute", AsyncMock(return_value=[(1, "Ada")])):
+    ...     records = asyncio.run(all_records(Entry.where(db=db)))
+    >>> [(row.id, row.label) for row in records]
+    [(1, 'Ada')]
     """
     if relation._groups:
         raise ValueError("Use rows() to fetch grouped results")
@@ -102,7 +161,22 @@ async def all_records(relation):
 async def project_records(relation, target):
     """Fetch just the columns declared by a data record.
 
-    Example scenario: relation_queries
+    >>> from narabi import Database, Primary, table
+    >>> @table
+    ... class Entry:
+    ...     id: Primary[int]
+    ...     label: str
+    >>> db = Database("sqlite", ":memory:")
+    >>> import asyncio
+    >>> from unittest.mock import AsyncMock, patch
+
+    >>> from narabi import record
+    >>> @record
+    ... class Label:
+    ...     label: str
+    >>> with patch.object(db, "execute", AsyncMock(return_value=[("Ada",)])) as execute:
+    ...     assert asyncio.run(project_records(Entry.where(db=db), Label)) == [Label("Ada")]
+    ...     assert execute.await_args.args[0].startswith('SELECT "label" FROM')
     """
     if relation._groups:
         raise ValueError("Use rows() to fetch grouped results")
@@ -131,7 +205,17 @@ async def project_records(relation, target):
 async def project_rows(relation, expressions):
     """Fetch named SQL expressions as dictionaries.
 
-    Example scenario: relation_queries
+    >>> from narabi import Database, Primary, table
+    >>> @table
+    ... class Entry:
+    ...     id: Primary[int]
+    ...     label: str
+    >>> db = Database("sqlite", ":memory:")
+    >>> import asyncio
+    >>> from unittest.mock import AsyncMock, patch
+
+    >>> with patch.object(db, "execute", AsyncMock(return_value=[("Ada",)])):
+    ...     assert asyncio.run(project_rows(Entry.where(db=db), {"name": "label"})) == [{"name": "Ada"}]
     """
     if not expressions:
         raise ValueError("rows() requires at least one named expression")
@@ -151,7 +235,18 @@ async def project_rows(relation, expressions):
 async def exists_rows(relation):
     """Test for a matching row without materializing the relation.
 
-    Example scenario: relation_queries
+    >>> from narabi import Database, Primary, table
+    >>> @table
+    ... class Entry:
+    ...     id: Primary[int]
+    ...     label: str
+    >>> db = Database("sqlite", ":memory:")
+    >>> import asyncio
+    >>> from unittest.mock import AsyncMock, patch
+
+    >>> with patch.object(db, "execute", AsyncMock(return_value=[(1,)])) as execute:
+    ...     assert asyncio.run(exists_rows(Entry.where(db=db, label="Ada")))
+    ...     assert execute.await_args.args[0].startswith("SELECT EXISTS (SELECT 1 FROM")
     """
     if relation._unbound:
         return False
@@ -167,7 +262,19 @@ async def exists_rows(relation):
 async def aggregate_rows(relation, expression, column):
     """Apply an aggregate to the compiled query, including its limit and offset.
 
-    Example scenario: relation_queries
+    >>> from narabi import Database, Primary, table
+    >>> @table
+    ... class Entry:
+    ...     id: Primary[int]
+    ...     label: str
+    >>> db = Database("sqlite", ":memory:")
+    >>> import asyncio
+    >>> from unittest.mock import AsyncMock, patch
+
+    >>> with patch.object(db, "execute", AsyncMock(return_value=[(2,)])) as execute:
+    ...     assert asyncio.run(aggregate_rows(Entry.where(db=db).limit(2), "COUNT(*)", "1")) == 2
+    ...     assert "LIMIT ?" in execute.await_args.args[0]
+    ...     assert execute.await_args.args[1] == [2]
     """
     if relation._unbound:
         return None

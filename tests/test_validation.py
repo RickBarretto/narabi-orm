@@ -4,8 +4,16 @@ import unittest
 from unittest.mock import AsyncMock
 
 from narabi import (
-    AutoIncrement, Length, Primary, Range, ValidationError, convert, normalize,
-    record, table, validate,
+    AutoIncrement,
+    Length,
+    Primary,
+    Range,
+    ValidationError,
+    convert,
+    normalize,
+    record,
+    table,
+    validate,
 )
 
 

@@ -34,10 +34,12 @@ def _reference_sql(table, field, on_delete=None):
     return sql
 
 
-def _field_sql(field, dialect):
-    name = _name(field)
-    kind = field["type"]
-    expected = _TYPES[kind]
+def _field_options(field, kind):
+    """Validate column flags and return the primary, generated, and nullable choices.
+
+    >>> _field_options({"primary": True, "auto_increment": True}, "integer")
+    (True, True, False)
+    """
     for option in ("primary", "auto_increment", "nullable", "unique"):
         if option in field and type(field[option]) is not bool:
             raise ValueError(f"{option} must be a boolean")
@@ -48,6 +50,28 @@ def _field_sql(field, dialect):
         raise ValueError("Generated IDs require an integer primary field without a default")
     if primary and nullable:
         raise ValueError("Primary fields cannot be nullable")
+    return primary, automatic, nullable
+
+
+def _default_sql(default, kind, expected):
+    """Render a finite literal whose Python type matches the column.
+
+    >>> _default_sql(3.5, "real", float)
+    '3.5'
+    """
+    allowed = (int, float) if expected is float else (expected,)
+    if type(default) not in allowed:
+        raise ValueError(f"Default must match {kind}")
+    if isinstance(default, float) and not isfinite(default):
+        raise ValueError("Default must be finite")
+    return _literal(default)
+
+
+def _field_sql(field, dialect):
+    name = _name(field)
+    kind = field["type"]
+    expected = _TYPES[kind]
+    primary, automatic, nullable = _field_options(field, kind)
     sql_type = kind.upper()
     if kind == "datetime":
         sql_type = "TEXT" if dialect == "sqlite" else "TIMESTAMPTZ"
@@ -63,13 +87,7 @@ def _field_sql(field, dialect):
     if field.get("unique", False):
         parts.append("UNIQUE")
     if "default" in field:
-        default = field["default"]
-        allowed = (int, float) if expected is float else (expected,)
-        if type(default) not in allowed:
-            raise ValueError(f"Default must match {kind}")
-        if isinstance(default, float) and not isfinite(default):
-            raise ValueError("Default must be finite")
-        parts.extend(("DEFAULT", _literal(default)))
+        parts.extend(("DEFAULT", _default_sql(field["default"], kind, expected)))
     if "references" in field:
         target = field["references"]
         parts.append(_reference_sql(target["table"], target["field"], target.get("on_delete")))
@@ -93,6 +111,18 @@ def generate_sql(schema, dialect):
 def schema_statements(schema, dialect):
     if dialect not in {"sqlite", "postgresql"}:
         raise ValueError(f"Unsupported dialect: {dialect}")
+    tables, fields = _schema_catalog(schema)
+    definitions, order = _ordered_fields(fields, dialect)
+    return _emit_schema(tables, fields, definitions, order)
+
+
+def _schema_catalog(schema):
+    """Index tables and columns by name before validating references.
+
+    >>> _, fields = _schema_catalog({"tables": [{"name": "books", "fields": [{"name": "id", "type": "integer"}]}]})
+    >>> list(fields["books"])
+    ['id']
+    """
     tables = {}
     fields = {}
     for table in schema["tables"]:
@@ -107,12 +137,23 @@ def schema_statements(schema, dialect):
             raise ValueError(f"{name}: only one primary field is supported")
         fields[name] = by_name
 
+    return tables, fields
+
+
+def _ordered_fields(fields, dialect):
+    """Compile fields and build the table order implied by foreign keys.
+
+    >>> fields = {"books": {"id": {"name": "id", "type": "integer"}}}
+    >>> _, order = _ordered_fields(fields, "sqlite")
+    >>> list(order.static_order())
+    ['books']
+    """
     definitions = {}
     order = TopologicalSorter()
-    for name, table in tables.items():
+    for name, columns in fields.items():
         order.add(name)
         definitions[name] = []
-        for key, field in fields[name].items():
+        for key, field in columns.items():
             try:
                 if reference := field.get("references"):
                     target_table = reference["table"]
@@ -127,6 +168,15 @@ def schema_statements(schema, dialect):
             except (KeyError, TypeError, ValueError) as error:
                 raise ValueError(f"{name}.{key}: {error}") from error
 
+    return definitions, order
+
+
+def _emit_schema(tables, fields, definitions, order):
+    """Render tables, initial lookup rows and indexes in dependency order.
+
+    >>> _emit_schema({}, {}, {}, TopologicalSorter())
+    ()
+    """
     statements = []
     for name in order.static_order():
         checks = tables[name].get("checks", ())

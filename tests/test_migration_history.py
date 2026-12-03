@@ -1,14 +1,18 @@
 import asyncio
+import sqlite3
+import unittest
 from datetime import UTC
 from hashlib import sha256
 from pathlib import Path
-import sqlite3
 from tempfile import TemporaryDirectory
-import unittest
 
 from narabi import Database
-from narabi.migrations import MigrationError, apply_pending, migration_history, sqlite_drift
-
+from narabi.migrations import (
+    MigrationError,
+    apply_pending,
+    migration_history,
+    sqlite_drift,
+)
 
 INITIAL = """
 from narabi import Primary, migrate

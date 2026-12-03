@@ -1,6 +1,6 @@
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import AsyncMock, patch
 
 from narabi import Database, Primary, Relation, it, record, scope, table
@@ -101,7 +101,7 @@ class RelationTests(unittest.IsolatedAsyncioTestCase):
                 related = Entry.where(match)
                 self.assertEqual([row.id for row in await related.where(active=True)], [1])
                 self.assertEqual([row.id for row in await related.order_by(-it.id)], [5, 1])
-                self.assertEqual([row.id for row in await Entry.where((it.name == None) | it.active)], [1, 2, 3, 4])
+                self.assertEqual([row.id for row in await Entry.where(it.name.is_null() | it.active)], [1, 2, 3, 4])
                 without_name = Entry.where(~it.active, it.name.is_null())
                 self.assertEqual([row.id for row in await without_name], [4])
                 self.assertEqual(await Entry.where(it.name.is_not_null()).count(), 4)
@@ -175,7 +175,7 @@ class RelationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(database.execute.await_count, 4)
         for call, prefix in zip(
             database.execute.await_args_list,
-            ("SELECT COUNT(*)", "SELECT EXISTS", 'SELECT AVG("id")', 'SELECT SUM("id")'),
+            ("SELECT COUNT(*)", "SELECT EXISTS", 'SELECT AVG("id")', 'SELECT SUM("id")'), strict=False,
         ):
             sql, values = call.args
             self.assertTrue(sql.startswith(prefix), sql)

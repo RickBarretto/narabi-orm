@@ -1,10 +1,9 @@
 """Immutable schema declarations produced by migration replay."""
 
-from dataclasses import dataclass, replace
 import re
+from dataclasses import dataclass, replace
 
 from ..schema import _TYPES, generate_sql
-
 
 COLUMN_KINDS = {annotation: kind for kind, annotation in _TYPES.items()}
 

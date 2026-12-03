@@ -91,15 +91,18 @@ def _postgres_column_changes(table, old, new):
     return tuple(statements), None
 
 
-def _sql(change: Change, dialect: str):
+def _column_sql(change: Change, dialect: str, table: str):
+    """Render a column change or report why it needs further planning.
+
+    >>> from narabi.migrations.schema import Column
+    >>> change = Change("drop_column", "items", before=Column("code", "text"))
+    >>> _column_sql(change, "sqlite", 'ALTER TABLE "items"')
+    ((), 'requires SQLite table rebuild planning')
+    >>> _column_sql(change, "postgresql", 'ALTER TABLE "items"')
+    (('ALTER TABLE "items" DROP COLUMN "code";',), None)
+    """
     old, new = change.before, change.after
-    name = identifier(change.table)
-    table = f"ALTER TABLE {name}"
     match change.kind:
-        case "add_table":
-            return (*_table_sql(new, dialect), *_lookup_statements(new.name, new.lookup or ())), None
-        case "drop_table":
-            return (f"DROP TABLE {name};",), None
         case "rename_column":
             return (f"{table} RENAME COLUMN {identifier(old.name)} TO {identifier(new.name)};",), None
         case "add_column":
@@ -114,6 +117,19 @@ def _sql(change: Change, dialect: str):
             if dialect == "sqlite":
                 return (), "requires SQLite table rebuild planning"
             return _postgres_column_changes(table, old, new)
+
+
+def _sql(change: Change, dialect: str):
+    old, new = change.before, change.after
+    name = identifier(change.table)
+    table = f"ALTER TABLE {name}"
+    match change.kind:
+        case "add_table":
+            return (*_table_sql(new, dialect), *_lookup_statements(new.name, new.lookup or ())), None
+        case "drop_table":
+            return (f"DROP TABLE {name};",), None
+        case "rename_column" | "add_column" | "drop_column" | "change_column":
+            return _column_sql(change, dialect, table)
         case "drop_index" | "change_index":
             return (f"DROP INDEX {identifier(old.name)};",), None
         case "add_index":

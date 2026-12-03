@@ -1,8 +1,8 @@
 import asyncio
 import os
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from uuid import uuid4
 
 from narabi import Database, Increment, Primary, StaleRecordError, after, it, table

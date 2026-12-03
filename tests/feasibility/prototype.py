@@ -3,8 +3,18 @@ import sys
 from dataclasses import dataclass, replace
 from types import UnionType
 from typing import (
-    Any, ClassVar, Generator, Generic, Literal, Self, TypeVar, Union,
-    dataclass_transform, get_args, get_origin, get_type_hints,
+    Any,
+    ClassVar,
+    Generator,
+    Generic,
+    Literal,
+    Self,
+    TypeVar,
+    Union,
+    dataclass_transform,
+    get_args,
+    get_origin,
+    get_type_hints,
 )
 
 import attrs

@@ -1,12 +1,22 @@
 from __future__ import annotations
 
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import patch
 
 from narabi import (
-    Database, Increment, Primary, Ref, Relation, StrictLoadingError, ValidationError, has_many, it, scope, table,
+    Database,
+    Increment,
+    Primary,
+    Ref,
+    Relation,
+    StrictLoadingError,
+    ValidationError,
+    has_many,
+    it,
+    scope,
+    table,
 )
 
 
@@ -124,7 +134,7 @@ class ReferenceTests(unittest.IsolatedAsyncioTestCase):
             author = await Author.create(code="ukl", name="Ursula K. Le Guin")
             editor = await Author.create(code="ed", name="Editor")
             with self.assertRaisesRegex(ValueError, "Specify via"):
-                author.ambiguous
+                _ = author.ambiguous
             book = await author.books.create(title="Earthsea", editor=editor)
             await author.books.create(title="The Dispossessed")
             self.assertEqual(await author.books.earthsea, [book])

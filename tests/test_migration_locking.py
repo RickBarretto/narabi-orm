@@ -1,5 +1,5 @@
-from contextlib import asynccontextmanager
 import unittest
+from contextlib import asynccontextmanager
 
 from narabi.migrations.executor import _migration_transaction
 

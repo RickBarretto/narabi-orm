@@ -6,7 +6,6 @@ from itertools import groupby
 from .diff import Change
 from .schema import Column, Index, Table
 
-
 _TYPES = {"integer": "int", "text": "str", "boolean": "bool", "real": "float", "datetime": "datetime"}
 _PHASES = {
     "drop_check": 0,

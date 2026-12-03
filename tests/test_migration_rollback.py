@@ -1,10 +1,15 @@
+import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 
 from narabi import Database, rollback
-from narabi.migrations import MigrationError, apply_pending, migration_history, rollback_migrations, sqlite_drift
-
+from narabi.migrations import (
+    MigrationError,
+    apply_pending,
+    migration_history,
+    rollback_migrations,
+    sqlite_drift,
+)
 
 INITIAL = """
 from narabi import Primary, migrate

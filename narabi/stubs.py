@@ -9,9 +9,8 @@ from typing import get_args, get_origin
 import attrs
 
 from .query.relation import Relation
-from .relations.relationships import HasMany
 from .query.scopes import Scope
-
+from .relations.relationships import HasMany
 
 _API = """
 from decimal import Decimal as _RecordDecimal
@@ -112,9 +111,17 @@ def _scope_method(member, relation, *, receiver, decorator):
     return result
 
 
-def _model_body(node, cls, render, scope_declarations, relation_name):
+def _field_declarations(cls, fields, render):
+    """Render model fields and the annotations reused in its constructor.
+
+    >>> from narabi import record
+    >>> @record
+    ... class Label:
+    ...     text: str
+    >>> _field_declarations(Label, ("text",), lambda annotation: annotation.__name__)
+    (['text: str'], {'text': 'str'})
+    """
     metadata = cls._record_metadata
-    fields = {field.name: field for field in attrs.fields(cls) if field.init}
     managed_fields = vars(cls).get("_record_managed_fields", ())
     automatic_key = vars(cls).get("_record_automatic_key")
     annotations = {}
@@ -137,19 +144,91 @@ def _model_body(node, cls, render, scope_declarations, relation_name):
             f"@{name}.setter",
             f"def {name}(self, value: {annotations[name]}) -> None: ...",
         ])
+    return declarations, annotations
+
+
+def _constructor(cls, fields, annotations):
+    """Render constructor aliases, annotations and defaults in signature order.
+
+    >>> from narabi import record
+    >>> @record
+    ... class Label:
+    ...     text: str = "empty"
+    >>> fields = {field.name: field for field in attrs.fields(Label)}
+    >>> _constructor(Label, fields, {"text": "str"})
+    'def __init__(self, text: str = ...) -> None: ...'
+    """
+    aliases = {field.alias: field.name for field in fields.values()}
+    parameters = ["self"]
+    keyword_only = False
+    for name, parameter in inspect.signature(cls).parameters.items():
+        if parameter.kind is inspect.Parameter.KEYWORD_ONLY and not keyword_only:
+            parameters.append("*")
+            keyword_only = True
+        declaration = f"{name}: {annotations[aliases[name]]}"
+        if parameter.default is not inspect.Parameter.empty:
+            declaration += " = ..."
+        parameters.append(declaration)
+    return f"def __init__({', '.join(parameters)}) -> None: ..."
+
+
+def _relationship_declaration(member, actual, cls, render):
+    """Emit the declaration for a relationship property or async method.
+
+    >>> member = ast.parse("def entries(self): ...").body[0]
+    >>> from types import SimpleNamespace
+    >>> original = SimpleNamespace(_record_relationship=True)
+    >>> rewritten = _relationship_declaration(member, original, object, str)
+    >>> ast.unparse(rewritten).splitlines()[0]
+    'async def entries(self, *, db: _RecordDatabase | None=None):'
+    """
+    if isinstance(actual, HasMany):
+        kind, target = actual.signature(cls)
+        if kind is Relation:
+            if target.__module__ == cls.__module__ and any(
+                isinstance(value, Scope) for value in vars(target).values()
+            ):
+                target_relation = f"_RecordRelationFor{target.__name__}"
+            else:
+                target_relation = f"_RecordRelation[{render(target)}]"
+            return ast.parse(f"@property\ndef {member.name}(self) -> {target_relation}: ...").body[0]
+    if isinstance(actual, HasMany) or getattr(actual, "_record_relationship", False):
+        member.decorator_list = []
+        member.args.kwonlyargs.append(ast.arg(arg="db", annotation=ast.parse(
+            "_RecordDatabase | None", mode="eval",
+        ).body))
+        member.args.kw_defaults.append(ast.Constant(value=None))
+        if isinstance(member, ast.FunctionDef):
+            return ast.AsyncFunctionDef(**vars(member))
+    return member
+
+
+def _preserved_members(node, cls, render, replaced):
+    r"""Keep declarations that the generated model API does not replace.
+
+    >>> model = ast.parse("class Label: \n    text: str\n    def display(self): ...").body[0]
+    >>> member, = _preserved_members(model, object, str, {"text"})
+    >>> member.name
+    'display'
+    """
+    for member in node.body:
+        if isinstance(member, ast.AnnAssign) and isinstance(member.target, ast.Name):
+            if member.target.id in replaced:
+                continue
+        if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef):
+            actual = vars(cls).get(member.name)
+            if member.name in replaced or getattr(actual, "_record_rules", ()) or getattr(actual, "_record_hooks", ()):
+                continue
+            member = _relationship_declaration(member, actual, cls, render)
+        yield member
+
+
+def _model_body(node, cls, render, scope_declarations, relation_name):
+    metadata = cls._record_metadata
+    fields = {field.name: field for field in attrs.fields(cls) if field.init}
+    declarations, annotations = _field_declarations(cls, fields, render)
     if not any(isinstance(member, ast.FunctionDef) and member.name == "__init__" for member in node.body):
-        aliases = {field.alias: field.name for field in fields.values()}
-        parameters = ["self"]
-        keyword_only = False
-        for name, parameter in inspect.signature(cls).parameters.items():
-            if parameter.kind is inspect.Parameter.KEYWORD_ONLY and not keyword_only:
-                parameters.append("*")
-                keyword_only = True
-            declaration = f"{name}: {annotations[aliases[name]]}"
-            if parameter.default is not inspect.Parameter.empty:
-                declaration += " = ..."
-            parameters.append(declaration)
-        declarations.append(f"def __init__({', '.join(parameters)}) -> None: ...")
+        declarations.append(_constructor(cls, fields, annotations))
     generated = ast.parse("\n".join(declarations) + _RECORD_METHODS).body
     if "_record_key" in vars(cls):
         key_type = render(metadata[cls._record_key].type)
@@ -170,37 +249,7 @@ def _model_body(node, cls, render, scope_declarations, relation_name):
         member.name if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef) else member.target.id
         for member in generated
     }
-    for member in node.body:
-        if isinstance(member, ast.AnnAssign) and isinstance(member.target, ast.Name):
-            if member.target.id in replaced:
-                continue
-        if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef):
-            actual = vars(cls).get(member.name)
-            if member.name in replaced or getattr(actual, "_record_rules", ()) or getattr(actual, "_record_hooks", ()):
-                continue
-            if isinstance(actual, HasMany):
-                kind, target = actual.signature(cls)
-                if kind is Relation:
-                    if target.__module__ == cls.__module__ and any(
-                        isinstance(value, Scope) for value in vars(target).values()
-                    ):
-                        target_relation = f"_RecordRelationFor{target.__name__}"
-                    else:
-                        target_relation = f"_RecordRelation[{render(target)}]"
-                    generated.extend(ast.parse(
-                        f"@property\ndef {member.name}(self) -> {target_relation}: ...",
-                    ).body)
-                    continue
-            # Existing relationship methods expose an optional explicit database.
-            if isinstance(actual, HasMany) or getattr(actual, "_record_relationship", False):
-                member.decorator_list = []
-                member.args.kwonlyargs.append(ast.arg(arg="db", annotation=ast.parse(
-                    "_RecordDatabase | None", mode="eval",
-                ).body))
-                member.args.kw_defaults.append(ast.Constant(value=None))
-                if isinstance(member, ast.FunctionDef):
-                    member = ast.AsyncFunctionDef(**vars(member))
-        generated.append(member)
+    generated.extend(_preserved_members(node, cls, render, replaced))
     return generated
 
 
@@ -231,33 +280,67 @@ def generate_stub(module) -> str:
         expression = ast.parse(inspect.formatannotation(annotation, base_module=module.__name__), mode="eval")
         return ast.unparse(QualifiedTypes().visit(expression))
 
+    _render_models(tree, module, render)
+    _insert_prelude(tree, imports)
+    tree.body = [
+        node for node in tree.body
+        if not (isinstance(node, ast.If) and ast.unparse(node.test) == "__name__ == '__main__'")
+    ]
+    return "# Generated by python -m narabi stubs.\n" + ast.unparse(_Declarations().visit(tree)) + "\n"
+
+
+def _render_models(tree, module, render):
+    r"""Replace record bodies and append relation subclasses for their scopes.
+
+    >>> from narabi import record
+    >>> from types import SimpleNamespace
+    >>> @record
+    ... class Label:
+    ...     text: str
+    >>> tree = ast.parse("@record\nclass Label: text: str")
+    >>> module = SimpleNamespace(Label=Label)
+    >>> _render_models(tree, module, lambda annotation: annotation.__name__)
+    >>> tree.body[0].decorator_list
+    []
+    """
     found = False
     scoped_relations = []
     for node in tree.body:
         if not isinstance(node, ast.ClassDef):
             continue
         cls = vars(module).get(node.name)
-        if isinstance(cls, type) and "_record_metadata" in vars(cls):
-            scope_declarations = [
-                (member, vars(cls)[member.name])
-                for member in node.body
-                if isinstance(member, ast.FunctionDef) and isinstance(vars(cls).get(member.name), Scope)
-            ] if "_record_key" in vars(cls) else []
-            relation_name = f"_RecordRelationFor{node.name}" if scope_declarations else None
-            if relation_name:
-                relation = ast.parse(f"class {relation_name}(_RecordRelation[{node.name}]): ...").body[0]
-                relation.body = [
-                    _scope_method(member, relation_name, receiver="self", decorator="property" if scope.is_property else None)
-                    for member, scope in scope_declarations
-                ]
-                scoped_relations.append(relation)
-            node.body = _model_body(node, cls, render, scope_declarations, relation_name)
-            node.decorator_list = []
-            found = True
+        if not isinstance(cls, type) or "_record_metadata" not in vars(cls):
+            continue
+        scope_declarations = [
+            (member, vars(cls)[member.name])
+            for member in node.body
+            if isinstance(member, ast.FunctionDef) and isinstance(vars(cls).get(member.name), Scope)
+        ] if "_record_key" in vars(cls) else []
+        relation_name = f"_RecordRelationFor{node.name}" if scope_declarations else None
+        if relation_name:
+            relation = ast.parse(f"class {relation_name}(_RecordRelation[{node.name}]): ...").body[0]
+            relation.body = [
+                _scope_method(member, relation_name, receiver="self", decorator="property" if scope.is_property else None)
+                for member, scope in scope_declarations
+            ]
+            scoped_relations.append(relation)
+        node.body = _model_body(node, cls, render, scope_declarations, relation_name)
+        node.decorator_list = []
+        found = True
     if not found:
         raise ValueError(f"No Narabi models declared in {module.__name__}")
 
     tree.body.extend(scoped_relations)
+
+
+def _insert_prelude(tree, imports):
+    r"""Insert Narabi's stub declarations after the docstring and future imports.
+
+    >>> tree = ast.parse('"Example"\nfrom __future__ import annotations\nclass Label: ...')
+    >>> _insert_prelude(tree, {"enum": "_RecordType0"})
+    >>> ast.unparse(tree.body[2])
+    'import enum as _RecordType0'
+    """
     index = 0
     if isinstance(tree.body[0], ast.Expr) and isinstance(tree.body[0].value, ast.Constant):
         index = 1
@@ -268,8 +351,3 @@ def generate_stub(module) -> str:
         index += 1
     prelude = "".join(f"import {name} as {alias}\n" for name, alias in imports.items()) + _API
     tree.body[index:index] = ast.parse(prelude).body
-    tree.body = [
-        node for node in tree.body
-        if not (isinstance(node, ast.If) and ast.unparse(node.test) == "__name__ == '__main__'")
-    ]
-    return "# Generated by python -m narabi stubs.\n" + ast.unparse(_Declarations().visit(tree)) + "\n"
