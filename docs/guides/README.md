@@ -21,6 +21,7 @@ Work with data
 - [Update matching rows in one statement](relation-updates.md)
 - [Prevent stale writes with optimistic locking](optimistic-locking.md)
 - [Build reports and keep stored totals in sync](reports-and-projections.md)
+- [Store enums with stable IDs](persistent-enums.md)
 - [Classify fields and control serialization](privacy.md)
 
 Test and inspect
