@@ -1,7 +1,9 @@
 """Shared version checks for writes through loaded records."""
 
-from ..database import identifier
+import attrs
 
+from ..database import identifier
+from ..fields import Field
 
 VERSION = "version"
 
@@ -24,3 +26,22 @@ def write_target(model, state, database):
     if (version := version_column(model)) is not None:
         return f"{condition} AND {version} = {placeholder}", (state.key, state.original[VERSION])
     return condition, (state.key,)
+
+
+def configure_version(cls, metadata, enabled):
+    """Install the managed version field when optimistic locking is enabled.
+
+    Example scenario: model_declaration_and_persistence
+    """
+    inherited = getattr(cls, "_record_optimistic_lock", False)
+    if not (enabled or inherited):
+        return ()
+    annotations = dict(vars(cls).get("__annotations__", {}))
+    if VERSION in annotations or VERSION in vars(cls) or (not inherited and hasattr(cls, VERSION)):
+        raise TypeError(f"{cls.__qualname__}.version is managed by Narabi")
+    if not inherited:
+        annotations[VERSION] = int | None
+        cls.__annotations__ = annotations
+        setattr(cls, VERSION, attrs.field(init=False, default=None))
+    metadata[VERSION] = Field(int, nullable=True)
+    return (VERSION,)
