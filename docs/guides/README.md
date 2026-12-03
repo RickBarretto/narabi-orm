@@ -10,6 +10,7 @@ Set up a project
 ----------------
 
 - [Configure databases and profiles](database-configuration.md)
+- [Adopt an existing database](adopt-a-database.md)
 - [Customize table names](table-names.md)
 - [Preview, apply, and roll back migrations](migrations.md)
 
