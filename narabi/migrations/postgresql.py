@@ -193,10 +193,12 @@ async def constraints(database: Database, table: str) -> tuple[_Constraint, ...]
             result.append(_Constraint(name, kind, tuple(fields), check=check))
         elif kind in ("p", "u") and len(fields) == 1:
             result.append(_Constraint(name, kind, tuple(fields)))
-        elif kind == "f" and len(fields) == len(target_fields) == 1 and (on_update, on_delete, match) == ("a", "a", "s"):
+        elif (kind == "f" and len(fields) == len(target_fields) == 1
+                and (on_update, match) == ("a", "s") and on_delete in ("a", "r")):
             if not same_schema or target is None:
                 raise ValueError(f"{location} has a PostgreSQL reference outside the current schema")
-            result.append(_Constraint(name, kind, tuple(fields), Reference(target, target_fields[0])))
+            reference = Reference(target, target_fields[0], "restrict" if on_delete == "r" else None)
+            result.append(_Constraint(name, kind, tuple(fields), reference))
         else:
             raise ValueError(f"{location} has an unsupported PostgreSQL definition")
     return tuple(result)

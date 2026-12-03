@@ -16,8 +16,8 @@ _UNCHANGED = object()
 def _reference(value):
     if value is None:
         return None
-    if not isinstance(value, tuple) or len(value) != 2:
-        raise TypeError("references must be a (table, field) pair")
+    if not isinstance(value, tuple) or len(value) not in (2, 3):
+        raise TypeError("references must be (table, field) or (table, field, on_delete)")
     return Reference(*value)
 
 
@@ -39,7 +39,7 @@ class TableBuilder:
         name: str,
         annotation: object,
         *,
-        references: tuple[str, str] | None = None,
+        references: tuple[str, str] | tuple[str, str, str] | None = None,
         auto_increment: bool = False,
         default: int | None = None,
     ) -> None:
@@ -141,8 +141,9 @@ class TableEditor(TableBuilder):
             self._stored_renames.append((name, to))
 
     def _rename_reference(self, column: Column, old: str, new: str) -> Column:
-        if column.references == Reference(self._name, old):
-            return replace(column, references=Reference(self._name, new))
+        reference = column.references
+        if reference is not None and (reference.table, reference.field) == (self._name, old):
+            return replace(column, references=replace(reference, field=new))
         return column
 
     def change(

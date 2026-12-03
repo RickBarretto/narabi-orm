@@ -29,10 +29,13 @@ def _validate_name(name: str) -> None:
 class Reference:
     table: str
     field: str
+    on_delete: str | None = None
 
     def __post_init__(self) -> None:
         _validate_name(self.table)
         _validate_name(self.field)
+        if self.on_delete not in (None, "restrict"):
+            raise ValueError("Unsupported foreign-key deletion action")
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,6 +79,8 @@ class Column:
             result["default"] = self.default
         if self.references is not None:
             result["references"] = {"table": self.references.table, "field": self.references.field}
+            if self.references.on_delete is not None:
+                result["references"]["on_delete"] = self.references.on_delete
         return result
 
 
