@@ -148,8 +148,8 @@ class DocstringExamplesTests(unittest.TestCase):
                     self.assertTrue(name.isidentifier(), f"Invalid example scenario name {name!r}")
                     scenario = getattr(docstring_examples, name, None)
                     self.assertTrue(
-                        inspect.isfunction(scenario) and scenario.__module__ == docstring_examples.__name__,
-                        f"Define {name} in docstring_examples.py",
+                        inspect.isfunction(scenario),
+                        f"Define or explicitly import {name} in docstring_examples.py",
                     )
                     if name in scenarios:
                         continue

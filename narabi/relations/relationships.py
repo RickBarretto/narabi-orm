@@ -4,8 +4,14 @@ from functools import partial, wraps
 from typing import get_args, get_origin, get_type_hints
 
 from ..database import database_for
-from .references import cached_relationship, field_value, model_namespace, reference_for, require_lazy_loading
-from ..query.relation import Relation, _Association, _LINK, _Through
+from ..query.relation import _LINK, Relation, _Association, _Through
+from .references import (
+    cached_relationship,
+    field_value,
+    model_namespace,
+    reference_for,
+    require_lazy_loading,
+)
 
 
 def relationship_field(model, related):

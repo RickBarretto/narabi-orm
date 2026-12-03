@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from inspect import getattr_static
 from itertools import batched
 
-from .references import ReferenceField, cache_relationship, field_value
 from ..query.relation import Relation, _Through
+from .references import ReferenceField, cache_relationship, field_value
 from .relationships import HasMany
 
 
@@ -39,7 +39,7 @@ class Include:
                 for related in await Relation(self.target, database, membership=(self.link, batch)):
                     groups[field_value(related, self.link)].append(related)
 
-        for record, key in zip(records, keys):
+        for record, key in zip(records, keys, strict=False):
             matches = groups.get(key, ())
             if strict:
                 for match in matches:

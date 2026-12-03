@@ -6,6 +6,8 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+from relation_docstring_examples import relation_queries as relation_queries
+
 from narabi import Database
 from narabi._connections import MissingDriverError, _load_driver, _sqlite_wal_fixed
 from narabi.database import database_for, default_database, identifier, use_database

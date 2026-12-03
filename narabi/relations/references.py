@@ -1,14 +1,13 @@
 """Store reference keys and resolve models when a relationship is used."""
 
+import sys
 from collections.abc import Generator
 from dataclasses import dataclass
-import sys
 from typing import Any, ForwardRef, Generic, TypeVar, get_type_hints
 from weakref import WeakValueDictionary
 
 from ..database import Database, database_for
 from ..fields import Ref, describe
-
 
 T = TypeVar("T")
 K = TypeVar("K")
