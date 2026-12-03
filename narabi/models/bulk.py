@@ -6,6 +6,7 @@ from itertools import chain
 
 from ..database import database_for, identifier
 from .optimistic import VERSION, version_column
+from .enums import bind_enum
 from .soft_delete import DELETED_AT
 from .timestamps import encode_datetime, utc_now
 
@@ -16,7 +17,10 @@ def physical_values(model, fields, database):
         if mapping := model._record_value_fields.get(name):
             values.update(mapping.unpack(value, database.backend))
         else:
-            values[name] = encode_datetime(value, database.backend) if name in model._record_managed_fields else value
+            values[name] = (
+                encode_datetime(value, database.backend) if name in model._record_managed_fields
+                else bind_enum(model, name, value)
+            )
     return values
 
 

@@ -149,7 +149,7 @@ def table_columns(cls, names, metadata, references, overrides):
     for name in names:
         field = metadata[name]
         if not hasattr(field.type, "_value_components"):
-            columns[name] = f"{name}_id" if name in references else name
+            columns[name] = f"{name}_id" if name in references or hasattr(field.type, "_record_enum") else name
             continue
         if any(marker[0] not in (Indexed, Unique, *CLASSIFICATIONS) for marker in field.markers):
             raise TypeError(f"{cls.__qualname__}.{name}: unsupported marker on value field")

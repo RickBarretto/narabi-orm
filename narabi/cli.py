@@ -87,7 +87,8 @@ def _model_schema(project):
     models = tuple(model for model in project.models() if "_record_key" in vars(model))
     if not models:
         raise ValueError("Configure at least one table model")
-    return schema_from_models(*models)
+    previous = run(_replay(project)) if any(model._record_enum_fields for model in models) else None
+    return schema_from_models(*models, previous=previous)
 
 
 @schema_app.command
@@ -194,8 +195,9 @@ def _changes(project, rename, allow_drop_add):
     models = tuple(model for model in project.models() if "_record_key" in vars(model))
     if not models:
         raise ValueError("Configure at least one table model in tool.narabi.models.")
+    previous = run(_replay(project))
     changes = schema_diff(
-        run(_replay(project)), schema_from_models(*models),
+        previous, schema_from_models(*models, previous=previous),
         renames=renames, allow_drop_add=allow_drop_add,
     )
     # Preserve checks and custom indexes declared only in migrations.

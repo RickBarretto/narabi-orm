@@ -46,6 +46,7 @@ class _Transaction:
     undo: list[Callable[[], None]] = field(default_factory=list)
     completion: dict[object, tuple[_Callback | None, _Callback | None]] = field(default_factory=dict)
     rollback_only: bool = False
+    enum_lookups: dict = field(default_factory=dict)
 
     async def finish(self, *, committed):
         errors = []
@@ -418,6 +419,11 @@ class Database:
         if transaction is None:
             async with self.transaction():
                 return await self.execute(sql, params, fetch=fetch)
+        if isinstance(params, (tuple, list)) and params:
+            from .models.enums import EnumBinding, resolve_bindings
+
+            if any(isinstance(param, EnumBinding) for param in params):
+                params = await resolve_bindings(self, params)
         operation = _DriverOperation()
         try:
             result = await operation.wait(self._execute(transaction.connection, sql, params, fetch=fetch))

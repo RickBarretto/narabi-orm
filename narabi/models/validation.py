@@ -66,6 +66,8 @@ def validate(field=None, *, message="Validation failed"):
 def _constraint_error(name, field, value):
     if value is None and (Ref,) in field.markers:
         return FieldError(name, "required", "Reference is required")
+    if hasattr(field.type, "_record_enum") and type(value) is not field.type:
+        return FieldError(name, "type", f"Expected {field.type.__name__}")
     for marker in field.markers:
         kind = marker[0]
         if kind not in (Length, Range):

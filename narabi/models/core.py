@@ -2,6 +2,7 @@
 
 from contextlib import nullcontext
 from copy import deepcopy
+from enum import Enum
 
 import attrs
 
@@ -14,6 +15,7 @@ from ..relations.references import (
     ReferenceField, clear_relationship_cache, field_value, model_fields, register_model,
 )
 from .bulk import bulk_write, physical_values, upsert_columns
+from .enums import declare_enum
 from .lifecycle import configure_lifecycle
 from .optimistic import VERSION, StaleRecordError, version_column, write_target
 from .privacy import redact_fields
@@ -74,6 +76,8 @@ class _Table:
         logical_deletion = self._soft_delete if soft_delete is None else soft_delete
 
         def decorate(cls):
+            if issubclass(cls, Enum):
+                return declare_enum(cls, name or table_name(cls.__name__))
             return _persistent(
                 cls, name, model_fields(cls), timestamps=timestamped, soft_delete=logical_deletion,
                 column_overrides=columns, optimistic_lock=optimistic_lock,
@@ -141,6 +145,11 @@ def _persistent(cls, table, metadata, *, timestamps=False, soft_delete=False,
     cls._record_columns = columns
     cls._record_value_fields = value_fields
     cls._record_references = references
+    cls._record_enum_fields = {
+        name: metadata[name].type for name in names if hasattr(metadata[name].type, "_record_enum")
+    }
+    if key in cls._record_enum_fields:
+        raise TypeError("An enum field cannot be a primary key")
     for name, reference in references.items():
         setattr(cls, name, reference)
     cls._record_table_name = table if table is not None else table_name(cls.__name__)

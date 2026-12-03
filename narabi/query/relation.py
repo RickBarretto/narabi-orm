@@ -8,6 +8,7 @@ import attrs
 
 from ..database import Database, default_database, identifier
 from ..models.optimistic import VERSION, version_column
+from ..models.enums import EnumMappingError, bind_enum, enum_ids
 from ..models.serialization import from_values
 from ..models.timestamps import encode_datetime, utc_now
 from ..relations.references import cached_relationship, clear_relationship_cache, reference_for, require_lazy_loading
@@ -169,6 +170,8 @@ class Relation(Generic[T]):
             if name not in model._record_fields or name == model._record_key or name in managed:
                 raise ValueError(f"Invalid update field: {name!r}")
             if isinstance(value, (Field, _Arithmetic)):
+                if name in model._record_enum_fields:
+                    raise ValueError("Enum assignments require an enum member")
                 if name in model._record_value_fields:
                     raise ValueError("Expression assignments require a scalar target field")
                 assignments.append(f"{self._field(name)} = {compile_assignment(value, self._field, bind)}")
@@ -225,7 +228,7 @@ class Relation(Generic[T]):
         relation = attrs.evolve(self._through(link), membership=(field, keys))
         columns = ", ".join(map(relation._field, (field, *self.model._record_columns)))
         sql, params = relation._select(database, columns)
-        rows = await database.execute(sql, params, fetch=True)
+        rows = await relation._fetch(database, sql, params, (field, *self.model._record_columns))
         return [(key, self.model._record_from_row(row, database)) for key, *row in rows]
 
     def _field_owner(self, path):
@@ -410,13 +413,25 @@ class Relation(Generic[T]):
             return model._record_value_fields[parent].unpack_component(component, value, database.backend)
         if field != VERSION and field in model._record_managed_fields:
             value = encode_datetime(value, database.backend)
-        return value
+        return bind_enum(model, field, value)
 
     def _where_sql(self, database, bind):
         def field_parameter(name, value):
             return self._field_parameter(database, name, value)
 
         def compare_value(path, operator, value):
+            model, name, _ = self._field_owner(path)
+            if name not in model._record_columns:
+                name = next((logical for logical, physical in model._record_columns.items() if physical == name), name)
+            enum = model._record_enum_fields.get(name)
+            if enum is not None:
+                if operator not in ("=", "<>") or isinstance(value, Operand):
+                    raise ValueError("Enum filters require equality or inequality with a member or None")
+                if value is None:
+                    return None
+                parameter = bind(bind_enum(model, name, value, lookup_name=True))
+                lookup = identifier(enum._record_enum.table)
+                return f"{self._field(path)} {operator} (SELECT id FROM {lookup} WHERE name = {parameter})"
             mapping = self._value_columns(path)
             if mapping is None:
                 return None
@@ -499,6 +514,33 @@ class Relation(Generic[T]):
             for record in records:
                 record._record_strict_loading = True
 
+    async def _fetch(self, database, sql, params, paths):
+        codecs = []
+        for index, path in enumerate(paths):
+            if path is None:
+                continue
+            model, field, _ = self._field_owner(path)
+            if field in model._record_enum_fields:
+                codecs.append((index, model, field))
+        if not codecs:
+            return await database.execute(sql, params, fetch=True)
+        async with database._operation():
+            mappings = []
+            for index, model, field in codecs:
+                ids = await enum_ids(database, model, field)
+                mappings.append((index, field, {key: member for member, key in ids.items()}))
+            rows = await database.execute(sql, params, fetch=True)
+            result = []
+            for row in rows:
+                values = list(row)
+                for index, field, members in mappings:
+                    if (key := values[index]) is not None:
+                        if key not in members:
+                            raise EnumMappingError(f"{field}: unknown enum lookup ID {key}")
+                        values[index] = members[key]
+                result.append(values)
+            return result
+
     async def all(self) -> list[T]:
         if self._groups:
             raise ValueError("Use rows() to fetch grouped results")
@@ -510,7 +552,7 @@ class Relation(Generic[T]):
             return list(prefetched)
         database = self.database if self.database is not None else default_database()
         sql, params = self._select(database)
-        rows = await database.execute(sql, params, fetch=True)
+        rows = await self._fetch(database, sql, params, self.model._record_columns)
         records = [self.model._record_from_row(row, database) for row in rows]
         self._mark_strict(records)
         for include in self._includes:
@@ -531,7 +573,7 @@ class Relation(Generic[T]):
             return []
         database = self.database if self.database is not None else default_database()
         sql, params = self._select(database, columns)
-        rows = await database.execute(sql, params, fetch=True)
+        rows = await self._fetch(database, sql, params, paths)
         results = []
         for row in rows:
             values = dict(zip(paths, row))
@@ -554,7 +596,8 @@ class Relation(Generic[T]):
             return []
         database = self.database if self.database is not None else default_database()
         sql, params = self._select(database, columns, aggregate_rows=aggregate_rows)
-        rows = await database.execute(sql, params, fetch=True)
+        paths = (operand._path if isinstance(operand, Field) else None for operand in operands)
+        rows = await self._fetch(database, sql, params, paths)
         return [dict(zip(expressions, row)) for row in rows]
 
     async def first(self) -> T | None:
