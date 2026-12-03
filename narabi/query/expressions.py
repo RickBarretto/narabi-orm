@@ -181,6 +181,28 @@ class _Fields:
 it = _Fields()
 
 
+def _compile_comparison(operand, operator, value, column, bind, field_value, compare_value):
+    """Compile a comparison, giving mapped fields first chance to expand it.
+
+    Example scenario: relation_queries
+    """
+    if isinstance(operand, Field):
+        expanded = compare_value(operand._path, operator, value)
+        if expanded is not None:
+            return expanded
+    left = column(operand)
+    if isinstance(operand, Field) and not isinstance(value, Operand):
+        value = field_value(operand._path, value)
+    if value is None:
+        if operator == "=":
+            return f"{left} IS NULL"
+        if operator == "<>":
+            return f"{left} IS NOT NULL"
+        raise ValueError("Null comparisons require equality or inequality")
+    right = column(value) if isinstance(value, Operand) else bind(value)
+    return f"{left} {operator} {right}"
+
+
 def compile_predicate(
     predicate: Predicate,
     column: Callable[[Operand], str],
@@ -194,21 +216,7 @@ def compile_predicate(
             case Operand():
                 return column(node)
             case _Comparison(operand, operator, value):
-                if isinstance(operand, Field):
-                    expanded = compare_value(operand._path, operator, value)
-                    if expanded is not None:
-                        return expanded
-                left = column(operand)
-                if isinstance(operand, Field) and not isinstance(value, Operand):
-                    value = field_value(operand._path, value)
-                if value is None:
-                    if operator == "=":
-                        return f"{left} IS NULL"
-                    if operator == "<>":
-                        return f"{left} IS NOT NULL"
-                    raise ValueError("Null comparisons require equality or inequality")
-                right = column(value) if isinstance(value, Operand) else bind(value)
-                return f"{left} {operator} {right}"
+                return _compile_comparison(operand, operator, value, column, bind, field_value, compare_value)
             case _Contains(field, text):
                 function = "INSTR" if backend == "sqlite" else "STRPOS"
                 return f"{function}({column(field)}, {bind(text)}) > 0"
