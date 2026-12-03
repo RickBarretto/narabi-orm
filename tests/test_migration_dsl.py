@@ -1,7 +1,9 @@
 from datetime import datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
-from narabi import Indexed, Primary, Unique
+from narabi import Database, Indexed, Primary, Unique
 from narabi.migrations.decorators import migrate, rollback, seed, transform, verify
 from narabi.migrations.dsl import StructuralQuery
 from narabi.migrations.schema import Column, Index, Reference, Schema, Table
@@ -42,6 +44,29 @@ class MigrationDSLTests(unittest.IsolatedAsyncioTestCase):
             Index(("author_id",)),
             Index(("author_id", "subtitle"), name="book_lookup", unique=True),
         ), ("rating >= 0",)))
+
+    async def test_restrict_reference_survives_generation_and_sqlite_inspection(self):
+        from narabi.migrations import diff, generate_migration, sqlite_drift
+
+        query = StructuralQuery(Schema())
+        async with query.create("statuses") as table:
+            table.add("id", Primary[int])
+        async with query.create("articles") as table:
+            table.add("id", Primary[int])
+            table.add("status_id", int, references=("statuses", "id", "restrict"))
+        async with query.table("statuses") as table:
+            table.rename("id", to="key")
+
+        schema = query.schema
+        source = generate_migration(diff(Schema(), schema))
+        self.assertIn("references=('statuses', 'key', 'restrict')", source)
+        self.assertIn('REFERENCES "statuses" ("key") ON DELETE RESTRICT', schema.to_sql("postgresql"))
+        with TemporaryDirectory() as directory:
+            db = Database("sqlite", Path(directory) / "restrict.sqlite3")
+            for sql in schema.to_sql("sqlite").split(";"):
+                if sql.strip():
+                    await db.execute(sql)
+            self.assertEqual(await sqlite_drift(db, schema), ())
 
     async def test_context_does_not_record_partial_table(self):
         query = StructuralQuery(Schema())

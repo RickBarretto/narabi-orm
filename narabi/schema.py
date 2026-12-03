@@ -25,6 +25,15 @@ def _literal(value):
     return str(value)
 
 
+def _reference_sql(table, field, on_delete=None):
+    sql = f"REFERENCES {identifier(table)} ({identifier(field)})"
+    if on_delete == "restrict":
+        return f"{sql} ON DELETE RESTRICT"
+    if on_delete is not None:
+        raise ValueError("Unsupported foreign-key deletion action")
+    return sql
+
+
 def _field_sql(field, dialect):
     name = _name(field)
     kind = field["type"]
@@ -63,7 +72,7 @@ def _field_sql(field, dialect):
         parts.extend(("DEFAULT", _literal(default)))
     if "references" in field:
         target = field["references"]
-        parts.append(f"REFERENCES {identifier(target['table'])} ({identifier(target['field'])})")
+        parts.append(_reference_sql(target["table"], target["field"], target.get("on_delete")))
     return " ".join(parts)
 
 

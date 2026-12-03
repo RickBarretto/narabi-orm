@@ -46,11 +46,10 @@ async def _foreign_keys(database, table):
     )
     references = {}
     for _, sequence, target, source, column, on_update, on_delete, match in rows:
-        if sequence or source in references or column is None or (
-            on_update, on_delete, match
-        ) != ("NO ACTION", "NO ACTION", "NONE"):
+        if (sequence or source in references or column is None or (on_update, match) != ("NO ACTION", "NONE")
+                or on_delete not in ("NO ACTION", "RESTRICT")):
             raise ValueError(f"{table}: unsupported SQLite foreign key")
-        references[source] = Reference(target, column)
+        references[source] = Reference(target, column, "restrict" if on_delete == "RESTRICT" else None)
     return references
 
 

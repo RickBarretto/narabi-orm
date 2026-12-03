@@ -54,7 +54,9 @@ def _annotation(column: Column, *, markers: bool) -> str:
 
 def _reference(column: Column):
     link = column.references
-    return None if link is None else (link.table, link.field)
+    if link is None:
+        return None
+    return (link.table, link.field) if link.on_delete is None else (link.table, link.field, link.on_delete)
 
 
 def _add_column(column: Column) -> str:

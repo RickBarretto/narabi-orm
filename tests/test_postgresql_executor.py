@@ -79,7 +79,7 @@ class PostgreSQLExecutorTests(unittest.IsolatedAsyncioTestCase):
             after=Table("authors", (Column("id", "text", primary=True),)),
             name="authors", origins=(("id", "id"),), renames=(),
         )
-        link = Reference("authors", "id")
+        link = Reference("authors", "id", "restrict")
         source = SimpleNamespace(
             before=Table("books", (Column("author_id", "integer", references=link),)),
             after=Table("books", (Column("author_key", "text", references=link),)),
@@ -87,7 +87,7 @@ class PostgreSQLExecutorTests(unittest.IsolatedAsyncioTestCase):
         )
         # The incoming constraint query for books has no matching rows.
         self.database.execute.side_effect = [
-            [("books", "author_id", "books_author_id_fkey", "id")], None, None, [], None, None, None,
+            [("books", "author_id", "books_author_id_fkey", "id", "r")], None, None, [], None, None, None,
         ]
         await apply_postgresql_edit(self.database, target, deferred=deferred)
         await apply_postgresql_edit(self.database, source, deferred=deferred)
@@ -95,7 +95,7 @@ class PostgreSQLExecutorTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('ALTER TABLE "books" DROP CONSTRAINT "books_author_id_fkey"', self.statements())
         self.assertEqual(
             self.statements()[-1],
-            'ALTER TABLE "books" ADD FOREIGN KEY ("author_key") REFERENCES "authors" ("id")',
+            'ALTER TABLE "books" ADD FOREIGN KEY ("author_key") REFERENCES "authors" ("id") ON DELETE RESTRICT',
         )
 
     async def test_new_identity_starts_above_existing_ids(self):

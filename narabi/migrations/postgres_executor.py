@@ -4,7 +4,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 
 from ..database import identifier
-from ..schema import _field_sql
+from ..schema import _field_sql, _reference_sql
 from .diff import _indexes
 from .errors import MigrationError
 from .postgresql import constraints, normalize_check
@@ -24,7 +24,7 @@ async def finish_postgresql_edits(database, deferred):
         reference = key.reference
         await database.execute(
             f"ALTER TABLE {identifier(key.table)} ADD FOREIGN KEY ({identifier(key.column)}) "
-            f"REFERENCES {identifier(reference.table)} ({identifier(reference.field)})"
+            + _reference_sql(reference.table, reference.field, reference.on_delete)
         )
     deferred.clear()
 
@@ -89,7 +89,7 @@ async def _defer_incoming(database, table, columns, deferred):
         return
     rows = await database.execute(
         """
-        SELECT source.relname, source_col.attname, c.conname, target_col.attname
+        SELECT source.relname, source_col.attname, c.conname, target_col.attname, c.confdeltype
         FROM pg_catalog.pg_constraint AS c
         JOIN pg_catalog.pg_class AS source ON source.oid = c.conrelid
         JOIN pg_catalog.pg_class AS target ON target.oid = c.confrelid
@@ -106,11 +106,12 @@ async def _defer_incoming(database, table, columns, deferred):
         """,
         (table,), fetch=True,
     )
-    for source, column, constraint, referenced in rows:
+    for source, column, constraint, referenced, on_delete in rows:
         if columns is not None and referenced not in columns:
             continue
         await database.execute(f"ALTER TABLE {identifier(source)} DROP CONSTRAINT {identifier(constraint)}")
-        deferred.append(_ForeignKey(source, column, Reference(table, referenced)))
+        reference = Reference(table, referenced, "restrict" if on_delete == "r" else None)
+        deferred.append(_ForeignKey(source, column, reference))
 
 
 async def _alter_column(database, table, previous: Column, current: Column):
