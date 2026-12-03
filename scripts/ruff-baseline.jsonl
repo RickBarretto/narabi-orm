@@ -35,7 +35,6 @@
 ["narabi/migrations/diff.py", "C901", "`diff` is too complex", "d1d9a42aed9ad9a3", 11]
 ["narabi/migrations/diff.py", "I001", "Import block is un-sorted or un-formatted", "54ee99c991319a24", 0]
 ["narabi/migrations/dsl.py", "I001", "Import block is un-sorted or un-formatted", "d8730919f513173d", 0]
-["narabi/migrations/executor.py", "I001", "Import block is un-sorted or un-formatted", "29cc63d5b286af43", 0]
 ["narabi/migrations/generate.py", "I001", "Import block is un-sorted or un-formatted", "31876d10f33c2f5d", 0]
 ["narabi/migrations/historical.py", "B905", "`zip()` without an explicit `strict=` parameter", "bc688ce3fd3986da", 0]
 ["narabi/migrations/historical.py", "I001", "Import block is un-sorted or un-formatted", "3e26abee5c6f01d3", 0]
