@@ -1,0 +1,122 @@
+"""Render usable Narabi models from supported live catalog tables."""
+
+from collections import Counter
+import keyword
+import re
+
+from .catalog import CatalogTable
+
+
+_RESERVED_FIELDS = {
+    "bool", "datetime", "float", "int", "str",
+    "all", "avg", "bulk_insert", "bulk_upsert", "changed", "changes", "count", "create", "delete",
+    "destroy", "discard_changes", "exists", "find", "find_by", "from_dict", "from_record",
+    "order_by", "persisted", "refresh", "require", "restore", "save", "select", "sum",
+    "to_dict", "to_json", "update", "validate", "where", "with_deleted",
+}
+
+
+def _available(name, used):
+    base = name
+    number = 2
+    while name in used or keyword.iskeyword(name):
+        name = f"{base}_{number}"
+        number += 1
+    used.add(name)
+    return name
+
+
+def _class_name(name, used):
+    words = re.findall(r"[A-Za-z0-9]+", name)
+    base = "".join(word[0].upper() + word[1:] for word in words)
+    if not base or base[0].isdigit():
+        base = f"Table{base}"
+    return _available(base, used)
+
+
+def _field_name(name, used):
+    base = re.sub(r"[^A-Za-z0-9_]+", "_", name).strip("_").lower()
+    if not base or base[0].isdigit():
+        base = f"column_{base}"
+    return _available(base, used)
+
+
+def _unsupported(table):
+    if table.unsupported:
+        return "unsupported table kind"
+    if len(table.primary) != 1:
+        return "requires a single-column primary key"
+    for column in table.columns:
+        if column.kind is None:
+            return f"unsupported type for column {column.name!r}"
+        if column.name == table.primary[0] and column.nullable:
+            return f"nullable primary key {column.name!r}"
+        if column.generated or (column.automatic and (column.kind != "int" or table.primary != (column.name,))):
+            return f"unsupported generated column {column.name!r}"
+    return None
+
+
+def render_models(catalog):
+    """Return Python source and human-readable diagnostics."""
+    warnings = []
+    tables: dict[str, CatalogTable] = {}
+    for table in sorted(catalog, key=lambda item: item.name):
+        if reason := _unsupported(table):
+            warnings.append(f"Skipped {table.name!r}: {reason}")
+        else:
+            tables[table.name] = table
+    if not tables:
+        return "", warnings
+
+    used = {"Increment", "Primary", "Ref", "Unique", "table", "datetime"}
+    class_names = {name: _class_name(name, used) for name in tables}
+    imports = {"Primary", "table"}
+    models = []
+    datetime_used = False
+    for name, table in tables.items():
+        columns = []
+        overrides = {}
+        field_names = set(_RESERVED_FIELDS)
+        references = {source: (target, key) for source, target, key in table.references}
+        reference_counts = Counter(source for source, _, _ in table.references)
+        for note in table.notes:
+            warnings.append(f"{name!r}: {note}")
+        for column in table.columns:
+            field = _field_name(column.name, field_names)
+            annotation = column.kind
+            assert annotation is not None
+            physical = field
+            if column.name in references:
+                target, key = references[column.name]
+                related = tables.get(target)
+                if (related is not None and (key is None or related.primary == (key,))
+                        and reference_counts[column.name] == 1 and column.name not in table.primary):
+                    annotation = f"Ref[{class_names[target]}]"
+                    imports.add("Ref")
+                    physical += "_id"
+                else:
+                    warnings.append(f"{name!r}.{column.name!r}: foreign key stays as a scalar field")
+            datetime_used |= annotation == "datetime"
+            if column.nullable:
+                annotation += " | None"
+            if column.name in table.unique and column.name not in table.primary:
+                annotation = f"Unique[{annotation}]"
+                imports.add("Unique")
+            if column.name in table.primary:
+                annotation = f"Primary[{annotation}]"
+            if column.automatic:
+                annotation += " = Increment()"
+                imports.add("Increment")
+            elif column.default:
+                warnings.append(f"{name!r}.{column.name!r}: supply a value explicitly; server default stays in the database")
+            if physical != column.name:
+                overrides[field] = column.name
+            columns.append(f"    {field}: {annotation}")
+        mapping = f", columns={overrides!r}" if overrides else ""
+        models.append("\n".join([f"@table(name={name!r}{mapping})", f"class {class_names[name]}:", *columns]))
+
+    lines = ["from __future__ import annotations", ""]
+    if datetime_used:
+        lines.extend(("from datetime import datetime", ""))
+    lines.append(f"from narabi import {', '.join(sorted(imports))}")
+    return "\n".join(lines) + "\n\n\n" + "\n\n\n".join(models) + "\n", warnings

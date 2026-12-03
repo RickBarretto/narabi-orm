@@ -116,6 +116,54 @@ def load_schema(path: Path, *, database_config: Path | None = None, profile: str
     run(load_snapshot(project.database(), path, project.migrations()))
 
 
+@schema_app.command
+def infer(
+    *, output: Path | None = None, force: bool = False,
+    database_config: Path | None = None, profile: str | None = None,
+):
+    """Generate Python models from the configured live database."""
+    from .migrations.catalog import inspect_catalog
+    from .migrations.infer import render_models
+
+    if force and output is None:
+        raise ValueError("--force requires --output")
+    database = _selected_project(database_config, profile).database()
+    source, warnings = render_models(run(inspect_catalog(database)))
+    for warning in warnings:
+        print(f"Warning: {warning}", file=sys.stderr)
+    if not source:
+        raise ValueError("No supported tables were found")
+    if output is None:
+        sys.stdout.write(source)
+    else:
+        _write_inferred_models(output, source, database, force=force)
+
+
+def _write_inferred_models(output, source, database, *, force):
+    from tempfile import NamedTemporaryFile
+
+    if database.backend == "sqlite":
+        path = Path(database.database).resolve()
+        protected = (path, *(path.with_name(path.name + suffix) for suffix in ("-wal", "-shm", "-journal")))
+        if any(
+            output.resolve() == candidate or (output.exists() and candidate.exists() and output.samefile(candidate))
+            for candidate in protected
+        ):
+            raise ValueError("Output cannot replace the inspected SQLite database or its journal files")
+    if not force:
+        with output.open("x", encoding="utf-8") as file:
+            file.write(source)
+        return
+    with NamedTemporaryFile("w", dir=output.parent, encoding="utf-8", delete=False) as file:
+        temporary = Path(file.name)
+        try:
+            file.write(source)
+            file.close()
+            temporary.replace(output)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
 @app.command
 def stubs(module: str):
     """Print a typing stub for an importable model module."""
