@@ -268,7 +268,7 @@ a dependent SQL check before and after a rename or removal.
 Structural steps should produce the same declarations on every run. Offline
 replay executes those steps and skips data transformations, seeds, verification,
 and rollback handlers. Only import migration modules you trust. See the
-[library example](../examples/domain/library_lending/README.md) for a runnable
+[library example](https://github.com/RickBarretto/narabi-orm/blob/main/examples/domain/library_lending/README.md) for a runnable
 preview.
 
 
@@ -406,17 +406,17 @@ rollback removes the affected history entries so the files can be applied again.
 Run the examples
 ----------------
 
-See the [examples index](../examples/README.md) for a runnable demo of each
+See the [examples index](https://github.com/RickBarretto/narabi-orm/blob/main/examples/README.md) for a runnable demo of each
 feature. The domain examples below each have their own `pyproject.toml`
 and setup instructions.
 
 | Example                                                                | What it demonstrates                                                                 |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| [Supplier order import](../examples/domain/order_import/README.md)     | Nested records, validation, JSON, and a field-change hook without a database.        |
-| [Library lending](../examples/domain/library_lending/README.md)        | SQLite and PostgreSQL migrations, eager loading, automatic timestamps, and rollback. |
-| [Maintenance ticket API](../examples/domain/maintenance_api/README.md) | FastAPI, SQLite, soft deletion, and after-commit logging.                            |
+| [Supplier order import](https://github.com/RickBarretto/narabi-orm/blob/main/examples/domain/order_import/README.md)     | Nested records, validation, JSON, and a field-change hook without a database.        |
+| [Library lending](https://github.com/RickBarretto/narabi-orm/blob/main/examples/domain/library_lending/README.md)        | SQLite and PostgreSQL migrations, eager loading, automatic timestamps, and rollback. |
+| [Maintenance ticket API](https://github.com/RickBarretto/narabi-orm/blob/main/examples/domain/maintenance_api/README.md) | FastAPI, SQLite, soft deletion, and after-commit logging.                            |
 
-The [TOML schema quickstart](../examples/toml_schema/app.py) is a repository
+The [TOML schema quickstart](https://github.com/RickBarretto/narabi-orm/blob/main/examples/toml_schema/app.py) is a repository
 example. Run these commands from a Narabi checkout.
 
 ~~~~ sh
@@ -444,7 +444,7 @@ configuration, preferring `narabi.toml` when both files are present there. Pass
 a path in Python or use `--database-config` on database commands to select it
 explicitly. Record operations without a database argument use the same lookup.
 
-The checkout's [narabi.toml](../narabi.toml) defaults to `[profiles.dev]`,
+The checkout's [narabi.toml](https://github.com/RickBarretto/narabi-orm/blob/main/narabi.toml) defaults to `[profiles.dev]`,
 which uses a local SQLite file. To use `[profiles.prod]`, run
 `uv add 'narabi-orm[postgres]'` (include other extras you use in the same
 command), set `DATABASE_URL` to your PostgreSQL connection string, and set
@@ -463,7 +463,7 @@ url_env = "DATABASE_URL"
 ~~~~
 
 The
-[PostgreSQL library demo](../examples/domain/library_lending/README.md#run-against-postgresql)
+[PostgreSQL library demo](https://github.com/RickBarretto/narabi-orm/blob/main/examples/domain/library_lending/README.md#run-against-postgresql)
 uses `DATABASE_URL` to connect, apply migrations, and save and load an author.
 
 In Python, pass `db=Database("sqlite", "my.sqlite3")` to record operations, or
@@ -731,7 +731,7 @@ database's placeholders (`?` for SQLite and `%s` for PostgreSQL).
 Change a schema
 ---------------
 
-Edit [schema.toml](../examples/toml_schema/schema.toml) to describe a fresh
+Edit [schema.toml](https://github.com/RickBarretto/narabi-orm/blob/main/examples/toml_schema/schema.toml) to describe a fresh
 database. The schema command prints SQL for review. Apply changes to existing
 databases with handwritten SQL migrations and your database's own tools.
 
@@ -740,7 +740,7 @@ Use with FastAPI
 ----------------
 
 See the
-[FastAPI integration guide](../examples/domain/maintenance_api/README.md) for
+[FastAPI integration guide](https://github.com/RickBarretto/narabi-orm/blob/main/examples/domain/maintenance_api/README.md) for
 setup and a complete example.
 
 
@@ -753,13 +753,13 @@ Request the `narabi_db` fixture for a fresh SQLite database per test and apply
 the schema needed by the test.
 
 To run Narabi’s own suite from a checkout, see
-[Contributing](../CONTRIBUTING.md#set-up-the-checkout).
+[Contributing](https://github.com/RickBarretto/narabi-orm/blob/main/CONTRIBUTING.md#set-up-the-checkout).
 
 
 License
 -------
 
-Narabi is distributed under the [BSD 3-Clause License](../LICENSE).
+Narabi is distributed under the [BSD 3-Clause License](https://github.com/RickBarretto/narabi-orm/blob/main/LICENSE).
 
 
 Python API at a glance
