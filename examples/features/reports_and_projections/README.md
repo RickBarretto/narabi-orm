@@ -13,3 +13,5 @@ uv run --no-sync python -m examples.features.reports_and_projections.app
 The demo applies a migration to a temporary database. It prints typed order
 lines and grouped totals. An aborted write leaves customer 42's summary at
 two orders and 2,000 cents.
+
+See the [reporting guide](../../../docs/guides/reports-and-projections.md).
