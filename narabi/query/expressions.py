@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from decimal import Decimal
 
 
 class Predicate:
@@ -53,8 +54,49 @@ class Operand(Predicate):
         return _Comparison(self, "<>", None)
 
 
+class _ArithmeticOperand:
+    def __add__(self, other: object) -> "_Arithmetic":
+        return _Arithmetic(self, "+", other)
+
+    def __radd__(self, other: object) -> "_Arithmetic":
+        return _Arithmetic(other, "+", self)
+
+    def __sub__(self, other: object) -> "_Arithmetic":
+        return _Arithmetic(self, "-", other)
+
+    def __rsub__(self, other: object) -> "_Arithmetic":
+        return _Arithmetic(other, "-", self)
+
+    def __mul__(self, other: object) -> "_Arithmetic":
+        return _Arithmetic(self, "*", other)
+
+    def __rmul__(self, other: object) -> "_Arithmetic":
+        return _Arithmetic(other, "*", self)
+
+
+@dataclass(frozen=True)
+class _Arithmetic(_ArithmeticOperand):
+    left: object
+    operator: str
+    right: object
+
+
+def compile_assignment(value, column, bind):
+    if isinstance(value, Field):
+        return column(value._path)
+    if isinstance(value, _Arithmetic):
+        if value.operator not in ("+", "-", "*"):
+            raise ValueError("Unsupported assignment operator")
+        left = compile_assignment(value.left, column, bind)
+        right = compile_assignment(value.right, column, bind)
+        return f"({left} {value.operator} {right})"
+    if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool):
+        return bind(value)
+    raise TypeError("Arithmetic assignments require scalar fields or numeric literals")
+
+
 @dataclass(frozen=True, eq=False)
-class Field(Operand):
+class Field(Operand, _ArithmeticOperand):
     _path: str
 
     def __getattr__(self, name: str) -> "Field":
