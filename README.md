@@ -72,7 +72,7 @@ models.CustomerContact.email: Personal
 models.CustomerContact.access_token: Private, Sensitive
 ~~~~
 
-See [Privacy and serialization](docs/guides.md#privacy-and-serialization).
+See [Privacy and serialization](docs/guides/privacy.md#privacy-and-serialization).
 
 
 From a model to a running app
@@ -80,11 +80,11 @@ From a model to a running app
 
  -  Generate an editable Python migration, review the changes, and apply it.
     Render SQL offline or load a versioned schema snapshot.
-    [Migration workflows](docs/guides.md#migrations-and-recovery)
+    [Migration workflows](docs/guides/migrations.md#migrations-and-recovery)
  -  Compose queries, load associations, and inspect SQL and query plans.
     [API reference](docs/reference.md)
  -  Try a write in `narabi console --sandbox` and see it in the next cell. Exit
-    to roll it back. [Console guide](docs/guides.md#console)
+    to roll it back. [Console guide](docs/guides/console.md#console)
  -  Use the same models in a [FastAPI app](docs/fastapi.md) or a
     [Flask app](docs/flask.md).
 

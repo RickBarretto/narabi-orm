@@ -52,7 +52,7 @@ models.CustomerContact.access_token: Private, Sensitive
 ~~~~
 
 The inventory reads declarations from configured modules. See
-[Privacy and serialization](../guides.md#privacy-and-serialization) for direct
+[Privacy and serialization](../guides/privacy.md#privacy-and-serialization) for direct
 access, logging, and other serialization options.
 
    - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -

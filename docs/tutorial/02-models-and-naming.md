@@ -45,7 +45,7 @@ The preview reads declarations and prints SQL. It leaves the database untouched.
 With inflection disabled or no Narabi configuration, bare `@table` uses the
 lowercase class name, so `BookCategory` maps to `bookcategory`. For an existing
 schema, `@table(name="catalog_items")` takes precedence over either convention.
-See [Customize table names](../guides.md#customize-table-names) to add your own
+See [Customize table names](../guides/table-names.md#customize-table-names) to add your own
 rules.
 
    - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -

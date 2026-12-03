@@ -107,7 +107,7 @@ keep their behavior. Use `@table` for new persistent models.
 
 In scaffolded projects, bare `@table` infers names through
 `table_inflection = true`. See [Model naming](tutorial/02-models-and-naming.md)
-for defaults and [Customize table names](guides.md#customize-table-names)
+for defaults and [Customize table names](guides/table-names.md#customize-table-names)
 for overrides.
 
 
@@ -862,7 +862,7 @@ Commands that select a database accept `--database-config PATH` and
 command. Configuration supports `models`, `migrations`, `migration_baseline`,
 `seed`, `table_inflection`, and `inflections`. Database keys are `backend`,
 `path`, `url_env`, and `pool`. Named `profiles` override database settings.
-See [Configure a database](guides.md#configure-a-database).
+See [Configure a database](guides/database-configuration.md#configure-a-database).
 
    - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
