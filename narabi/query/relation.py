@@ -8,9 +8,12 @@ import attrs
 
 from ..database import Database, default_database, identifier
 from ..models.serialization import from_values
-from ..models.timestamps import encode_datetime
+from ..models.timestamps import encode_datetime, utc_now
 from ..relations.references import cached_relationship, clear_relationship_cache, reference_for, require_lazy_loading
-from .expressions import Aggregate, Descending, Field, Operand, Predicate, _as_field, compile_predicate
+from .expressions import (
+    Aggregate, Descending, Field, Operand, Predicate,
+    _Arithmetic, _as_field, compile_assignment, compile_predicate,
+)
 from .scopes import Scope
 
 if TYPE_CHECKING:
@@ -135,6 +138,51 @@ class Relation(Generic[T]):
         result = await self.model.create(db=self.database, **{alias: association.key, **values})
         clear_relationship_cache(association.parent)
         return result
+
+    async def update(self, **values: object) -> int:
+        """Update matching rows in one statement and return the affected count."""
+        from ..models.bulk import physical_values
+
+        if (
+            self._association is not None or self._joins or self._groups or self._having
+            or self.ordering is not None or self.maximum is not None or self.offset
+            or self._includes or self._strict_loading or self._membership is not None
+        ):
+            raise ValueError("Relation.update() requires a filtered table relation without query modifiers")
+        if not (self.filters or self.expressions):
+            raise ValueError("Relation.update() requires an explicit filter")
+        if not values:
+            raise ValueError("Relation.update() requires at least one assignment")
+
+        database = self.database if self.database is not None else default_database()
+        params = []
+
+        def bind(value):
+            params.append(value)
+            return database.placeholder
+
+        assignments = []
+        model = self.model
+        managed = model._record_managed_fields
+        for name, value in values.items():
+            if name not in model._record_fields or name == model._record_key or name in managed:
+                raise ValueError(f"Invalid update field: {name!r}")
+            if isinstance(value, (Field, _Arithmetic)):
+                if name in model._record_value_fields:
+                    raise ValueError("Expression assignments require a scalar target field")
+                assignments.append(f"{self._field(name)} = {compile_assignment(value, self._field, bind)}")
+            else:
+                if isinstance(value, (Predicate, Descending)):
+                    raise TypeError("Expected a literal or an assignment expression")
+                fields = physical_values(model, {name: self._field_value(name, value)}, database)
+                assignments.extend(f"{self._field(path)} = {bind(bound)}" for path, bound in fields.items())
+        if "updated_at" in managed:
+            timestamp = bind(encode_datetime(utc_now(), database.backend))
+            assignments.append(f"{self._field('updated_at')} = {timestamp}")
+
+        where = self._where_sql(database, bind)
+        sql = f"UPDATE {model._record_table} SET {', '.join(assignments)}{where}"
+        return await database.execute(sql, params)
 
     def __getattr__(self, name: str) -> Any:
         model = object.__getattribute__(self, "model")
