@@ -46,11 +46,10 @@ async def add_lookup(query):
 
 @transform
 async def backfill_status(query):
-    ids = {row["value"]: row["id"] for row in await query.statuses.all()}
-    for article in await query.articles.all():
-        if article["status"] not in ids:
-            raise ValueError(f"No status mapping for article {article['id']}")
-        await query.articles.where(id=article["id"]).update(status_id=ids[article["status"]])
+    for status in await query.statuses:
+        await query.articles.where(status=status["value"]).update(status_id=status["id"])
+    if await query.articles.where(status_id=None).exists:
+        raise ValueError("Unmapped article status")
 
 @migrate
 async def finalize_status(query):
