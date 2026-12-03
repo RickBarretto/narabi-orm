@@ -1,4 +1,4 @@
-from asyncio import Lock, Task, current_task
+from asyncio import CancelledError, Lock, Task, current_task, ensure_future, shield
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -14,6 +14,28 @@ def identifier(name):
 
 
 _Callback = Callable[[], Awaitable[None]]
+
+
+class _DriverOperation:
+    """Wait for a driver operation even when its caller is cancelled."""
+
+    cancelled: CancelledError | None = None
+
+    async def wait(self, awaitable):
+        operation = ensure_future(awaitable)
+        while not operation.done():
+            try:
+                await shield(operation)
+            except CancelledError as error:
+                if not operation.cancelled():
+                    self.cancelled = error
+            except Exception:
+                break
+        return operation.result()
+
+    def check(self):
+        if self.cancelled is not None:
+            raise self.cancelled
 
 
 @dataclass
@@ -94,8 +116,11 @@ async def _sqlite_connection(target, *, migration):
 @asynccontextmanager
 async def _postgresql_connection(target, *, migration):
     driver = _load_driver("psycopg", "postgres")
-    async with await driver.AsyncConnection.connect(target) as connection:
+    connection = await driver.AsyncConnection.connect(target)
+    try:
         yield connection
+    finally:
+        await connection.close()
 
 
 _CONNECTIONS = {"sqlite": _sqlite_connection, "postgresql": _postgresql_connection}
@@ -155,11 +180,26 @@ class Database:
         if self._pool_enabled:
             if self._pool is None:
                 raise RuntimeError("Open the PostgreSQL pool before using the database")
-            manager = self._pool.connection()
+            pool = self._pool
+            connection = await pool.getconn()
+            try:
+                yield connection
+            finally:
+                await pool.putconn(connection)
         else:
-            manager = _CONNECTIONS[self.backend](self.database, migration=migration)
-        async with manager as connection:
+            async with _CONNECTIONS[self.backend](self.database, migration=migration) as connection:
+                yield connection
+
+    @asynccontextmanager
+    async def _checkout(self, manager):
+        operation = _DriverOperation()
+        connection = await operation.wait(manager.__aenter__())
+        try:
+            operation.check()
             yield connection
+        finally:
+            await operation.wait(manager.__aexit__(None, None, None))
+        operation.check()
 
     @asynccontextmanager
     async def transaction(self, *, _migration=False):
@@ -173,31 +213,47 @@ class Database:
                 yield self
             return
         transaction = None
-        committed = False
+        committed = None
         try:
             connection_context = self._connect(migration=True) if _migration else self._connect()
-            async with connection_context as connection:
+            async with self._checkout(connection_context) as connection:
                 transaction = _Transaction(self, connection, current_task())
                 token = self._active.set(transaction)
                 contextual_token = _contextual_transaction.set(transaction)
+                operation = _DriverOperation()
+                committing = False
                 try:
                     yield self
                     if transaction.rollback_only:
-                        raise RuntimeError("Transaction cannot commit after a savepoint failure")
-                    await connection.commit()
+                        raise RuntimeError("Transaction is marked rollback-only")
+                    committing = True
+                    await operation.wait(connection.commit())
                     committed = True
-                except BaseException:
-                    try:
-                        await connection.rollback()
-                    finally:
+                except BaseException as failure:
+                    unknown = committing and self.backend == "postgresql" and connection.closed
+                    if unknown:
+                        failure.add_note("The database commit outcome is unknown")
+                    else:
+                        try:
+                            await operation.wait(connection.rollback())
+                        except BaseException as cleanup_error:
+                            failure.add_note(f"Transaction rollback failed: {cleanup_error!r}")
+                            try:
+                                await operation.wait(connection.close())
+                            except BaseException as close_error:
+                                failure.add_note(f"Connection close failed: {close_error!r}")
+                                raise failure from close_error
+                        committed = False
                         for restore in reversed(transaction.undo):
                             restore()
+                        operation.check()
                     raise
                 finally:
                     _contextual_transaction.reset(contextual_token)
                     self._active.reset(token)
+                operation.check()
         except BaseException as failure:
-            if transaction is not None:
+            if committed is not None:
                 try:
                     await transaction.finish(committed=committed)
                 except Exception as callback_error:
@@ -210,8 +266,9 @@ class Database:
     async def _savepoint(self, parent):
         name = f"narabi_{uuid4().hex}"
         child = _Transaction(self, parent.connection, parent.owner)
+        operation = _DriverOperation()
         try:
-            await self.execute(f"SAVEPOINT {name}")
+            await operation.wait(self._execute(parent.connection, f"SAVEPOINT {name}"))
         except BaseException:
             parent.rollback_only = True
             raise
@@ -219,31 +276,42 @@ class Database:
         contextual_token = _contextual_transaction.set(child)
         try:
             try:
+                operation.check()
                 yield
                 if child.rollback_only:
-                    raise RuntimeError("Transaction cannot commit after a savepoint failure")
-                await self.execute(f"RELEASE SAVEPOINT {name}")
+                    raise RuntimeError("Transaction is marked rollback-only")
+                await operation.wait(self._execute(parent.connection, f"RELEASE SAVEPOINT {name}"))
             finally:
                 _contextual_transaction.reset(contextual_token)
                 self._active.reset(token)
         except BaseException as failure:
             try:
-                await self.execute(f"ROLLBACK TO SAVEPOINT {name}")
-                await self.execute(f"RELEASE SAVEPOINT {name}")
+                await operation.wait(self._execute(parent.connection, f"ROLLBACK TO SAVEPOINT {name}"))
+                await operation.wait(self._execute(parent.connection, f"RELEASE SAVEPOINT {name}"))
             except BaseException as cleanup_error:
                 parent.rollback_only = True
                 failure.add_note(f"Savepoint cleanup failed: {cleanup_error!r}")
+                self._merge_savepoint(parent, child)
+                raise failure from cleanup_error
             for restore in reversed(child.undo):
                 restore()
             try:
                 await child.finish(committed=False)
             except Exception as callback_error:
                 failure.add_note(f"Transaction completion hook failed: {callback_error!r}")
+            operation.check()
             raise
         else:
-            parent.undo.extend(child.undo)
-            for key, callbacks in child.completion.items():
-                parent.completion.setdefault(key, callbacks)
+            self._merge_savepoint(parent, child)
+            if operation.cancelled is not None:
+                parent.rollback_only = True
+                operation.check()
+
+    @staticmethod
+    def _merge_savepoint(parent, child):
+        parent.undo.extend(child.undo)
+        for key, callbacks in child.completion.items():
+            parent.completion.setdefault(key, callbacks)
 
     @asynccontextmanager
     async def _operation(self):
@@ -270,7 +338,18 @@ class Database:
         if transaction is None:
             async with self.transaction():
                 return await self.execute(sql, params, fetch=fetch)
-        async with transaction.connection.cursor() as cursor:
+        operation = _DriverOperation()
+        try:
+            result = await operation.wait(self._execute(transaction.connection, sql, params, fetch=fetch))
+        finally:
+            if operation.cancelled is not None:
+                transaction.rollback_only = True
+                operation.check()
+        return result
+
+    @staticmethod
+    async def _execute(connection, sql, params=(), *, fetch=False):
+        async with connection.cursor() as cursor:
             if params:
                 binding = _NamedSQLParameters(params) if isinstance(params, dict) else _SQLParameters(params)
                 await cursor.execute(sql, binding)

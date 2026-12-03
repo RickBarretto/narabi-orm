@@ -154,3 +154,157 @@ class TransactionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await Entry.find(1), parent)
 
         self.assertEqual(await Entry.find(1, db=self.contextual), parent)
+
+
+class CancellationTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.db, self.connection_type = await self.database()
+        await self.db.execute("CREATE TABLE entries (id INTEGER PRIMARY KEY, label TEXT)")
+        self.events = []
+        events = self.events
+
+        @table(name="entries")
+        class TrackedEntry:
+            id: Primary[int]
+            label: str
+
+            @after.commit
+            def committed(self):
+                events.append(("commit", self.persisted))
+
+            @after.rollback
+            def rolled_back(self):
+                events.append(("rollback", self.persisted))
+
+        self.model = TrackedEntry
+        self.entry = TrackedEntry(1, "tracked")
+
+    async def database(self):
+        from aiosqlite import Connection
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        return Database("sqlite", Path(directory.name) / "cancellation.db"), Connection
+
+    async def cancel_at(self, target, name, write, *, matches=lambda args: True):
+        reached = asyncio.Event()
+        resume = asyncio.Event()
+        original = getattr(target, name)
+
+        async def gated(*args, **kwargs):
+            if matches(args):
+                reached.set()
+                await resume.wait()
+            return await original(*args, **kwargs)
+
+        with patch.object(target, name, gated):
+            task = asyncio.create_task(write())
+            try:
+                await asyncio.wait_for(reached.wait(), 5)
+                for _ in range(2):
+                    task.cancel()
+                    await asyncio.sleep(0)
+                    self.assertFalse(task.done())
+            finally:
+                resume.set()
+                result, = await asyncio.gather(task, return_exceptions=True)
+        return result
+
+    async def test_cancellation_during_commit_keeps_committed_state(self):
+        async def write():
+            async with self.db.transaction():
+                await self.entry.save()
+
+        result = await self.cancel_at(self.connection_type, "commit", write)
+        self.assertIsInstance(result, asyncio.CancelledError)
+        self.assertTrue(self.entry.persisted)
+        self.assertEqual(self.events, [("commit", True)])
+        self.assertIsNotNone(await self.model.find(1, db=self.db))
+
+    async def test_cancellation_during_rollback_restores_state(self):
+        async def write():
+            async with self.db.transaction():
+                await self.entry.save()
+                raise ValueError("rollback")
+
+        result = await self.cancel_at(self.connection_type, "rollback", write)
+        self.assertIsInstance(result, asyncio.CancelledError)
+        self.assertFalse(self.entry.persisted)
+        self.assertEqual(self.events, [("rollback", False)])
+        self.assertIsNone(await self.model.find(1, db=self.db))
+
+    async def test_caught_statement_cancellation_prevents_commit(self):
+        async def write():
+            async with self.db.transaction():
+                await self.entry.save()
+                with self.assertRaises(asyncio.CancelledError):
+                    await self.db.execute("UPDATE entries SET label = 'cancelled'")
+
+        result = await self.cancel_at(
+            self.db, "_execute", write, matches=lambda args: args[1].startswith("UPDATE"),
+        )
+        self.assertIsInstance(result, RuntimeError)
+        self.assertFalse(self.entry.persisted)
+        self.assertEqual(self.events, [("rollback", False)])
+        self.assertIsNone(await self.model.find(1, db=self.db))
+
+    async def test_caught_savepoint_release_cancellation_prevents_commit(self):
+        async def write():
+            async with self.db.transaction():
+                with self.assertRaises(asyncio.CancelledError):
+                    async with self.db.transaction():
+                        await self.entry.save()
+
+        result = await self.cancel_at(
+            self.db, "_execute", write,
+            matches=lambda args: args[1].startswith("RELEASE SAVEPOINT"),
+        )
+        self.assertIsInstance(result, RuntimeError)
+        self.assertFalse(self.entry.persisted)
+        self.assertEqual(self.events, [("rollback", False)])
+        self.assertIsNone(await self.model.find(1, db=self.db))
+
+
+
+@unittest.skipUnless(os.getenv("NARABI_TEST_POSTGRES"), "requires a PostgreSQL test database")
+class PooledCancellationTests(CancellationTests):
+    async def database(self):
+        from psycopg import AsyncConnection
+        from psycopg.conninfo import make_conninfo
+
+        dsn = os.environ["NARABI_TEST_POSTGRES"]
+        schema = f"narabi_cancellation_{uuid4().hex}"
+        owner = Database("postgresql", dsn)
+        await owner.execute(f"CREATE SCHEMA {schema}")
+        self.addAsyncCleanup(owner.execute, f"DROP SCHEMA {schema} CASCADE")
+        database = Database("postgresql", make_conninfo(dsn, options=f"-c search_path={schema}"), pool=True)
+        await database.open()
+        self.addAsyncCleanup(database.close)
+        return database, AsyncConnection
+
+    async def test_rollback_failure_discards_connection(self):
+        connection_used = None
+        execute = self.db._execute
+        rollback = self.connection_type.rollback
+
+        async def capture(connection, *args, **kwargs):
+            nonlocal connection_used
+            connection_used = connection
+            return await execute(connection, *args, **kwargs)
+
+        async def fail_rollback(connection):
+            if connection is connection_used:
+                raise RuntimeError("rollback failed")
+            await rollback(connection)
+
+        with patch.object(self.db, "_execute", capture):
+            with patch.object(self.connection_type, "rollback", fail_rollback):
+                with self.assertRaisesRegex(ValueError, "abort"):
+                    async with self.db.transaction():
+                        await self.entry.save()
+                        raise ValueError("abort")
+
+        self.assertTrue(connection_used.closed)
+        self.assertFalse(self.entry.persisted)
+        self.assertEqual(self.events, [("rollback", False)])
+        self.assertIsNone(await self.model.find(1, db=self.db))
