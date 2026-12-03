@@ -87,3 +87,71 @@ def database_connections():
     else:
         raise AssertionError("Expected an optional driver installation hint")
     asyncio.run(run())
+
+
+def model_declaration_and_persistence():
+    """Declare a model, query its saved rows, and verify state across writes."""
+    from narabi import Increment, Primary, record, table
+
+    @record
+    class InventoryLabel:
+        title: str
+
+    @table.timestamps.soft_delete(name="inventory", optimistic_lock=True)
+    class InventoryItem:
+        id: Primary[int] = Increment()
+        title: str
+        quantity: int
+
+    async def run(database):
+        await database.execute(
+            "CREATE TABLE inventory (id INTEGER PRIMARY KEY, title TEXT NOT NULL UNIQUE, "
+            "quantity INTEGER NOT NULL, created_at TEXT, updated_at TEXT, deleted_at TEXT, "
+            "version INTEGER NOT NULL DEFAULT 1)"
+        )
+        item = await InventoryItem.create(title="paper", quantity=2, db=database)
+        assert item.persisted and item.created_at == item.updated_at and item.version == 1
+        assert await InventoryItem.bulk_insert([{"title": "pen", "quantity": 3}], db=database) == 1
+        assert await InventoryItem.bulk_upsert(
+            [{"title": "pen", "quantity": 5}], conflict="title", update="quantity", db=database,
+        ) == 1
+        assert await InventoryItem.where(db=database, title="pen").first() == await InventoryItem.find_by(
+            title="pen", db=database,
+        )
+        assert (await InventoryItem.find(item.id, db=database)) == item
+        assert [row.title for row in await InventoryItem.order_by("title", db=database)] == ["paper", "pen"]
+        async with database.transaction():
+            assert await InventoryItem.count == 2
+            assert await InventoryItem.exists
+            assert len(await InventoryItem.all) == 2
+        assert await InventoryItem.sum("quantity", db=database) == 7
+        assert await InventoryItem.avg("quantity", db=database) == 3.5
+        labels = await InventoryItem.select(InventoryLabel, db=database)
+        assert sorted(label.title for label in labels) == ["paper", "pen"]
+
+        loaded = await InventoryItem.require(item.id, db=database)
+        loaded.quantity = 9
+        assert loaded.changed and loaded.changes == {"quantity": (2, 9)}
+        loaded.discard_changes()
+        assert loaded.quantity == 2 and not loaded.changed
+
+        try:
+            async with database.transaction():
+                await loaded.update(quantity=6)
+                await item.refresh()
+                assert item.quantity == 6 and item.version == 2
+                raise RuntimeError("cancel the transaction")
+        except RuntimeError as error:
+            assert str(error) == "cancel the transaction"
+        assert item.quantity == 2 and item.version == 1
+        assert loaded.changes == {"quantity": (2, 6)}
+        assert await item.delete()
+        assert await InventoryItem.find(item.id, db=database) is None
+        await item.refresh()
+        assert item.deleted_at is not None
+        assert await item.restore()
+        assert await item.destroy() and item.id is None and not item.persisted
+
+    with TemporaryDirectory() as directory:
+        database = Database("sqlite", Path(directory) / "inventory.sqlite3")
+        asyncio.run(run(database))
