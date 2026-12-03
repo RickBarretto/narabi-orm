@@ -38,17 +38,17 @@ class _Catalog:
         self.tables = [("authors", "r", "p", False), ("books", "r", "p", False)]
         self.columns = {
             "authors": [
-                ("id", "integer", True, "d", False, "", True, True),
-                ("name", "text", True, "", False, "", True, False),
+                ("id", "integer", True, "d", None, "", True, True),
+                ("name", "text", True, "", None, "", True, False),
             ],
             "books": [
-                ("id", "text", True, "", False, "", True, False),
-                ("author_id", "integer", True, "", False, "", True, False),
-                ("title", "text", True, "", False, "", True, False),
-                ("stock", "integer", False, "", False, "", True, False),
-                ("active", "boolean", True, "", False, "", True, False),
-                ("price", "real", False, "", False, "", True, False),
-                ("created_at", "timestamp with time zone", True, "", False, "", True, False),
+                ("id", "text", True, "", None, "", True, False),
+                ("author_id", "integer", True, "", None, "", True, False),
+                ("title", "text", True, "", None, "", True, False),
+                ("stock", "integer", False, "", None, "", True, False),
+                ("active", "boolean", True, "", None, "", True, False),
+                ("price", "real", False, "", None, "", True, False),
+                ("created_at", "timestamp with time zone", True, "", None, "", True, False),
             ],
         }
         self.constraints = {
@@ -107,7 +107,7 @@ class PostgreSQLDriftTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_reports_changed_column_and_missing_index(self):
         database = _Catalog()
-        database.columns["books"][3] = ("stock", "integer", True, "", False, "", True, False)
+        database.columns["books"][3] = ("stock", "integer", True, "", None, "", True, False)
         database.indexes["books"].pop()
         changes = await postgresql_drift(database, _EXPECTED)
         self.assertEqual([change.kind for change in changes], ["change_column", "drop_index"])
@@ -116,7 +116,7 @@ class PostgreSQLDriftTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_rejects_unsupported_catalog_definitions(self):
         database = _Catalog()
-        database.columns["authors"][0] = ("id", "integer", True, "d", False, "", True, False)
+        database.columns["authors"][0] = ("id", "integer", True, "d", None, "", True, False)
         with self.assertRaisesRegex(ValueError, "authors.id.*unsupported PostgreSQL column"):
             await postgresql_drift(database, _EXPECTED)
 

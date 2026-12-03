@@ -1,11 +1,23 @@
 """Immutable schema declarations produced by migration replay."""
 
 from dataclasses import dataclass, replace
+import re
 
 from ..schema import _TYPES, generate_sql
 
 
 COLUMN_KINDS = {annotation: kind for kind, annotation in _TYPES.items()}
+
+
+def _integer_default(expression: str, kind: str | None, location: str) -> int:
+    """Read integer literals only, including the forms emitted by the catalogs."""
+    expression = expression.strip()
+    while expression.startswith("(") and expression.endswith(")"):
+        expression = expression[1:-1].strip()
+    match = re.fullmatch(r"([+-]?[0-9]+)|'([+-]?[0-9]+)'::integer", expression)
+    if kind != "integer" or match is None:
+        raise ValueError(f"{location}: unsupported column default")
+    return int(match[1] or match[2])
 
 
 def _validate_name(name: str) -> None:
@@ -32,6 +44,7 @@ class Column:
     unique: bool = False
     auto_increment: bool = False
     references: Reference | None = None
+    default: int | None = None
 
     def __post_init__(self) -> None:
         _validate_name(self.name)
@@ -44,6 +57,11 @@ class Column:
             raise ValueError(f"{self.name}: primary columns cannot be nullable")
         if self.auto_increment and (self.kind != "integer" or not self.primary):
             raise ValueError(f"{self.name}: generated IDs require an integer primary column")
+        if self.default is not None and (
+            self.kind != "integer" or type(self.default) is not int or self.auto_increment
+            or not -(2**31) <= self.default < 2**31
+        ):
+            raise ValueError(f"{self.name}: expected a 32-bit integer default on a non-generated integer column")
 
     def _definition(self) -> dict:
         result = {
@@ -54,6 +72,8 @@ class Column:
             "unique": self.unique,
             "auto_increment": self.auto_increment,
         }
+        if self.default is not None:
+            result["default"] = self.default
         if self.references is not None:
             result["references"] = {"table": self.references.table, "field": self.references.field}
         return result

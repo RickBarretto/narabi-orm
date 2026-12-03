@@ -76,12 +76,16 @@ def _postgres_column_changes(table, old, new):
     ):
         return (), "requires planning identity or database constraint changes"
     statements = []
+    if old.default is not None and new.default is None:
+        statements.append(f"{table} ALTER COLUMN {column} DROP DEFAULT;")
     if old.kind != new.kind:
         sql_type = "TIMESTAMPTZ" if new.kind == "datetime" else new.kind.upper()
         statements.append(f"{table} ALTER COLUMN {column} TYPE {sql_type};")
     if old.nullable != new.nullable:
         action = "DROP" if new.nullable else "SET"
         statements.append(f"{table} ALTER COLUMN {column} {action} NOT NULL;")
+    if new.default is not None and old.default != new.default:
+        statements.append(f"{table} ALTER COLUMN {column} SET DEFAULT {new.default};")
     if new.unique and not old.unique:
         statements.append(f"{table} ADD UNIQUE ({column});")
     return tuple(statements), None
@@ -142,7 +146,7 @@ def preview_sql(changes: Iterable[Change], dialect: str) -> SQLPreview:
             statements.extend(sql)
             if reason is not None:
                 blocked.append((change, reason))
-            if change.kind == "add_column" and not change.after.nullable:
+            if change.kind == "add_column" and not change.after.nullable and change.after.default is None:
                 reviews.append(f"Required column {change.table!r}.{change.after.name!r} may need a backfill.")
     return SQLPreview(
         tuple(statements), tuple(change for change in steps if destructive(change)),

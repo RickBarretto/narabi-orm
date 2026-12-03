@@ -5,7 +5,7 @@ import re
 
 from ..database import Database
 from .diff import Change, diff
-from .schema import Column, Index, Reference, Schema, Table
+from .schema import Column, Index, Reference, Schema, Table, _integer_default
 from .sqlite import HISTORY_TABLE
 
 
@@ -34,7 +34,8 @@ ORDER BY relation.relname
 """
 _COLUMNS = """
 SELECT attribute.attname, pg_catalog.format_type(attribute.atttypid, attribute.atttypmod),
-       attribute.attnotnull, attribute.attidentity, attribute.atthasdef,
+       attribute.attnotnull, attribute.attidentity,
+       pg_catalog.pg_get_expr(default_value.adbin, default_value.adrelid),
        attribute.attgenerated, attribute.attcollation = kind.typcollation,
        EXISTS (
            SELECT 1
@@ -51,6 +52,8 @@ FROM pg_catalog.pg_class AS relation
 JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = relation.relnamespace
 JOIN pg_catalog.pg_attribute AS attribute ON attribute.attrelid = relation.oid
 JOIN pg_catalog.pg_type AS kind ON kind.oid = attribute.atttypid
+LEFT JOIN pg_catalog.pg_attrdef AS default_value
+       ON default_value.adrelid = relation.oid AND default_value.adnum = attribute.attnum
 WHERE namespace.nspname = pg_catalog.current_schema() AND relation.relname = %s
   AND attribute.attnum > 0 AND NOT attribute.attisdropped
 ORDER BY attribute.attnum
@@ -236,12 +239,12 @@ async def _table(database: Database, name: str) -> Table:
         if (
             kind is None or generated or not ordinary_collation
             or identity not in ("", "d") or (identity and not default_sequence)
-            or (default and not identity)
         ):
             raise ValueError(f"{name}.{column}: unsupported PostgreSQL column definition")
         columns.append(Column(
             column, kind, primary=column in primary, nullable=not not_null,
             unique=column in uniques, auto_increment=bool(identity), references=references.get(column),
+            default=None if default is None or identity else _integer_default(default, kind, f"{name}.{column}"),
         ))
     return Table(name, tuple(columns), await _indexes(database, name), tuple(checks))
 
