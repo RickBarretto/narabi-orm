@@ -4,6 +4,7 @@ import attrs
 
 from ..database import database_for, identifier
 from .lifecycle import assign_fields
+from .optimistic import VERSION, StaleRecordError, version_column, write_target
 from ..relations.references import clear_relationship_cache
 from ..query.relation import Relation
 from .timestamps import encode_datetime, utc_now
@@ -33,17 +34,33 @@ async def set_deleted(instance, deleted: bool, *, db=None) -> bool:
     assignments = ", ".join(
         f"{identifier(model._record_columns[name])} = {placeholder}" for name in values
     )
-    primary = identifier(model._record_columns[model._record_key])
+    condition, target = write_target(model, state, database)
+    version = version_column(model)
+    if version is not None and (state.original[DELETED_AT] is not None) == deleted:
+        rows = await database.execute(
+            f"SELECT 1 FROM {model._record_table} WHERE {condition}", target, fetch=True,
+        )
+        if not rows:
+            raise StaleRecordError(model)
+        return False
+    returning = ""
+    if version is not None:
+        assignments += f", {version} = {version} + 1"
+        returning = f" RETURNING {version}"
     deleted_column = identifier(model._record_columns[DELETED_AT])
-    condition = f"{deleted_column} IS NULL" if deleted else f"{deleted_column} IS NOT NULL"
+    visibility = f"{deleted_column} IS NULL" if deleted else f"{deleted_column} IS NOT NULL"
     params = tuple(encode_datetime(value, database.backend) for value in values.values())
     affected = await database.execute(
         f"UPDATE {model._record_table} SET {assignments} "
-        f"WHERE {primary} = {placeholder} AND {condition}",
-        (*params, state.key),
+        f"WHERE {condition} AND {visibility}{returning}",
+        (*params, *target), fetch=version is not None,
     )
     if not affected:
+        if version is not None:
+            raise StaleRecordError(model)
         return False
+    if version is not None:
+        values[VERSION] = affected[0][0]
 
     previous = {name: getattr(instance, name) for name in values}
 

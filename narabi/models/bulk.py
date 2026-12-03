@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from itertools import chain
 
 from ..database import database_for, identifier
+from .optimistic import VERSION
 from .soft_delete import DELETED_AT
 from .timestamps import encode_datetime, utc_now
 
@@ -104,7 +105,8 @@ async def bulk_write(model, rows, validate, *, db=None, upsert=None):
             if automatic is not None and values[automatic] is None:
                 del values[automatic]
             for name in managed:
-                values[name] = None if name == DELETED_AT else now
+                if name != VERSION:
+                    values[name] = None if name == DELETED_AT else now
             bound = physical_values(model, values, database)
             if upsert is not None and all(path in bound for path in upsert.conflict):
                 key = tuple(bound[path] for path in upsert.conflict)

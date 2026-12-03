@@ -1,6 +1,7 @@
 """Read desired schema from the table models supplied by an application."""
 
 from ..fields import Indexed, Unique
+from ..models.optimistic import VERSION
 from .schema import COLUMN_KINDS, Column, Index, Reference, Schema, Table
 
 
@@ -48,6 +49,7 @@ def schema_from_models(*models: type) -> Schema:
                 column, kind, primary=name == model._record_key,
                 nullable=nullable, unique=(Unique,) in field.markers,
                 auto_increment=name == model._record_automatic_key, references=link,
+                default=1 if name == VERSION and model._record_optimistic_lock else None,
             ))
             if (Indexed,) in field.markers:
                 indexes.append(Index((column,)))
