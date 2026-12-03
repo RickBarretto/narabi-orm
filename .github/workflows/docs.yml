@@ -19,7 +19,10 @@ jobs:
         with:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-      - run: uv run --locked --only-group docs zensical build --strict
+      - run: uv sync --locked --no-install-project --extra test --group docs
+      - run: uv run --no-sync python -m unittest discover -s tests -p test_docstring_examples.py -v
+      - run: uv run --no-sync python -m unittest discover -s tests -p test_markdown_examples.py -v
+      - run: uv run --no-sync zensical build --strict
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main'
         with:
