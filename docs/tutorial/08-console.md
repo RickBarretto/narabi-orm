@@ -1,7 +1,7 @@
 VIII · Explore without keeping your edits
 =========================================
 
-[Back](07-privacy.md) · [Summary](../README.md) · [Next](../guides.md)
+[Back](07-privacy.md) · [Summary](../README.md) · [Next](../guides/README.md)
 
 A normal console session persists successful standalone writes. Try this in
 `uv run narabi console`.
@@ -39,4 +39,4 @@ expose the bookstore through [FastAPI](../fastapi.md) or [Flask](../flask.md).
 
    - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-[Back](07-privacy.md) · [Summary](../README.md) · [Next](../guides.md)
+[Back](07-privacy.md) · [Summary](../README.md) · [Next](../guides/README.md)

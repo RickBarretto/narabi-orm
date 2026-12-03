@@ -1,7 +1,7 @@
 Build a bookstore API with FastAPI
 ==================================
 
-[Back](guides.md) · [Summary](README.md) · [Next](flask.md)
+[Back](guides/README.md) · [Summary](README.md) · [Next](flask.md)
 
 Complete the [bookstore tutorial](tutorial.md) first and stay in the bookstore
 directory. Narabi uses the database configured for the project. FastAPI uses an
@@ -100,6 +100,6 @@ shutdown. [FastAPI lifespan documentation]
 
    - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-[Back](guides.md) · [Summary](README.md) · [Next](flask.md)
+[Back](guides/README.md) · [Summary](README.md) · [Next](flask.md)
 
 [FastAPI lifespan documentation]: https://fastapi.tiangolo.com/advanced/events/

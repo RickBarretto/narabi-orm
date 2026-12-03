@@ -5,7 +5,7 @@ Narabi guides
 
  -  [Build a bookstore](tutorial.md) from a first row to relationships,
     transactions, and query inspection.
- -  [How-to guides](guides.md) cover configuration, pooling, migrations,
+ -  [How-to guides](guides/README.md) cover configuration, pooling, migrations,
     privacy, testing, and the console.
  -  [Build a bookstore API with FastAPI](fastapi.md) or [Flask](flask.md).
  -  [Compare Narabi with Active Record, SQLModel, and SQLAlchemy](comparisons.md).
