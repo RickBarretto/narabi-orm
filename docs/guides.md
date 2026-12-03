@@ -147,8 +147,21 @@ if affected == 1:
 ~~~~
 
 The return value is the affected-row count. A zero means the filter matched
-no rows. To deliberately update all visible rows, use an explicit
-primary-key predicate such as `Job.where(it.id.is_not_null())`.
+no rows. A relation without a filter raises before it sends any SQL.
+
+~~~~ pycon
+>>> await Job.where().update(status="paused")
+Traceback (most recent call last):
+    ...
+ValueError: Relation.update() requires an explicit filter
+~~~~
+
+To deliberately update every visible row, supply a predicate that matches
+every persisted primary key.
+
+~~~~ python
+await Job.where(it.id.is_not_null()).update(status="paused")
+~~~~
 
 Assignments accept literals, field copies, and expressions using `+`, `-`,
 and `*`. Use a filtered table relation without joins, ordering, pagination,
