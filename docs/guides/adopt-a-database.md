@@ -33,6 +33,9 @@ uv run narabi schema infer
 uv run narabi schema infer --output models.py
 ~~~~
 
+The generated class name is singular where possible. Narabi honors your
+[inflection rules](table-names.md) and keeps the table name explicit.
+
 The generated module includes:
 
 ~~~~ python
@@ -42,7 +45,7 @@ from narabi import Increment, Primary, table
 
 
 @table(name='books')
-class Books:
+class Book:
     id: Primary[int] = Increment()
     title: str
 ~~~~
@@ -68,9 +71,9 @@ models = ["models"]
 ~~~~
 
 ~~~~ python
-from models import Books
+from models import Book
 
-books = await Books.all
+books = await Book.all
 ~~~~
 
 > [!IMPORTANT]

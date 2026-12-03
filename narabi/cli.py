@@ -127,8 +127,9 @@ def infer(
 
     if force and output is None:
         raise ValueError("--force requires --output")
-    database = _selected_project(database_config, profile).database()
-    source, warnings = render_models(run(inspect_catalog(database)))
+    project = _selected_project(database_config, profile)
+    database = project.database()
+    source, warnings = render_models(run(inspect_catalog(database)), inflections=project.settings.get("inflections"))
     for warning in warnings:
         print(f"Warning: {warning}", file=sys.stderr)
     if not source:

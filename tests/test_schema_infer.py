@@ -21,14 +21,31 @@ class SchemaInferTests(unittest.IsolatedAsyncioTestCase):
             text=True, capture_output=True, timeout=20,
         )
 
+    def test_model_names_use_project_inflections(self):
+        from narabi.models.inflection import singular_model_name
+
+        rules = {"irregular": {"matrix": "matrices"}, "uncountable": ["merchandise"], "acronyms": ["API"]}
+        cases = {
+            "books": "Book", "people": "Person", "categories": "Category", "boxes": "Box",
+            "matrices": "Matrix", "merchandise": "Merchandise", "api_keys": "APIKey",
+            "status": "Status", "series": "Series", "movies": "Movie", "species": "Species",
+        }
+        for name, expected in cases.items():
+            with self.subTest(name=name):
+                self.assertEqual(singular_model_name(name, rules), expected)
+
     async def test_sqlite(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "library #1.sqlite3"
             config = root / "narabi.toml"
-            config.write_text('[database]\npath = "missing.db"\n[profiles.live]\npath = "library #1.sqlite3"\n')
+            config.write_text(
+                '[database]\npath = "missing.db"\n[profiles.live]\npath = "library #1.sqlite3"\n'
+                '[inflections]\nacronyms = ["API"]\n[inflections.irregular]\nmatrix = "matrices"\n'
+            )
             db = Database("sqlite", source)
             await self.setup(db, "INTEGER PRIMARY KEY")
+            await db.execute("CREATE TABLE api_matrices (id INTEGER PRIMARY KEY)")
             before = source.read_bytes()
             result = self.cli(root)
             self.assertNotEqual(result.returncode, 0)
@@ -44,6 +61,9 @@ class SchemaInferTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("server default", generated.stderr)
             self.assertIn("CHECK constraints", generated.stderr)
             self.assertNotIn("Warning", generated.stdout)
+            self.assertIn("class APIMatrix:", generated.stdout)
+            self.assertIn("@table(name='books'", generated.stdout)
+            self.assertIn("class Book:", generated.stdout)
 
             output = root / "models.py"
             output.write_text("# existing")
@@ -101,18 +121,18 @@ class SchemaInferTests(unittest.IsolatedAsyncioTestCase):
         sys.modules[name] = module
         self.addCleanup(sys.modules.pop, name, None)
         spec.loader.exec_module(module)
-        collision = await module.Collisions.create(db=db, save_2="saved")
+        collision = await module.Collision.create(db=db, save_2="saved")
         self.assertEqual(collision.int_2, 1)
         await collision.update(save_2="renamed")
-        author = await module.Authors.require(1, db=db)
-        book = await module.Books.create(db=db, book_title="Earthsea", author_id=author, pages=183)
+        author = await module.Author.require(1, db=db)
+        book = await module.Book.create(db=db, book_title="Earthsea", author_id=author, pages=183)
         self.assertIsInstance(book.id, int)
-        reloaded = await module.Books.require(book.id, db=db)
+        reloaded = await module.Book.require(book.id, db=db)
         self.assertEqual((await reloaded.author_id).name, "Ursula K. Le Guin")
         await reloaded.update(book_title="A Wizard of Earthsea")
-        self.assertEqual((await module.Books.require(book.id, db=db)).book_title, "A Wizard of Earthsea")
-        other = await module.Books.create(db=db, book_title="Alone", author_id=None, pages=10)
-        self.assertIsNone((await module.Books.require(other.id, db=db)).author_id.id)
+        self.assertEqual((await module.Book.require(book.id, db=db)).book_title, "A Wizard of Earthsea")
+        other = await module.Book.create(db=db, book_title="Alone", author_id=None, pages=10)
+        self.assertIsNone((await module.Book.require(other.id, db=db)).author_id.id)
         if db.backend == "sqlite":
             row = await module.Mismatched.create(db=db, author="1")
             self.assertEqual((await module.Mismatched.require(row.id, db=db)).author, "1")
