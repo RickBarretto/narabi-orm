@@ -12,7 +12,7 @@ bookstore="$(mktemp -d)"
 cd "$bookstore"
 uv init --bare --name narabi-bookstore --python 3.12
 uv add 'narabi-orm[sqlite,console]'
-uv run narabi init
+narabi init
 ~~~~
 
 `uv init` creates a Python project. `uv add` records Narabi as a dependency and

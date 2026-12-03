@@ -7,7 +7,7 @@ Open an interactive session from your configured project.
 
 ~~~~ sh
 uv add 'narabi-orm[console]'
-uv run narabi console
+narabi console
 ~~~~
 
 `models()` lists the preloaded models. Use `await` to query them in the prompt.
@@ -22,7 +22,7 @@ Exit with `exit()`.
 ## Try a write and roll it back
 
 ~~~~ sh
-uv run narabi console --sandbox
+narabi console --sandbox
 ~~~~
 
 | When | What happens |

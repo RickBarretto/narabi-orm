@@ -48,7 +48,7 @@ class APIHTTPKey:
 ~~~~
 
 ~~~~ sh
-uv run narabi schema --from-models
+narabi schema --from-models
 ~~~~
 
 | Model | Table | Rule |

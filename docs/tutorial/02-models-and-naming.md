@@ -21,7 +21,7 @@ plain `str` annotation makes `title` required.
 Run an offline preview:
 
 ~~~~ sh
-uv run narabi schema --from-models
+narabi schema --from-models
 ~~~~
 
    - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -

@@ -19,17 +19,17 @@ After changing the models, compare them with replayed migration history
 and generate an editable `@migrate` step.
 
 ~~~~ sh
-uv run narabi diff
-uv run narabi migration create add_books
+narabi diff
+narabi migration create add_books
 ~~~~
 
 Review the generated file. Use `@transform` for an application-specific
 backfill, then preview and apply the pending operations.
 
 ~~~~ sh
-uv run narabi migrate --dry-run
-uv run narabi migrate
-uv run narabi history
+narabi migrate --dry-run
+narabi migrate
+narabi history
 ~~~~
 
 For a column rename, pass `--rename table.old=new` to both `diff` and
@@ -55,9 +55,9 @@ Add a docstring if a backfill selects unusual rows or a rollback discards data.
 ## Diagnose a difference
 
 ~~~~ sh
-uv run narabi doctor
-uv run narabi status
-uv run narabi history
+narabi doctor
+narabi status
+narabi history
 ~~~~
 
 - **Pending** means a migration is available to apply.
@@ -71,7 +71,7 @@ uv run narabi history
 ## Roll back the latest migration
 
 ~~~~ sh
-uv run narabi rollback --steps 1
+narabi rollback --steps 1
 ~~~~
 
 > [!WARNING]
@@ -82,10 +82,10 @@ uv run narabi rollback --steps 1
 
 | Task | Command |
 | --- | --- |
-| Replay migrations as PostgreSQL SQL offline | `uv run narabi schema --dialect postgresql` |
-| Preview the current model declarations | `uv run narabi schema --from-models` |
-| Initialize an empty schema without recording migration history | `uv run narabi schema load-models` |
-| Export or load a structural baseline | `uv run narabi schema dump PATH` / `uv run narabi schema load PATH` |
+| Replay migrations as PostgreSQL SQL offline | `narabi schema --dialect postgresql` |
+| Preview the current model declarations | `narabi schema --from-models` |
+| Initialize an empty schema without recording migration history | `narabi schema load-models` |
+| Export or load a structural baseline | `narabi schema dump PATH` / `narabi schema load PATH` |
 
 Snapshot load verifies the configured migration prefix and records a boundary
 that later migrations can roll back to. A baseline must contain structural

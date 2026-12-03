@@ -94,7 +94,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 ~~~~
 
-Run `uv run narabi migrate` as a deployment step, then restart the app.
+Run `narabi migrate` as a deployment step, then restart the app.
 Each worker opens its pool before accepting requests and closes it on
 shutdown. [FastAPI lifespan documentation]
 

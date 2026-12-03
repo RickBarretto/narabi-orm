@@ -10,7 +10,7 @@ yet, so it infers that it needs to create `books`. Generate the editable Python
 file:
 
 ~~~~ sh
-uv run narabi migration create create_books
+narabi migration create create_books
 ~~~~
 
 Review `migrations/000001_create_books.py`. Rename the generated
@@ -33,8 +33,8 @@ understand the operation at a glance. Add a docstring when the reason for
 a change or the assumptions behind a data update need explaining.
 
 ~~~~ sh
-uv run narabi schema --dialect sqlite
-uv run narabi migrate
+narabi schema --dialect sqlite
+narabi migrate
 ~~~~
 
 Review the SQL before running the final command. `narabi schema` replays
@@ -67,7 +67,7 @@ if that ID is absent. Use `find()` when absence is expected.
 Check a missing row
 -------------------
 
-In `uv run narabi console`, try these expressions on separate lines.
+In `narabi console`, try these expressions on separate lines.
 
 ~~~~ python
 await Book.find(-1)

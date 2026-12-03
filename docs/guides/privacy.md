@@ -47,7 +47,7 @@ Run this from the configured project. The inventory reads declarations from
 configured model modules without querying rows.
 
 ~~~~ sh
-uv run narabi privacy inventory
+narabi privacy inventory
 ~~~~
 
 The [bookstore tutorial](../tutorial/07-privacy.md) shows the inventory and
