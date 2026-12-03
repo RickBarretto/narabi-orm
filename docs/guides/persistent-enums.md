@@ -26,8 +26,8 @@ class Article:
 Generate and review a migration, then apply it.
 
 ~~~~ sh
-uv run narabi migration create add_articles
-uv run narabi migrate
+narabi migration create add_articles
+narabi migrate
 ~~~~
 
 All fields using `Status` share the lookup table. The migration records the

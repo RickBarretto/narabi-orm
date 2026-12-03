@@ -19,10 +19,10 @@ class Receipt:
 ~~~~
 
 ~~~~ sh
-uv run narabi migration create add_orders
-uv run narabi migrate --dry-run
-uv run narabi migrate
-uv run narabi console
+narabi migration create add_orders
+narabi migrate --dry-run
+narabi migrate
+narabi console
 ~~~~
 
 A purchase and its receipt should be saved together. In the console, set `book`

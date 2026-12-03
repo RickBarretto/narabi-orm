@@ -30,7 +30,7 @@ infers the new `authors` table and the `books.author_id` foreign key. Generate
 those structural changes:
 
 ~~~~ sh
-uv run narabi migration create add_authors
+narabi migration create add_authors
 ~~~~
 
 The models describe how a book can reference an author. Choosing which author
@@ -98,9 +98,9 @@ file and runs `remove_book_author_reference` → `drop_authors`, even though
 `drop_authors` appears first in the source.
 
 ~~~~ sh
-uv run narabi migrate --dry-run
-uv run narabi migrate
-uv run narabi console
+narabi migrate --dry-run
+narabi migrate
+narabi console
 ~~~~
 
 The dry run lists the structural operations and the pending transform. The
@@ -148,9 +148,9 @@ In the tutorial database, try this before proceeding to the orders chapter.
 Exit the console and run:
 
 ~~~~ sh
-uv run narabi rollback --steps 1 --allow-destructive
-uv run narabi history
-uv run narabi migrate
+narabi rollback --steps 1 --allow-destructive
+narabi history
+narabi migrate
 ~~~~
 
 After the rollback, history shows only the first migration. The models still

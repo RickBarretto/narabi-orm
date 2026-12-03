@@ -4,14 +4,14 @@ VIII · Explore without keeping your edits
 [Back](07-privacy.md) · [Summary](../README.md) · [Next](../guides/README.md)
 
 A normal console session persists successful standalone writes. Try this in
-`uv run narabi console`.
+`narabi console`.
 
 ~~~~ python
 await Book.create(title="The Left Hand of Darkness")
 exit()
 ~~~~
 
-Start `uv run narabi console --sandbox`. The previously saved title is still
+Start `narabi console --sandbox`. The previously saved title is still
 present. A sandbox write is visible to later cells during this session.
 
 ~~~~ python

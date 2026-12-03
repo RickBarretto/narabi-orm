@@ -48,7 +48,7 @@ Point Narabi at an existing SQLite or PostgreSQL database and generate Python
 models from its live schema.
 
 ~~~~ sh
-uv run narabi schema infer --output models.py
+narabi schema infer --output models.py
 ~~~~
 
 An existing `books` table can give you a model like this:

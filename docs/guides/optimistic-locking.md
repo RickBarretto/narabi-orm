@@ -25,9 +25,9 @@ in the same statement.
 Generate the migration after opting in, then review and apply it.
 
 ~~~~ sh
-uv run narabi migration create add_article_version
-uv run narabi migrate --dry-run
-uv run narabi migrate
+narabi migration create add_article_version
+narabi migrate --dry-run
+narabi migrate
 ~~~~
 
 The generated step adds `version INTEGER NOT NULL DEFAULT 1` using

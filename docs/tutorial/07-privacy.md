@@ -20,7 +20,7 @@ class PublicCustomer:
     display_name: str
 ~~~~
 
-Open `uv run narabi console` and create a contact with example data.
+Open `narabi console` and create a contact with example data.
 
 ~~~~ python
 contact = CustomerContact(display_name="Ada", email="reader@example.test", access_token="demo-token")
@@ -43,7 +43,7 @@ list.
 Exit the console and run the inventory.
 
 ~~~~ sh
-uv run narabi privacy inventory
+narabi privacy inventory
 ~~~~
 
 ~~~~ py

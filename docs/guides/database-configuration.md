@@ -38,8 +38,8 @@ Set `DATABASE_URL` before using `prod`. The diagnostic keeps the connection
 string out of its output.
 
 ~~~~ sh
-uv run narabi doctor
-uv run narabi doctor --profile prod
+narabi doctor
+narabi doctor --profile prod
 ~~~~
 
 | To select a database | Use |
@@ -70,7 +70,7 @@ busy_timeout_ms = 1000
 | `busy_timeout_ms = 1000` | Waits up to a second when SQLite can retry a lock. Zero disables waiting. |
 
 Omit a setting to keep SQLite's default or the file's existing journal mode.
-Run `uv run narabi doctor` to inspect the runtime and effective settings.
+Run `narabi doctor` to inspect the runtime and effective settings.
 
 > [!IMPORTANT]
 > Explicit WAL requires SQLite 3.51.3 or later, 3.50.7+ in the 3.50 series,

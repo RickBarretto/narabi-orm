@@ -3,7 +3,7 @@ IV · Build and inspect queries
 
 [Back](03-first-book.md) · [Summary](../README.md) · [Next](05-authors.md)
 
-Start with the first saved book. Open `uv run narabi console` and add a second
+Start with the first saved book. Open `narabi console` and add a second
 title.
 
 ~~~~ python

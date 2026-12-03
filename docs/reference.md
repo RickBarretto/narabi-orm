@@ -15,7 +15,7 @@ In a Python 3.12 or newer project, add Narabi from PyPI:
 
 ~~~~ sh
 uv add 'narabi-orm[sqlite]'
-uv run narabi init
+narabi init
 ~~~~
 
 `narabi init` creates a `models` package and configures model discovery.

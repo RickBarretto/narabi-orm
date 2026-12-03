@@ -29,8 +29,8 @@ CREATE TABLE books (
 Preview the Python on stdout or save it to a new file.
 
 ~~~~ sh
-uv run narabi schema infer
-uv run narabi schema infer --output models.py
+narabi schema infer
+narabi schema infer --output models.py
 ~~~~
 
 The generated class name is singular where possible. Narabi honors your

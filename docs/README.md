@@ -8,6 +8,10 @@ Narabi guides
 Narabi is an async Active Record ORM for Python. Use ordinary type annotations
 to declare models, then work with rows in SQLite or PostgreSQL.
 
+This guide assumes your virtual environment is properly configured and activated.
+
+If the `narabi` command is unavailable in your terminal, try running `uv run narabi` or activate your virtual environment with `source .venv/bin/activate`.
+
 [Build a bookstore](tutorial.md) · [Already have a database?](guides/adopt-a-database.md)
 
 Find a guide
