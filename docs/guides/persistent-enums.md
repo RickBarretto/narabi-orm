@@ -88,13 +88,14 @@ from narabi import transform
 
 @transform
 async def backfill_status(query):
-    ids = {row["value"]: row["id"] for row in await query.statuses.all()}
-    for article in await query.articles.all():
-        old_value = article["status"]
-        if old_value not in ids:
-            raise ValueError(f"No status mapping for article {article['id']}")
-        await query.articles.where(id=article["id"]).update(status_id=ids[old_value])
+    for status in await query.statuses:
+        await query.articles.where(status=status["value"]).update(status_id=status["id"])
+    if await query.articles.where(status_id=None).exists:
+        raise ValueError("Unmapped article status")
 ~~~~
+
+Each lookup row updates all matching articles. If any article still has a
+null ID, the migration rolls back.
 
 After verification, make the new column required, apply its default and
 index, and remove the old column in the reviewed migration. Use the same
