@@ -478,6 +478,10 @@ Use `@table.soft_delete` or `@table(soft_delete=True)` and add a nullable
 `deleted_at` column to the schema. It uses the same datetime format as
 managed timestamps. Chain `@table.timestamps.soft_delete` to enable both.
 
+Use `@table(optimistic_lock=True)` to compare a loaded version on instance
+writes and raise `StaleRecordError` on a conflict. See the
+[optimistic locking guide](guides/optimistic-locking.md).
+
 `await model.delete()` sets `deleted_at` and keeps the saved row and its
 primary key. Normal lookups, collections, and aggregates omit deleted rows.
 Use `await Model.with_deleted` or append `.with_deleted` to an existing
@@ -769,7 +773,7 @@ aggregates from `narabi.query` and migration tools from `narabi.migrations`.
 | API                                                                                                          | Result                                                                                              |
 | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
 | `@record`, `@value`                                                                                          | Declare in-memory records and embeddable value objects.                                             |
-| `@table(name=None, timestamps=None, soft_delete=None, columns=None)`                                         | Declare a persistent model. Bare `@table`, `@table.timestamps`, and `@table.soft_delete` also work. |
+| `@table(name=None, timestamps=None, soft_delete=None, columns=None, optimistic_lock=False)`                                         | Declare a persistent model. Bare `@table`, `@table.timestamps`, and `@table.soft_delete` also work. |
 | `await Model.create(db=None, **values)`                                                                      | Save and return a record.                                                                           |
 | `await Model.find(key, db=None)`, `await Model.find_by(db=None, **values)`                                   | Return a record or `None`.                                                                          |
 | `await Model.require(key, db=None)`                                                                          | Return a record or raise `LookupError`.                                                             |
