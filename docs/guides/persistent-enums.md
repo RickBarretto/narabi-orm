@@ -34,9 +34,9 @@ All fields using `Status` share the lookup table. The migration records the
 initial IDs. The article stores `status_id`, an indexed foreign key.
 
 | Lookup ID | Member name | Python value |
-| ---: | --- | ---: |
-| 0 | `DRAFT` | 1 |
-| 1 | `PUBLISHED` | 2 |
+| --------: | ----------- | -----------: |
+|         0 | `DRAFT`     |            1 |
+|         1 | `PUBLISHED` |            2 |
 
 `StrEnum` stores its string value. Plain `Enum` stores its member name.
 Use `Status | None` for a nullable field.
@@ -47,7 +47,9 @@ published = await Article.where(status=Status.PUBLISHED)
 assert draft.status is Status.DRAFT
 ~~~~
 
-## Reorder or change values
+
+Reorder or change values
+------------------------
 
 > [!IMPORTANT]
 > Reordering members with explicit values is safe. Reordering members that
@@ -73,9 +75,11 @@ before applying any change. A deliberate swap with unique final values
 commits atomically. Coordinate deployments when the numbers are part of an
 external contract.
 
-## Convert an existing scalar column
 
-The [runnable backfill example](https://github.com/RickBarretto/narabi-orm/blob/main/examples/features/persistent_enums/README.md)
+Convert an existing scalar column
+---------------------------------
+
+The [runnable backfill example]
 shows the complete migration against a temporary database.
 
 Create and seed the lookup. Add a nullable `status_id` alongside the old
@@ -104,3 +108,5 @@ meaning, since an ID can represent a different member in the other table.
 
 Allocate fresh IDs for new members. Migrate referencing records before
 removing a member so its retired ID can never acquire a new meaning.
+
+[runnable backfill example]: https://github.com/RickBarretto/narabi-orm/blob/main/examples/features/persistent_enums/README.md

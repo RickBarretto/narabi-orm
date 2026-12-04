@@ -28,13 +28,13 @@ directory.
 ty 1.1.0 results
 ----------------
 
-| Check                                          | Result                                                                                                                                                                                                                            |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Decorator object with a plain typed field | ty reports that `object.__init__` has no `name` parameter. |
-| Function decorator using `dataclass_transform` | ty accepts the correct constructor argument and rejects the wrong type. |
-| Bracket-style source fields | ty rejects bare numeric generic arguments and treats `Unique[str]` as a wrapper type. |
-| Imported models without a generated stub | ty reports missing constructor parameters, lookup and save methods, and the class relation. |
-| Imported models with a generated stub | The lookup and relation type assertions pass. ty reports the two intentional misuses. |
+| Check                                          | Result                                                                                      |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Decorator object with a plain typed field      | ty reports that `object.__init__` has no `name` parameter.                                  |
+| Function decorator using `dataclass_transform` | ty accepts the correct constructor argument and rejects the wrong type.                     |
+| Bracket-style source fields                    | ty rejects bare numeric generic arguments and treats `Unique[str]` as a wrapper type.       |
+| Imported models without a generated stub       | ty reports missing constructor parameters, lookup and save methods, and the class relation. |
+| Imported models with a generated stub          | The lookup and relation type assertions pass. ty reports the two intentional misuses.       |
 
 The stub's `find` and `save` signatures are proposed interfaces exercised by
 static checks. The prototype executes relation reads against a fake executor.

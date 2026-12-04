@@ -20,7 +20,9 @@ Narabi manages a `version` field. New rows start at `1`. Each guarded update
 matches the primary key and loaded version, then increments the version
 in the same statement.
 
-## Migrate an existing table
+
+Migrate an existing table
+-------------------------
 
 Generate the migration after opting in, then review and apply it.
 
@@ -48,7 +50,9 @@ async def remove_article_version(query):
 > Remove the model opt-in when rolling back the column. The rollback
 > requires `--allow-destructive` because it discards version numbers.
 
-## Handle a conflict
+
+Handle a conflict
+-----------------
 
 Load the same article twice and save one edit before the other.
 
@@ -75,15 +79,17 @@ await second.refresh()
 await second.update(title=pending_title)
 ~~~~
 
-## Which writes use the version?
 
-| Write | Version behavior |
-| --- | --- |
-| Instance save or update | Compares the loaded version. A no-op save checks it without incrementing when it sends no SQL update. |
-| Soft delete or restore | Compares the loaded version and increments it when deletion state changes. |
-| Hard delete | Compares the loaded version before deleting the row. |
-| Relation update or bulk upsert | Increments the version on rows it updates. |
-| Insert or bulk insert | Uses the database default of `1`. |
+Which writes use the version?
+-----------------------------
+
+| Write                          | Version behavior                                                                                      |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| Instance save or update        | Compares the loaded version. A no-op save checks it without incrementing when it sends no SQL update. |
+| Soft delete or restore         | Compares the loaded version and increments it when deletion state changes.                            |
+| Hard delete                    | Compares the loaded version before deleting the row.                                                  |
+| Relation update or bulk upsert | Increments the version on rows it updates.                                                            |
+| Insert or bulk insert          | Uses the database default of `1`.                                                                     |
 
 > [!IMPORTANT]
 > When writing with raw SQL or another application, increment the version

@@ -12,4 +12,5 @@ uv run --no-sync python -m examples.features.persistent_enums.app
 
 The example creates an article with the text status `published`, migrates
 the table, and verifies that lookup ID `1` still reads as
-`Status.PUBLISHED`. See the [enum guide](../../../docs/guides/persistent-enums.md).
+`Status.PUBLISHED`. See the
+[enum guide](../../../docs/guides/persistent-enums.md).

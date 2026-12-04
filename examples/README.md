@@ -72,20 +72,26 @@ PYTHONPATH=../../.. uv run --project ../../.. --no-sync python -m narabi migrate
 
  -  [Query filters and expressions](features/filtering/README.md)
     Combine a text match and a numeric comparison in one database query.
+
  -  [Ordering and pagination](features/pagination/README.md)
     Sort query results before selecting a page with a slice.
+
  -  [Query aggregates](features/aggregates/README.md)
     Summarize a filtered relation in the database using counts, existence
     checks, sums, and averages.
+
  -  [Composable query scopes](features/scopes/README.md)
     Name common filters once and compose them, including filters that take
     arguments.
+
  -  [References and relationships](features/relationships/README.md)
     Follow a foreign key from a book to its author and navigate from the author
     back to their books.
+
  -  [Eager loading](features/eager_loading/README.md)
     Load related rows in advance to avoid a separate lookup for each record
     when reading relationships.
+
  -  [SQL query projections](features/query_projection/README.md)
     Fetch selected columns directly into a lightweight data record.
 

@@ -6,11 +6,11 @@ Privacy and serialization
 Classify fields where you declare them. Use a projection to choose which
 fields a public response contains.
 
-| Marker | Use it for | Default `to_dict()` and `to_json()` |
-| --- | --- | --- |
-| `Personal[T]` | Identifying data, such as an email address | Included |
-| `Sensitive[T]` | Values that need careful handling | Included |
-| `Private[T]` | Values to omit from serialized output | Omitted |
+| Marker         | Use it for                                 | Default `to_dict()` and `to_json()` |
+| -------------- | ------------------------------------------ | ----------------------------------- |
+| `Personal[T]`  | Identifying data, such as an email address | Included                            |
+| `Sensitive[T]` | Values that need careful handling          | Included                            |
+| `Private[T]`   | Values to omit from serialized output      | Omitted                             |
 
 All three markers redact values in record representations. They compose, so
 an access token can be both private and sensitive.
@@ -41,7 +41,9 @@ assert PublicCustomer.from_record(contact).to_dict() == {"display_name": "Ada"}
 > Narabi redacts bound SQL parameter representations, while values you log
 > directly can still appear in application logs.
 
-## Inventory classified fields
+
+Inventory classified fields
+---------------------------
 
 Run this from the configured project. The inventory reads declarations from
 configured model modules without querying rows.

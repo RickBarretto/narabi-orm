@@ -29,6 +29,7 @@ uv run --no-sync python -m unittest discover -s tests -p test_transactions.py -v
 Add `--extra postgres` to synchronization and set `NARABI_TEST_POSTGRES`
 to a disposable PostgreSQL 16 database for live checks.
 
+
 Run the development checks
 --------------------------
 
@@ -68,13 +69,13 @@ integration job, which includes the PostgreSQL service.
 Follow a change through the code
 --------------------------------
 
-| Area | Where to start |
-| --- | --- |
-| Models and persistence | `narabi.core.models.core` turns annotations into model metadata and attaches persistence methods. Preserve the distinction between instance writes and set-based writes. |
-| Queries and relationships | `narabi.core.query.relation` compiles relations to SQL and bindings. `narabi.core.relations` uses model metadata for references and associations. |
-| Transactions and drivers | `narabi.core.database` owns transaction orchestration and delegates through `narabi.core.Driver`. The implementations in `narabi.driver` load database extras on demand. |
-| Schema changes | `narabi.core.migrations` owns replay, diffs, and checksums. The drivers inspect catalogs and apply physical edits. |
-| CLI and configuration | `narabi.cli` registers handlers from `narabi.core.project.commands`, `narabi.core.schema.commands`, and `narabi.core.migrations.commands`. |
+| Area                      | Where to start                                                                                                                                                           |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Models and persistence    | `narabi.core.models.core` turns annotations into model metadata and attaches persistence methods. Preserve the distinction between instance writes and set-based writes. |
+| Queries and relationships | `narabi.core.query.relation` compiles relations to SQL and bindings. `narabi.core.relations` uses model metadata for references and associations.                        |
+| Transactions and drivers  | `narabi.core.database` owns transaction orchestration and delegates through `narabi.core.Driver`. The implementations in `narabi.driver` load database extras on demand. |
+| Schema changes            | `narabi.core.migrations` owns replay, diffs, and checksums. The drivers inspect catalogs and apply physical edits.                                                       |
+| CLI and configuration     | `narabi.cli` registers handlers from `narabi.core.project.commands`, `narabi.core.schema.commands`, and `narabi.core.migrations.commands`.                               |
 
 Take the shortest route through the existing API. Use framework adapters in
 examples and keep framework dependencies out of model code. Prefer a

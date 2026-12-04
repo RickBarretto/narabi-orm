@@ -25,15 +25,18 @@ finally:
 ~~~~
 
 The transaction holds one connection for its lifetime. Nested savepoints
-share that connection. See the [FastAPI lifespan example](../fastapi.md#run-it-with-pooled-postgresql)
-for startup and shutdown in a web application.
+share that connection. See the
+[FastAPI lifespan example](../fastapi.md#run-it-with-pooled-postgresql) for
+startup and shutdown in a web application.
 
-## When a transaction is cancelled
 
-| Cancellation point | What Narabi does |
-| --- | --- |
-| SQL statement | Waits for the driver, then rolls back the transaction or savepoint. |
-| Successful commit | Keeps the data and model state, runs commit hooks, then propagates cancellation. |
+When a transaction is cancelled
+-------------------------------
+
+| Cancellation point | What Narabi does                                                                 |
+| ------------------ | -------------------------------------------------------------------------------- |
+| SQL statement      | Waits for the driver, then rolls back the transaction or savepoint.              |
+| Successful commit  | Keeps the data and model state, runs commit hooks, then propagates cancellation. |
 
 > [!IMPORTANT]
 > Catching statement cancellation inside the block still leaves it marked

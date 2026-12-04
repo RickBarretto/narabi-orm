@@ -6,16 +6,21 @@ Adopt an existing database
 Generate Narabi models from an existing SQLite or PostgreSQL schema, then
 use them to query the same database.
 
-## Connect to the database
 
-Install the matching extra and [configure the database](database-configuration.md).
-For SQLite, point the path at the existing file.
+Connect to the database
+-----------------------
+
+Install the matching extra and
+[configure the database](database-configuration.md). For SQLite, point the path
+at the existing file.
 
 ~~~~ sh
 uv add 'narabi-orm[sqlite]'
 ~~~~
 
-## Generate a model module
+
+Generate a model module
+-----------------------
 
 Suppose your SQLite database already has this table:
 
@@ -57,11 +62,13 @@ Use `--profile NAME` to select a configured profile. Add `--force` with
 > Warnings go to stderr, so redirection leaves a clean Python file.
 > For example, a table with a composite primary key produces:
 >
-> ```text
+> ~~~~ text
 > Warning: Skipped 'book_tags': requires a single-column primary key
-> ```
+> ~~~~
 
-## Query existing rows
+
+Query existing rows
+-------------------
 
 Register `models` in the root of `narabi.toml`, or under `[tool.narabi]`
 in `pyproject.toml`. Use the import path that matches your output file.
