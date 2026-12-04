@@ -16,9 +16,10 @@ async def demo(db):
     assert item.changed and item.changes == {"quantity": (7, 10)}
     item.discard_changes()
     assert not item.changed
-    await db.execute("UPDATE item SET quantity = ? WHERE id = ?", (12, item.id))
+    stored_quantity = 12
+    await db.execute("UPDATE item SET quantity = ? WHERE id = ?", (stored_quantity, item.id))
     await item.refresh()
-    assert item.quantity == 12 and not item.changed
+    assert item.quantity == stored_quantity and not item.changed
     print("Pending edit discarded. Refreshed quantity: 12.")
 
 

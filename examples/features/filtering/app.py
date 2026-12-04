@@ -10,7 +10,8 @@ from narabi.query import it
 
 
 async def demo(db):
-    matches = await Item.where(it.name.contains("Pen") & (it.quantity > 3), db=db)
+    minimum = 3
+    matches = await Item.where(it.name.contains("Pen") & (it.quantity > minimum), db=db)
     assert [item.name for item in matches] == ["Pen"]
     print([item.name for item in matches])
 
