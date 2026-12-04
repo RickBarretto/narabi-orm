@@ -41,12 +41,12 @@ def _register_commands() -> None:
         'Check configuration, model discovery and database connectivity.'
     """
     for command in (init, stubs, diff, migrate, rollback, history, status, seed, doctor, console):
-        app.command(command, help=command.__doc__.splitlines()[0])
+        app.command(command, help=(command.__doc__ or "").partition("\n")[0])
     schema_app.default(schema)
     for command, name in ((load_models, None), (dump_schema, "dump"), (load_schema, "load"), (infer, None)):
-        schema_app.command(command, name=name, help=command.__doc__.splitlines()[0])
-    migration.command(create, help=create.__doc__.splitlines()[0])
-    privacy.command(inventory, help=inventory.__doc__.splitlines()[0])
+        schema_app.command(command, name=name, help=(command.__doc__ or "").partition("\n")[0])
+    migration.command(create, help=(create.__doc__ or "").partition("\n")[0])
+    privacy.command(inventory, help=(inventory.__doc__ or "").partition("\n")[0])
 
 
 _register_commands()

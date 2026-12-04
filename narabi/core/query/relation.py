@@ -7,7 +7,7 @@ is selected when Narabi compiles the relation for an operation.
 
 from collections.abc import Callable, Generator, Iterable, Sequence
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any, Generic, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Generic, Protocol, Self, TypeVar, cast
 
 import attrs
 
@@ -29,6 +29,10 @@ if TYPE_CHECKING:
 
 T = TypeVar("T")
 P = TypeVar("P")
+
+
+class _KeyedModel(Protocol):
+    _record_key: str
 
 
 @attrs.frozen
@@ -96,7 +100,8 @@ class Relation(Generic[T]):
         return _associations.join_relations(self, *names, kind=kind)
 
     def _through(self, link: _Through) -> Self:
-        join = _Join(_LINK, link.model, self.model._record_key, link.target, "inner")
+        model = cast("_KeyedModel", self.model)
+        join = _Join(_LINK, link.model, model._record_key, link.target, "inner")
         return attrs.evolve(self, joins=(join,))
 
     async def _through_records(
@@ -136,8 +141,9 @@ class Relation(Generic[T]):
 
     def order_by(self, name: str | Field | Aggregate | Descending, *, descending: bool = False) -> Self:
         if isinstance(name, Descending):
-            name, descending = name.field, True
-        operand = Field(name) if isinstance(name, str) else name
+            operand, descending = name.field, True
+        else:
+            operand = Field(name) if isinstance(name, str) else name
         self._operand(operand, aggregates=True)
         return attrs.evolve(self, ordering=(operand, descending))
 
