@@ -1,4 +1,9 @@
-"""Map record fields to and from JSON-compatible data."""
+"""Map record fields to and from JSON-compatible data.
+
+Share model metadata with conversion so aliases, value components, and
+references are interpreted consistently on input and output. A private field
+is omitted by default when serializing a record.
+"""
 
 from collections.abc import Mapping
 from contextvars import ContextVar

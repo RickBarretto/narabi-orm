@@ -1,4 +1,9 @@
-"""Fetch relationships in batches for a set of loaded records."""
+"""Fetch relationships in batches for a set of loaded records.
+
+Load related rows for a collection before application code navigates its
+relationships. A page of books can carry its already loaded authors,
+avoiding a separate author query for each book.
+"""
 
 from collections import defaultdict
 from collections.abc import Callable

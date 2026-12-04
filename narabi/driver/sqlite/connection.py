@@ -1,4 +1,14 @@
-"""Open SQLite connections and apply their configured settings."""
+"""Open SQLite connections and apply their configured settings.
+
+Apply SQLite pragmas before opening a transaction. Ordinary transactions
+begin deferred. Migrations and explicit write intent acquire the writer
+lock at the start.
+
+Warnings
+--------
+WAL is opt-in and requires a SQLite library version with the WAL reset fix.
+Check the SQLite runtime version independently of the Python version.
+"""
 
 from contextlib import asynccontextmanager
 from pathlib import Path

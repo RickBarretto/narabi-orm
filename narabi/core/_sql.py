@@ -1,4 +1,9 @@
-"""Quote SQL identifiers and execute statements with redacted bindings."""
+"""Quote SQL identifiers and execute statements with redacted bindings.
+
+Keep identifiers and bound values separate. Identifiers are quoted as SQL
+syntax, while data values travel through driver bindings. Redacted error
+reporting keeps those values out of the statement wrapper.
+"""
 
 
 def identifier(name):

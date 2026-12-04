@@ -1,4 +1,10 @@
-"""Decorate records and attach persistence behavior to table models."""
+"""Decorate records and attach persistence behavior to table models.
+
+Turn annotated classes into models without asking the application to keep
+a separate field definition for validation, serialization, and storage.
+A record can represent an input or report row, a table has persistence
+operations, and a value groups fields with a shared meaning.
+"""
 
 from enum import Enum
 

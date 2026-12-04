@@ -1,4 +1,9 @@
-"""Reconstruct a schema from structural migration steps."""
+"""Reconstruct a schema from structural migration steps.
+
+Reconstruct the schema described by migration history without connecting
+to a database. The result gives diff generation a starting point and
+retains structural details that have no model annotation.
+"""
 
 from types import FunctionType, ModuleType
 

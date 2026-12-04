@@ -1,4 +1,8 @@
-"""File checksums and durable migration history."""
+"""File checksums and durable migration history.
+
+Store applied migration records and checksums so an edited file or a
+mismatched migration sequence can be detected before more changes run.
+"""
 
 import sys
 from contextlib import asynccontextmanager, contextmanager

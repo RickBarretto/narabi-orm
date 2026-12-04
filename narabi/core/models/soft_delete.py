@@ -1,4 +1,9 @@
-"""Storage operations for tables with logical deletion."""
+"""Storage operations for tables with logical deletion.
+
+Record deletion without removing the stored row. A table can later restore
+that row while ordinary queries continue to apply the deletion filter.
+Instance operations must preserve unrelated pending field edits.
+"""
 
 import attrs
 

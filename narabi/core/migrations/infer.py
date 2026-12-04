@@ -1,4 +1,14 @@
-"""Render usable Narabi models from supported live catalog tables."""
+"""Render usable Narabi models from supported live catalog tables.
+
+Read a live database as the source of truth during adoption. Generated
+model names can follow inflection rules while explicit physical identifiers
+keep the declarations tied to the tables and columns already present.
+
+Warnings
+--------
+Inferred declarations can omit database-only details. Baseline migrations
+separately after reviewing the live schema.
+"""
 
 import keyword
 import re

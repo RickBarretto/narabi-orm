@@ -1,7 +1,9 @@
 """Register the Narabi command tree and report CLI failures.
 
-Cyclopts dispatches commands to project, schema, and migration handlers.
-Expected failures are reported on standard error with a nonzero exit status.
+Cyclopts dispatches terminal commands to project, schema, and migration
+handlers. Users can inspect configuration or preview a migration through
+the same planning APIs that execute their changes. Expected failures are
+reported on standard error with a nonzero exit status.
 """
 
 import sys

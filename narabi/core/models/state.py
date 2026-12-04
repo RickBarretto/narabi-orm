@@ -1,4 +1,9 @@
-"""Track loaded values and restore in-memory state when a write rolls back."""
+"""Track loaded values and restore in-memory state when a write rolls back.
+
+Separate pending Python edits from the values last loaded or saved. This
+lets change tracking report what would be written and lets rollback restore
+the saved snapshot without treating every local edit as committed.
+"""
 
 from copy import deepcopy
 

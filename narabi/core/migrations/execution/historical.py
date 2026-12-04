@@ -1,4 +1,9 @@
-"""Queries over the tables and columns visible at a migration step."""
+"""Queries over the tables and columns visible at a migration step.
+
+Data migrations need the schema at their position in history. A step
+written before a rename can still refer to the old table or column name,
+even if the application model now uses a different name.
+"""
 
 from dataclasses import dataclass, replace
 

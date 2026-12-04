@@ -1,3 +1,10 @@
+"""Interpret field annotations.
+
+Field markers let one annotation carry type, schema, and privacy intent.
+Unwrapping a nullable reference, for example, retains both its target
+model and the fact that the field permits a missing value.
+"""
+
 from types import UnionType
 from typing import TypeVar, Union, get_args, get_origin
 

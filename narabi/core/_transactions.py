@@ -1,7 +1,18 @@
 """Manage task-owned transactions, savepoints, and driver cancellation.
 
-Transaction state belongs to the owning asyncio task. Savepoints record
-rollback work locally and transfer it to the parent on release.
+One task owns each transaction connection. Nested work uses savepoints,
+which transfer undo work and completion hooks to the parent on release.
+
+Notes
+-----
+Cancellation waits for the in-flight operation to settle. If a commit
+succeeds, model state and hooks reflect that commit before cancellation
+reaches the caller. A rollback restores model state before running hooks.
+
+Warnings
+--------
+A disconnect during commit can leave the database outcome unknown. The
+transaction layer cannot safely report that the write was rolled back.
 """
 
 from asyncio import CancelledError, Task, current_task, ensure_future, shield

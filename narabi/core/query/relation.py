@@ -1,4 +1,9 @@
-"""Lazy queries for persistent models."""
+"""Lazy queries for persistent models.
+
+A relation describes a query that can be shared and composed before it is
+executed. Adding a filter or an ordering creates a new relation. The driver
+is selected when Narabi compiles the relation for an operation.
+"""
 
 from collections.abc import Generator
 from decimal import Decimal

@@ -1,4 +1,9 @@
-"""Versioned snapshots of replayed migration schemas."""
+"""Versioned snapshots of replayed migration schemas.
+
+Capture the schema reconstructed from migration history for bootstrap
+workflows. This retains migration-only details and lets loading verify
+that the snapshot agrees with the configured migration files.
+"""
 
 import json
 

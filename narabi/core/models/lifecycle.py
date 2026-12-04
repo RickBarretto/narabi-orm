@@ -1,4 +1,10 @@
-"""Lifecycle notifications for model writes and field assignments."""
+"""Lifecycle notifications for model writes and field assignments.
+
+Lifecycle hooks let an application attach work to changes without
+reimplementing persistence. Hooks that describe the transaction outcome
+run after that outcome is known, so a save inside a larger transaction
+does not signal an early commit.
+"""
 
 from contextvars import ContextVar
 from functools import partial

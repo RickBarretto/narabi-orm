@@ -1,4 +1,9 @@
-"""Contracts between core orchestration and the bundled database drivers."""
+"""Contracts between core orchestration and the bundled database drivers.
+
+A shared contract keeps transaction and migration orchestration in core
+while each backend handles its own connection, SQL dialect, and catalog.
+Offline schema rendering needs the dialect but no database connection.
+"""
 
 from __future__ import annotations
 

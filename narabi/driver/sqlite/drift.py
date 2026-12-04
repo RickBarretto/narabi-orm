@@ -1,4 +1,10 @@
-"""Inspect the SQLite schema shapes supported by Narabi migrations."""
+"""Inspect the SQLite schema shapes supported by Narabi migrations.
+
+Compare supported SQLite catalog structures with the expected migration
+schema. Catalog reads preserve column and constraint metadata for the
+comparison. Unsupported definitions raise errors so a schema mismatch
+cannot be mistaken for a clean database.
+"""
 
 import re
 from typing import TYPE_CHECKING
