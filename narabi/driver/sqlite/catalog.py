@@ -1,15 +1,25 @@
 """Inspect model inference facts from the SQLite catalog."""
 
+from __future__ import annotations
+
 import re
+from collections.abc import Awaitable, Callable, Iterable
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from ...core.migrations.catalog import CatalogColumn, CatalogTable
 from ...core.migrations.schema import HISTORY_TABLE
 from .._optional import load_driver
 from .drift import _checks, _sql_tokens
 
+if TYPE_CHECKING:
+    from ...core._sql import SQLBindings
+    from ...core.database import Database
 
-def _sqlite_kind(declared):
+type CatalogRead = Callable[[str, tuple[object, ...]], Awaitable[list[tuple[Any, ...]]]]
+
+
+def _sqlite_kind(declared: str) -> str | None:
     declared = re.sub(r"\s*\([0-9, ]+\)$", "", declared.upper()).strip()
     if declared in {"INTEGER", "INT", "BIGINT", "SMALLINT", "TINYINT", "MEDIUMINT", "INT2", "INT8"}:
         return "int"
@@ -22,7 +32,7 @@ def _sqlite_kind(declared):
     return None
 
 
-async def _sqlite_indexes(read, indexes):
+async def _sqlite_indexes(read: CatalogRead, indexes: Iterable[tuple[Any, ...]]) -> tuple[set[str], list[str]]:
     """Report single-column uniqueness and indexes that remain database-only.
 
     Examples
@@ -48,7 +58,7 @@ async def _sqlite_indexes(read, indexes):
     return unique, notes
 
 
-async def _sqlite_catalog(read):
+async def _sqlite_catalog(read: CatalogRead) -> list[CatalogTable]:
     result = []
     tables = await read(
         'SELECT l.name, l.type, l.wr, s.sql FROM pragma_table_list AS l '
@@ -64,7 +74,7 @@ async def _sqlite_catalog(read):
     return result
 
 
-async def _catalog_table(read, name, without_rowid, sql):
+async def _catalog_table(read: CatalogRead, name: str, without_rowid: bool, sql: str) -> CatalogTable:
     """Inspect the columns and constraints of an ordinary SQLite table.
 
     Examples
@@ -105,7 +115,7 @@ async def _catalog_table(read, name, without_rowid, sql):
     return CatalogTable(name, tuple(columns), primary, frozenset(unique), tuple(references), tuple(notes))
 
 
-async def inspect_catalog(database):
+async def inspect_catalog(database: Database) -> list[CatalogTable]:
     """Read an existing SQLite file through a read-only connection.
 
     Examples
@@ -127,7 +137,7 @@ async def inspect_catalog(database):
         async with connection.execute("BEGIN"):
             pass
 
-        async def read(sql, params=()):
+        async def read(sql: str, params: SQLBindings=()) -> list[tuple[Any, ...]]:
             async with connection.execute(sql, params) as cursor:
                 return await cursor.fetchall()
 

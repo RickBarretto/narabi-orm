@@ -5,7 +5,11 @@ use a table rebuild that copies rows and restores relevant catalog details
 inside the migration transaction.
 """
 
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
 from dataclasses import replace
+from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 
 from ...core._sql import identifier
@@ -15,8 +19,13 @@ from ...core.migrations.preview import _index_sql, _table_sql
 from ...core.schema.definitions import _field_sql
 from . import driver
 
+if TYPE_CHECKING:
+    from ...core.database import Database
+    from ...core.migrations.planning import _Edit
+    from ...core.migrations.schema import Column, Table
 
-def _renamed_table(edit):
+
+def _renamed_table(edit: _Edit) -> Table:
     """Describe the previous table after applying its physical column renames.
 
     Examples
@@ -29,7 +38,7 @@ def _renamed_table(edit):
         >>> _renamed_table(edit).columns[0].name
         'note_id'
     """
-    previous = edit.before
+    previous = cast("Table", edit.before)
     names = {column.name: column.name for column in previous.columns}
     for old, new in edit.renames:
         names = {original: new if current == old else current for original, current in names.items()}
@@ -46,7 +55,7 @@ def _renamed_table(edit):
     return replace(previous, columns=tuple(columns), indexes=indexes)
 
 
-async def _native_alter(database, before, after, edit):
+async def _native_alter(database: Database, before: Table, after: Table, edit: _Edit) -> bool:
     """Apply compatible additions and index changes using native SQLite DDL.
 
     Examples
@@ -82,7 +91,7 @@ async def _native_alter(database, before, after, edit):
     return True
 
 
-async def _apply_native_changes(database, before, after, new_columns):
+async def _apply_native_changes(database: Database, before: Table, after: Table, new_columns: Iterable[Column]) -> None:
     """Apply native column additions between index drops and creates.
 
     Examples
@@ -108,7 +117,7 @@ async def _apply_native_changes(database, before, after, new_columns):
         await database.execute(_index_sql(after.name, index, name=name))
 
 
-async def _copy_rebuilt_rows(database, after, table, temporary, origins):
+async def _copy_rebuilt_rows(database: Database, after: Table, table: str, temporary: str, origins: dict[str, str]) -> None:
     """Copy rows to the replacement SQLite table without filling new columns.
 
     Examples
@@ -132,7 +141,7 @@ async def _copy_rebuilt_rows(database, after, table, temporary, origins):
         await database.execute(f"INSERT INTO {temporary} ({target}) SELECT NULL FROM {table}")
 
 
-async def _validate_rebuilt_values(database, before, after, origins, temporary):
+async def _validate_rebuilt_values(database: Database, before: Table, after: Table, origins: dict[str, str], temporary: str) -> None:
     """Check only retained columns whose declared storage kind changed.
 
     Examples
@@ -162,7 +171,7 @@ async def _validate_rebuilt_values(database, before, after, origins, temporary):
             raise MigrationError(f"{after.name}.{column.name}: existing values cannot be converted to {column.kind}")
 
 
-async def _restore_sequence(database, name, sequence):
+async def _restore_sequence(database: Database, name: str, sequence: Sequence[tuple[int]]) -> None:
     """Keep the former sequence when the same identity column was retained.
 
     Examples
@@ -185,7 +194,7 @@ async def _restore_sequence(database, name, sequence):
             )
 
 
-async def _rebuild(database, edit):
+async def _rebuild(database: Database, edit: _Edit) -> None:
     """Copy retained data through a temporary table before restoring the original name.
 
     Examples
@@ -208,7 +217,7 @@ async def _rebuild(database, edit):
         >>> tuple(run(rebuild_notes())[0])
         (1,)
     """
-    before, after = edit.before, edit.after
+    before, after = cast("Table", edit.before), cast("Table", edit.after)
     table = identifier(after.name)
     triggers = await database.execute(
         "SELECT name FROM sqlite_schema WHERE type = 'trigger' AND tbl_name = ?",
@@ -241,7 +250,7 @@ async def _rebuild(database, edit):
     await _restore_sequence(database, after.name, sequence)
 
 
-async def _create_table(database, table):
+async def _create_table(database: Database, table: Table) -> None:
     """Create a table and its indexes in SQLite.
 
     Examples
@@ -259,7 +268,7 @@ async def _create_table(database, table):
         await database.execute(statement)
 
 
-async def apply_sqlite_edit(database, edit):
+async def apply_sqlite_edit(database: Database, edit: _Edit) -> None:
     """Apply a create, drop, or alteration to SQLite.
 
     Examples
@@ -281,7 +290,7 @@ async def apply_sqlite_edit(database, edit):
         []
     """
     if edit.before is None:
-        await _create_table(database, edit.after)
+        await _create_table(database, cast("Table", edit.after))
         return
     if edit.after is None:
         await database.execute(f"DROP TABLE {identifier(edit.name)}")

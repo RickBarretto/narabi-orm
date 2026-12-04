@@ -1,7 +1,11 @@
 """Apply structural edits using PostgreSQL DDL."""
 
+from __future__ import annotations
+
 from collections import Counter
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, cast
 
 from ...core._sql import identifier
 from ...core.migrations.diff import _indexes
@@ -12,6 +16,15 @@ from ...core.schema.definitions import _field_sql, _reference_sql
 from . import driver
 from .drift import constraints, normalize_check
 
+if TYPE_CHECKING:
+    from ...core.database import Database
+    from ...core.migrations.planning import _Edit
+    from ...core.migrations.schema import Table
+    from .drift import _Constraint
+
+type ColumnChange = tuple[Column, Column, Column]
+type ConstraintKey = tuple[str, tuple[str, ...]]
+
 
 @dataclass(frozen=True, slots=True)
 class _ForeignKey:
@@ -20,7 +33,7 @@ class _ForeignKey:
     reference: Reference
 
 
-async def finish_postgresql_edits(database, deferred):
+async def finish_postgresql_edits(database: Database, deferred: list[_ForeignKey]) -> None:
     for key in deferred:
         reference = key.reference
         await database.execute(
@@ -30,8 +43,8 @@ async def finish_postgresql_edits(database, deferred):
     deferred.clear()
 
 
-def _physical_renames(edit):
-    live = {column.name: column.name for column in edit.before.columns}
+def _physical_renames(edit: _Edit) -> Iterator[tuple[str, str]]:
+    live = {column.name: column.name for column in cast("Table", edit.before).columns}
     retained = {source for _, source in edit.origins}
     for old, new in edit.renames:
         original = live.pop(old)
@@ -40,7 +53,7 @@ def _physical_renames(edit):
             yield old, new
 
 
-def _rename_links(deferred, table, renames):
+def _rename_links(deferred: list[_ForeignKey], table: str, renames: Iterable[tuple[str, str]]) -> None:
     for old, new in renames:
         for position, key in enumerate(deferred):
             source = new if key.table == table and key.column == old else key.column
@@ -50,7 +63,7 @@ def _rename_links(deferred, table, renames):
             deferred[position] = _ForeignKey(key.table, source, target)
 
 
-def _column_changes(before, after, origins):
+def _column_changes(before: Table, after: Table, origins: Iterable[tuple[str, str]]) -> Iterator[ColumnChange]:
     old_columns = {column.name: column for column in before.columns}
     new_columns = {column.name: column for column in after.columns}
     names = {source: destination for destination, source in origins}
@@ -62,7 +75,7 @@ def _column_changes(before, after, origins):
         yield previous, replace(previous, name=new, references=reference), new_columns[new]
 
 
-async def _drop_constraints(database, table, keys, checks):
+async def _drop_constraints(database: Database, table: str, keys: set[ConstraintKey], checks: Counter[str]) -> None:
     if not keys and not checks:
         return
     discovered = await constraints(database, table)
@@ -71,7 +84,7 @@ async def _drop_constraints(database, table, keys, checks):
         raise MigrationError(f"{table}: could not find the constraints required by the migration")
 
 
-async def _drop_discovered_constraints(database, table, discovered, keys, checks):
+async def _drop_discovered_constraints(database: Database, table: str, discovered: Iterable[_Constraint], keys: set[ConstraintKey], checks: Counter[str]) -> set[ConstraintKey]:
     r"""Drop discovered constraints selected by key or check expression.
 
     Examples
@@ -100,7 +113,7 @@ async def _drop_discovered_constraints(database, table, discovered, keys, checks
     return seen
 
 
-def _consume_check(constraint, checks):
+def _consume_check(constraint: _Constraint, checks: Counter[str]) -> bool:
     r"""Consume one occurrence of a matching catalog check.
 
     Examples
@@ -114,14 +127,14 @@ def _consume_check(constraint, checks):
     """
     if constraint.kind != "c":
         return False
-    normalized = normalize_check(constraint.check)
+    normalized = normalize_check(cast(str, constraint.check))
     if not checks[normalized]:
         return False
     checks[normalized] -= 1
     return True
 
 
-async def _defer_incoming(database, table, columns, deferred):
+async def _defer_incoming(database: Database, table: str, columns: set[str] | None, deferred: list[_ForeignKey]) -> None:
     if columns is not None and not columns:
         return
     rows = await database.execute(
@@ -151,7 +164,7 @@ async def _defer_incoming(database, table, columns, deferred):
         deferred.append(_ForeignKey(source, column, reference))
 
 
-async def _alter_column(database, table, previous: Column, current: Column):
+async def _alter_column(database: Database, table: str, previous: Column, current: Column) -> None:
     column = identifier(current.name)
     alter = f"ALTER TABLE {identifier(table)} ALTER COLUMN {column}"
     await _drop_identity(database, alter, previous, current)
@@ -161,7 +174,7 @@ async def _alter_column(database, table, previous: Column, current: Column):
     await _add_column_constraints(database, table, column, previous, current)
 
 
-async def _alter_column_type_and_nullability(database, alter, column, previous, current):
+async def _alter_column_type_and_nullability(database: Database, alter: str, column: str, previous: Column, current: Column) -> None:
     r"""Apply changes to the column type and its null constraint.
 
     Examples
@@ -185,7 +198,7 @@ async def _alter_column_type_and_nullability(database, alter, column, previous, 
         await database.execute(f"{alter} {action} NOT NULL")
 
 
-async def _alter_column_defaults(database, alter, previous, current):
+async def _alter_column_defaults(database: Database, alter: str, previous: Column, current: Column) -> None:
     r"""Update or drop a column default.
 
     Examples
@@ -206,7 +219,7 @@ async def _alter_column_defaults(database, alter, previous, current):
         await database.execute(f"{alter} SET DEFAULT {current.default}")
 
 
-async def _drop_identity(database, alter, previous, current):
+async def _drop_identity(database: Database, alter: str, previous: Column, current: Column) -> None:
     r"""Remove identity generation if the new column no longer needs it.
 
     Examples
@@ -225,7 +238,7 @@ async def _drop_identity(database, alter, previous, current):
         await database.execute(f"{alter} DROP IDENTITY")
 
 
-async def _add_identity(database, alter, table, column, columns):
+async def _add_identity(database: Database, alter: str, table: str, column: str, columns: tuple[Column, Column]) -> None:
     r"""Add identity generation and advance past existing values.
 
     Examples
@@ -249,7 +262,7 @@ async def _add_identity(database, alter, table, column, columns):
         await database.execute(f"{alter} RESTART WITH {next_value}")
 
 
-async def _add_column_constraints(database, table, column, previous, current):
+async def _add_column_constraints(database: Database, table: str, column: str, previous: Column, current: Column) -> None:
     r"""Add primary or unique constraints newly requested for the column.
 
     Examples
@@ -270,7 +283,7 @@ async def _add_column_constraints(database, table, column, previous, current):
         await database.execute(f"ALTER TABLE {identifier(table)} ADD UNIQUE ({column})")
 
 
-async def apply_postgresql_edit(database, edit, *, deferred=None):
+async def apply_postgresql_edit(database: Database, edit: _Edit, *, deferred: list[_ForeignKey] | None=None) -> None:
     """Apply an edit, optionally saving new foreign keys until the batch finishes."""
     own_queue = deferred is None
     deferred = [] if own_queue else deferred
@@ -278,6 +291,7 @@ async def apply_postgresql_edit(database, edit, *, deferred=None):
     table = edit.name
 
     if before is None:
+        after = cast("Table", after)
         columns = tuple(replace(column, references=None) for column in after.columns)
         for statement in _table_sql(replace(after, columns=columns), driver):
             await database.execute(statement)
@@ -296,7 +310,7 @@ async def apply_postgresql_edit(database, edit, *, deferred=None):
         await finish_postgresql_edits(database, deferred)
 
 
-async def _obsolete_constraints(database, table, removed, changes, deferred):
+async def _obsolete_constraints(database: Database, table: str, removed: Iterable[str], changes: tuple[ColumnChange, ...], deferred: list[_ForeignKey]) -> tuple[set[ConstraintKey], set[str]]:
     """Defer incoming links and identify constraints replaced by an edit.
 
     Examples
@@ -327,7 +341,7 @@ async def _obsolete_constraints(database, table, removed, changes, deferred):
     return drops, canceled
 
 
-def _affected_columns(removed, changes):
+def _affected_columns(removed: Iterable[str], changes: tuple[ColumnChange, ...]) -> set[str]:
     r"""Identify columns whose incoming references need to be reconsidered.
 
     Examples
@@ -345,7 +359,7 @@ def _affected_columns(removed, changes):
     return affected
 
 
-def _removed_key_constraints(changes):
+def _removed_key_constraints(changes: tuple[ColumnChange, ...]) -> set[ConstraintKey]:
     r"""Identify key constraints dropped by a column edit.
 
     Examples
@@ -365,7 +379,7 @@ def _removed_key_constraints(changes):
     return drops
 
 
-async def _apply_columns(database, table, changes, additions, deferred):
+async def _apply_columns(database: Database, table: str, changes: tuple[ColumnChange, ...], additions: Iterable[Column], deferred: list[_ForeignKey]) -> None:
     """Alter retained columns and add new columns before restoring their foreign keys.
 
     Examples
@@ -396,8 +410,8 @@ async def _apply_columns(database, table, changes, additions, deferred):
 
 
 
-async def _edit_table(database, edit, deferred):
-    before, after = edit.before, edit.after
+async def _edit_table(database: Database, edit: _Edit, deferred: list[_ForeignKey]) -> None:
+    before, after = cast("Table", edit.before), cast("Table", edit.after)
     table = edit.name
     alter = f"ALTER TABLE {identifier(table)}"
     retained = {source for _, source in edit.origins}
@@ -425,7 +439,7 @@ async def _edit_table(database, edit, deferred):
     await _add_checks_and_indexes(database, table, after, before, retained_indexes)
 
 
-async def _drop_obsolete_indexes(database, before, after, renamed, removed):
+async def _drop_obsolete_indexes(database: Database, before: Table, after: Table, renamed: dict[str, str], removed: Iterable[str]) -> set[str]:
     r"""Drop indexes displaced by a table edit and return the retained names.
 
     Examples
@@ -458,7 +472,7 @@ async def _drop_obsolete_indexes(database, before, after, renamed, removed):
     return retained
 
 
-async def _add_checks_and_indexes(database, table, after, before, retained_indexes):
+async def _add_checks_and_indexes(database: Database, table: str, after: Table, before: Table, retained_indexes: set[str]) -> None:
     r"""Create a newly added check or index.
 
     Examples

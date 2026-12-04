@@ -10,12 +10,17 @@ Pooling changes how connections are acquired. The transaction layer still
 controls which task owns a checked-out connection.
 """
 
+from __future__ import annotations
+
 import os
-from contextlib import asynccontextmanager
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from contextvars import ContextVar
 from pathlib import Path
+from typing import Any, Self, cast
 
 from ._driver import resolve_driver
+from ._sql import SQLBindings
 from ._sql import identifier as identifier
 from ._transactions import (
     _contextual_transaction,
@@ -40,8 +45,8 @@ class Database:
         >>> db.backend, db.placeholder
         ('sqlite', '?')
     """
-    def __init__(self, backend, database, *, pool=False, journal_mode=None,  # noqa: PLR0913
-                 synchronous=None, busy_timeout_ms=None):
+    def __init__(self, backend: str, database: str | Path, *, pool: bool = False, journal_mode: str | None = None,  # noqa: PLR0913
+                 synchronous: str | None = None, busy_timeout_ms: int | None = None) -> None:
         """Validate backend options and initialize a database handle.
 
         Examples
@@ -61,10 +66,10 @@ class Database:
         self.database = database
         self.placeholder = self._driver.placeholder
         self._sandbox_owner = None
-        self._active = ContextVar("record_connection", default=None)
+        self._active: ContextVar[_Transaction | None] = ContextVar("record_connection", default=None)
 
     @classmethod
-    def from_config(cls, path=None, *, profile=None):
+    def from_config(cls, path: str | Path | None = None, *, profile: str | None = None) -> Self:
         """Resolve a named profile from the project configuration.
 
         Examples
@@ -80,9 +85,9 @@ class Database:
         """
         from .project import Project
 
-        return Project.load(path).database(profile=profile, allow_pool=True, database_class=cls)
+        return cast(Self, Project.load(path).database(profile=profile, allow_pool=True, database_class=cls))
 
-    async def open(self):
+    async def open(self) -> None:
         """Start the configured connection pool and wait for a connection.
 
         Examples
@@ -94,7 +99,7 @@ class Database:
         """
         await self._connection.open()
 
-    async def close(self):
+    async def close(self) -> None:
         """Release backend resources during application shutdown.
 
         Examples
@@ -106,7 +111,7 @@ class Database:
         """
         await self._connection.close()
 
-    def _connect(self, *, migration=False, write=False):
+    def _connect(self, *, migration: bool = False, write: bool = False) -> AbstractAsyncContextManager[Any]:
         """Acquire the driver's connection for this operation.
 
         Examples
@@ -125,7 +130,7 @@ class Database:
     _savepoint = run_savepoint
 
     @asynccontextmanager
-    async def transaction(self, *, write=False, _migration=False):
+    async def transaction(self, *, write: bool = False, _migration: bool = False) -> AsyncGenerator[Self]:
         """Start a transaction, optionally acquiring SQLite's writer lock up front.
 
         Examples
@@ -143,7 +148,7 @@ class Database:
             yield self
 
     @asynccontextmanager
-    async def _operation(self):
+    async def _operation(self) -> AsyncGenerator[None]:
         """Reuse the owning transaction or start one for the operation.
 
         Examples
@@ -164,7 +169,8 @@ class Database:
             async with self.transaction():
                 yield
 
-    def _on_completion(self, key, *, commit=None, rollback=None):
+    def _on_completion(self, key: object, *, commit: Callable[[], Awaitable[None]] | None = None,
+                       rollback: Callable[[], Awaitable[None]] | None = None) -> None:
         """Register one set of completion callbacks for the given key.
 
         Examples
@@ -186,7 +192,7 @@ class Database:
             raise RuntimeError("Completion hooks require an active transaction")
         transaction.completion.setdefault(key, (commit, rollback))
 
-    def _on_rollback(self, restore):
+    def _on_rollback(self, restore: Callable[[], None]) -> None:
         """Register in-memory state restoration for an active transaction.
 
         Examples
@@ -208,7 +214,7 @@ class Database:
         if transaction is not None:
             transaction.undo.append(restore)
 
-    async def execute(self, sql, params=(), *, fetch=False):
+    async def execute(self, sql: str, params: SQLBindings = (), *, fetch: bool = False) -> Any:
         """Execute SQL with native placeholders and optionally return rows.
 
         Examples
@@ -237,7 +243,7 @@ class Database:
                 operation.check()
         return result
 
-    async def _execute(self, connection, sql, params=(), *, fetch=False):
+    async def _execute(self, connection: Any, sql: str, params: SQLBindings = (), *, fetch: bool = False) -> Any:
         """Execute a statement on the connection owned by this transaction.
 
         Examples
@@ -251,11 +257,11 @@ class Database:
         return await self._connection.execute(connection, sql, params, fetch=fetch)
 
 
-_default = None
+_default: Database | None = None
 _configured = {}
 
 
-def use_database(database):
+def use_database(database: Database | None) -> None:
     """Set the fallback database for records without a bound connection.
 
     Examples
@@ -271,7 +277,7 @@ def use_database(database):
     _default = database
 
 
-def default_database():
+def default_database() -> Database:
     """Resolve the task transaction, explicit default, or configured profile.
 
     Examples
@@ -295,7 +301,7 @@ def default_database():
     return _configured[key]
 
 
-def database_for(state, requested):
+def database_for(state: Any, requested: Database | None) -> Database:
     """Select a database while preserving the database affinity of a record.
 
     Examples

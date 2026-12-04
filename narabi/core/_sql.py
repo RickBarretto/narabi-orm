@@ -5,8 +5,13 @@ syntax, while data values travel through driver bindings. Redacted error
 reporting keeps those values out of the statement wrapper.
 """
 
+from collections.abc import Collection
+from typing import Any
 
-def identifier(name):
+type SQLBindings = Collection[object] | dict[str, object]
+
+
+def identifier(name: str) -> str:
     """Quote an SQL identifier, escaping embedded quotation marks.
 
     Examples
@@ -30,7 +35,7 @@ class _SQLParameters(tuple):
         >>> repr(params)
         '<redacted SQL parameters>'
     """
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Redact the positional parameter values.
 
         Examples
@@ -54,7 +59,7 @@ class _NamedSQLParameters(dict):
         >>> repr(params)
         '<redacted SQL parameters>'
     """
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Redact the named parameter values.
 
         Examples
@@ -66,7 +71,7 @@ class _NamedSQLParameters(dict):
         return "<redacted SQL parameters>"
 
 
-async def execute_statement(connection, sql, params=(), *, fetch=False):
+async def execute_statement(connection: Any, sql: str, params: SQLBindings = (), *, fetch: bool = False) -> Any:
     """Bind parameters and fetch rows or return the affected row count.
 
     Examples

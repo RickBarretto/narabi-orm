@@ -6,6 +6,8 @@ comparison. Unsupported definitions raise errors so a schema mismatch
 cannot be mistaken for a clean database.
 """
 
+from __future__ import annotations
+
 import re
 from typing import TYPE_CHECKING
 
@@ -32,11 +34,11 @@ _TOKENS = re.compile(
 )
 
 
-def _sql_tokens(sql):
+def _sql_tokens(sql: str) -> list[re.Match[str]]:
     return [match for match in _TOKENS.finditer(sql) if not match[0].startswith(("--", "/*"))]
 
 
-def _checks(sql, tokens):
+def _checks(sql: str, tokens: list[re.Match[str]]) -> tuple[str, ...]:
     checks = []
     for position, token in enumerate(tokens[:-1]):
         if token[0].upper() != "CHECK" or tokens[position + 1][0] != "(":
@@ -47,7 +49,7 @@ def _checks(sql, tokens):
     return tuple(checks)
 
 
-def _closing_parenthesis(tokens):
+def _closing_parenthesis(tokens: list[re.Match[str]]) -> int | None:
     """Find the closing offset after an already consumed opening parenthesis.
 
     Examples
@@ -64,7 +66,7 @@ def _closing_parenthesis(tokens):
     return None
 
 
-async def _foreign_keys(database, table):
+async def _foreign_keys(database: Database, table: str) -> dict[str, Reference]:
     rows = await database.execute(
         'SELECT id, seq, "table", "from", "to", on_update, on_delete, match '
         'FROM pragma_foreign_key_list(?)', (table,), fetch=True,
@@ -78,7 +80,7 @@ async def _foreign_keys(database, table):
     return references
 
 
-async def _indexes(database, table):
+async def _indexes(database: Database, table: str) -> tuple[set[str], tuple[Index, ...]]:
     rows = await database.execute(
         'SELECT name, "unique", origin, partial FROM pragma_index_list(?) ORDER BY name',
         (table,), fetch=True,
@@ -106,7 +108,7 @@ async def _indexes(database, table):
     return uniques, tuple(indexes)
 
 
-async def _table(database, name, sql, datetime_columns):
+async def _table(database: Database, name: str, sql: str, datetime_columns: set[tuple[str, str]]) -> Table:
     tokens = _sql_tokens(sql)
     words = {token[0].upper() for token in tokens}
     references = await _foreign_keys(database, name)
