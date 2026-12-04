@@ -19,17 +19,19 @@ await Book.where(title="Kindred").first()
 
 Exit with `exit()`.
 
-## Try a write and roll it back
+
+Try a write and roll it back
+----------------------------
 
 ~~~~ sh
 narabi console --sandbox
 ~~~~
 
-| When | What happens |
-| --- | --- |
-| A cell succeeds | Its changes are visible to later cells in the session. |
-| A cell fails | Narabi rolls it back to its savepoint. |
-| The session ends | Narabi rolls back the session's writes. |
+| When             | What happens                                           |
+| ---------------- | ------------------------------------------------------ |
+| A cell succeeds  | Its changes are visible to later cells in the session. |
+| A cell fails     | Narabi rolls it back to its savepoint.                 |
+| The session ends | Narabi rolls back the session's writes.                |
 
 > [!TIP]
 > Run database operations directly in the prompt task. The sandbox manages

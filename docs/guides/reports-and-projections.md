@@ -6,13 +6,16 @@ Reports and synchronous projections
 Read order lines for one customer, group sales totals in SQL, and update
 the stored summary alongside each order.
 
-The [runnable SQLite example](https://github.com/RickBarretto/narabi-orm/blob/main/examples/features/reports_and_projections/README.md)
+The [runnable SQLite example]
 creates both tables with a migration.
 
-| Table | Key | Data |
-| --- | --- | --- |
-| `orders` | `id` | Customer ID and order total in cents |
-| `customer_summaries` | `customer_id` | Order count and total in cents |
+| Table                | Key           | Data                                 |
+| -------------------- | ------------- | ------------------------------------ |
+| `orders`             | `id`          | Customer ID and order total in cents |
+| `customer_summaries` | `customer_id` | Order count and total in cents       |
+
+[runnable SQLite example]: https://github.com/RickBarretto/narabi-orm/blob/main/examples/features/reports_and_projections/README.md
+
 
 Read typed order lines
 ----------------------
@@ -44,6 +47,7 @@ lines = await Order.for_customer(42).select(OrderLine)
 The example returns two typed order lines for customer 42, worth 1,200 and
 800 cents.
 
+
 Group totals by customer
 ------------------------
 
@@ -62,9 +66,10 @@ totals = await Order.all.group_by(it.customer_id).rows(
 ~~~~
 
 | Customer | Orders | Total in cents |
-| --- | ---: | ---: |
-| 7 | 1 | 500 |
-| 42 | 2 | 2,000 |
+| -------- | -----: | -------------: |
+| 7        |      1 |            500 |
+| 42       |      2 |          2,000 |
+
 
 Store the summary with the order
 --------------------------------
@@ -92,14 +97,14 @@ async with db.transaction():
     )
 ~~~~
 
-```mermaid
+~~~~ mermaid
 flowchart TD
     A["Insert order"] --> B["Recalculate customer totals"]
     B --> C["Upsert summary"]
     C --> D{"How does the transaction block exit?"}
     D -->|Completes| E["Commit both writes"]
     D -->|Exception| F["Roll back both writes"]
-```
+~~~~
 
 The demo tries a third order for customer 42 and aborts after updating
 the summary. After rollback, the order is absent and the stored summary is

@@ -10,7 +10,9 @@ Install the driver for each backend you use.
 uv add 'narabi-orm[sqlite,postgres]'
 ~~~~
 
-## Choose a config file
+
+Choose a config file
+--------------------
 
 This example uses standalone `narabi.toml`. For `pyproject.toml`, place
 `models` under `[tool.narabi]` and prefix the two table names with
@@ -32,7 +34,9 @@ Narabi searches the current directory and its parents. If both files declare
 Narabi in the same directory, `narabi.toml` takes precedence. Relative
 database paths start at the config file's directory.
 
-## Select and check a profile
+
+Select and check a profile
+--------------------------
 
 Set `DATABASE_URL` before using `prod`. The diagnostic keeps the connection
 string out of its output.
@@ -42,14 +46,15 @@ narabi doctor
 narabi doctor --profile prod
 ~~~~
 
-| To select a database | Use |
-| --- | --- |
-| For a single CLI command | `--profile prod` |
-| For the whole process | `NARABI_ENV=prod` |
-| From Python | `Database.from_config(profile="prod")` |
-| From a specific file | `--database-config PATH` or `Database.from_config(PATH)` |
+| To select a database     | Use                                                      |
+| ------------------------ | -------------------------------------------------------- |
+| For a single CLI command | `--profile prod`                                         |
+| For the whole process    | `NARABI_ENV=prod`                                        |
+| From Python              | `Database.from_config(profile="prod")`                   |
+| From a specific file     | `--database-config PATH` or `Database.from_config(PATH)` |
 
 Without an override, this example uses the SQLite database.
+
 
 SQLite durability and writer locks
 ----------------------------------
@@ -63,11 +68,11 @@ synchronous = "full"
 busy_timeout_ms = 1000
 ~~~~
 
-| Setting | Effect |
-| --- | --- |
-| `journal_mode = "wal"` | Enables WAL on the file. The setting persists across connections. |
-| `synchronous = "full"` | With WAL, syncs each commit. Use `"normal"` if you can tolerate losing recent commits after a power failure. |
-| `busy_timeout_ms = 1000` | Waits up to a second when SQLite can retry a lock. Zero disables waiting. |
+| Setting                  | Effect                                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `journal_mode = "wal"`   | Enables WAL on the file. The setting persists across connections.                                            |
+| `synchronous = "full"`   | With WAL, syncs each commit. Use `"normal"` if you can tolerate losing recent commits after a power failure. |
+| `busy_timeout_ms = 1000` | Waits up to a second when SQLite can retry a lock. Zero disables waiting.                                    |
 
 Omit a setting to keep SQLite's default or the file's existing journal mode.
 Run `narabi doctor` to inspect the runtime and effective settings.
@@ -76,7 +81,9 @@ Run `narabi doctor` to inspect the runtime and effective settings.
 > Explicit WAL requires SQLite 3.51.3 or later, 3.50.7+ in the 3.50 series,
 > or 3.44.6+ in the 3.44 series. Narabi checks the reported version, so
 > vendor backports with older version strings fall outside the gate.
-> [SQLite WAL-reset fix](https://sqlite.org/wal.html#the_wal_reset_bug)
+> [SQLite WAL-reset fix]
+
+[SQLite WAL-reset fix]: https://sqlite.org/wal.html#the_wal_reset_bug
 
 ### Take the writer lock before reading
 

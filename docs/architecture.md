@@ -72,10 +72,13 @@ response schema still defines what crosses the boundary.
 
    - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-See [CONTRIBUTING.md](https://github.com/RickBarretto/narabi-orm/blob/main/CONTRIBUTING.md) for the implementation map,
-[the decision record](https://github.com/RickBarretto/narabi-orm/blob/main/DECISIONS.md) for specific choices and their
+See [CONTRIBUTING.md] for the implementation map,
+[the decision record] for specific choices and their
 history, and [the comparison](comparisons.md) for library tradeoffs.
 
    - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 [Back](comparisons.md) · [Summary](README.md) · [Next](reference.md)
+
+[CONTRIBUTING.md]: https://github.com/RickBarretto/narabi-orm/blob/main/CONTRIBUTING.md
+[the decision record]: https://github.com/RickBarretto/narabi-orm/blob/main/DECISIONS.md

@@ -107,8 +107,9 @@ keep their behavior. Use `@table` for new persistent models.
 
 In scaffolded projects, bare `@table` infers names through
 `table_inflection = true`. See [Model naming](tutorial/02-models-and-naming.md)
-for defaults and [Customize table names](guides/table-names.md#customize-table-names)
-for overrides.
+for defaults and
+[Customize table names](guides/table-names.md#customize-table-names) for
+overrides.
 
 
 Store value objects
@@ -268,8 +269,10 @@ a dependent SQL check before and after a rename or removal.
 Structural steps should produce the same declarations on every run. Offline
 replay executes those steps and skips data transformations, seeds, verification,
 and rollback handlers. Only import migration modules you trust. See the
-[library example](https://github.com/RickBarretto/narabi-orm/blob/main/examples/domain/library_lending/README.md) for a runnable
+[library example] for a runnable
 preview.
+
+[library example]: https://github.com/RickBarretto/narabi-orm/blob/main/examples/domain/library_lending/README.md
 
 
 Compare migration history with models
@@ -406,17 +409,17 @@ rollback removes the affected history entries so the files can be applied again.
 Run the examples
 ----------------
 
-See the [examples index](https://github.com/RickBarretto/narabi-orm/blob/main/examples/README.md) for a runnable demo of each
+See the [examples index] for a runnable demo of each
 feature. The domain examples below each have their own `pyproject.toml`
 and setup instructions.
 
-| Example                                                                | What it demonstrates                                                                 |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| [Supplier order import](https://github.com/RickBarretto/narabi-orm/blob/main/examples/domain/order_import/README.md)     | Nested records, validation, JSON, and a field-change hook without a database.        |
-| [Library lending](https://github.com/RickBarretto/narabi-orm/blob/main/examples/domain/library_lending/README.md)        | SQLite and PostgreSQL migrations, eager loading, automatic timestamps, and rollback. |
-| [Maintenance ticket API](https://github.com/RickBarretto/narabi-orm/blob/main/examples/domain/maintenance_api/README.md) | FastAPI, SQLite, soft deletion, and after-commit logging.                            |
+| Example                  | What it demonstrates                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------------ |
+| [Supplier order import]  | Nested records, validation, JSON, and a field-change hook without a database.        |
+| [Library lending]        | SQLite and PostgreSQL migrations, eager loading, automatic timestamps, and rollback. |
+| [Maintenance ticket API] | FastAPI, SQLite, soft deletion, and after-commit logging.                            |
 
-The [TOML schema quickstart](https://github.com/RickBarretto/narabi-orm/blob/main/examples/toml_schema/app.py) is a repository
+The [TOML schema quickstart] is a repository
 example. Run these commands from a Narabi checkout.
 
 ~~~~ sh
@@ -428,6 +431,12 @@ uv run --no-sync python -m examples.toml_schema.app
 
 Run the example against a fresh database. The schema makes email addresses
 unique.
+
+[examples index]: https://github.com/RickBarretto/narabi-orm/blob/main/examples/README.md
+[Supplier order import]: https://github.com/RickBarretto/narabi-orm/blob/main/examples/domain/order_import/README.md
+[Library lending]: https://github.com/RickBarretto/narabi-orm/blob/main/examples/domain/library_lending/README.md
+[Maintenance ticket API]: https://github.com/RickBarretto/narabi-orm/blob/main/examples/domain/maintenance_api/README.md
+[TOML schema quickstart]: https://github.com/RickBarretto/narabi-orm/blob/main/examples/toml_schema/app.py
 
 
 Database settings
@@ -444,7 +453,7 @@ configuration, preferring `narabi.toml` when both files are present there. Pass
 a path in Python or use `--database-config` on database commands to select it
 explicitly. Record operations without a database argument use the same lookup.
 
-The checkout's [narabi.toml](https://github.com/RickBarretto/narabi-orm/blob/main/narabi.toml) defaults to `[profiles.dev]`,
+The checkout's [narabi.toml] defaults to `[profiles.dev]`,
 which uses a local SQLite file. To use `[profiles.prod]`, run
 `uv add 'narabi-orm[postgres]'` (include other extras you use in the same
 command), set `DATABASE_URL` to your PostgreSQL connection string, and set
@@ -463,12 +472,15 @@ url_env = "DATABASE_URL"
 ~~~~
 
 The
-[PostgreSQL library demo](https://github.com/RickBarretto/narabi-orm/blob/main/examples/domain/library_lending/README.md#run-against-postgresql)
+[PostgreSQL library demo]
 uses `DATABASE_URL` to connect, apply migrations, and save and load an author.
 
 In Python, pass `db=Database("sqlite", "my.sqlite3")` to record operations, or
 call `use_database(db)` once to set the default for the process. The explicit
 `db=` form also works for applications that use multiple databases.
+
+[narabi.toml]: https://github.com/RickBarretto/narabi-orm/blob/main/narabi.toml
+[PostgreSQL library demo]: https://github.com/RickBarretto/narabi-orm/blob/main/examples/domain/library_lending/README.md#run-against-postgresql
 
 
 Soft deletion
@@ -731,17 +743,21 @@ database's placeholders (`?` for SQLite and `%s` for PostgreSQL).
 Change a schema
 ---------------
 
-Edit [schema.toml](https://github.com/RickBarretto/narabi-orm/blob/main/examples/toml_schema/schema.toml) to describe a fresh
+Edit [schema.toml] to describe a fresh
 database. The schema command prints SQL for review. Apply changes to existing
 databases with handwritten SQL migrations and your database's own tools.
+
+[schema.toml]: https://github.com/RickBarretto/narabi-orm/blob/main/examples/toml_schema/schema.toml
 
 
 Use with FastAPI
 ----------------
 
 See the
-[FastAPI integration guide](https://github.com/RickBarretto/narabi-orm/blob/main/examples/domain/maintenance_api/README.md) for
+[FastAPI integration guide] for
 setup and a complete example.
+
+[FastAPI integration guide]: https://github.com/RickBarretto/narabi-orm/blob/main/examples/domain/maintenance_api/README.md
 
 
 Run the checks
@@ -753,13 +769,17 @@ Request the `narabi_db` fixture for a fresh SQLite database per test and apply
 the schema needed by the test.
 
 To run Narabi’s own suite from a checkout, see
-[Contributing](https://github.com/RickBarretto/narabi-orm/blob/main/CONTRIBUTING.md#set-up-the-checkout).
+[Contributing].
+
+[Contributing]: https://github.com/RickBarretto/narabi-orm/blob/main/CONTRIBUTING.md#set-up-the-checkout
 
 
 License
 -------
 
-Narabi is distributed under the [BSD 3-Clause License](https://github.com/RickBarretto/narabi-orm/blob/main/LICENSE).
+Narabi is distributed under the [BSD 3-Clause License].
+
+[BSD 3-Clause License]: https://github.com/RickBarretto/narabi-orm/blob/main/LICENSE
 
 
 Python API at a glance
@@ -773,7 +793,7 @@ aggregates from `narabi.query` and migration tools from `narabi.migrations`.
 | API                                                                                                          | Result                                                                                              |
 | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
 | `@record`, `@value`                                                                                          | Declare in-memory records and embeddable value objects.                                             |
-| `@table(name=None, timestamps=None, soft_delete=None, columns=None, optimistic_lock=False)`                                         | Declare a persistent model. Bare `@table`, `@table.timestamps`, and `@table.soft_delete` also work. |
+| `@table(name=None, timestamps=None, soft_delete=None, columns=None, optimistic_lock=False)`                  | Declare a persistent model. Bare `@table`, `@table.timestamps`, and `@table.soft_delete` also work. |
 | `await Model.create(db=None, **values)`                                                                      | Save and return a record.                                                                           |
 | `await Model.find(key, db=None)`, `await Model.find_by(db=None, **values)`                                   | Return a record or `None`.                                                                          |
 | `await Model.require(key, db=None)`                                                                          | Return a record or raise `LookupError`.                                                             |
@@ -866,7 +886,8 @@ Commands that select a database accept `--database-config PATH` and
 command. Configuration supports `models`, `migrations`, `migration_baseline`,
 `seed`, `table_inflection`, and `inflections`. Database keys are `backend`,
 `path`, `url_env`, and `pool`. Named `profiles` override database settings.
-See [Configure a database](guides/database-configuration.md#configure-a-database).
+See
+[Configure a database](guides/database-configuration.md#configure-a-database).
 
    - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 

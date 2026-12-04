@@ -1,7 +1,8 @@
 Reports and synchronous projections
 ===================================
 
-Read typed sales rows and keep a stored customer summary in the same transaction as its orders.
+Read typed sales rows and keep a stored customer summary in the same
+transaction as its orders.
 
 From the repository root, use the [examples setup](../../README.md) and run:
 
