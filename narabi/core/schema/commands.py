@@ -4,14 +4,17 @@ import sys
 import tomllib
 from asyncio import run
 from pathlib import Path
+from typing import Any, cast
 
+from ..database import Database
 from ..migrations import schema_from_models
 from ..migrations.execution.history import _replay
+from ..migrations.schema import Schema
 from ..project.config import Project, _selected_project
 from .definitions import generate_sql
 
 
-def schema(path: Path | None = None, *, dialect: str | None = None, from_models: bool = False):
+def schema(path: Path | None = None, *, dialect: str | None = None, from_models: bool = False) -> None:
     """Print SQL from a TOML schema or from the configured migration files.
 
     Pass a TOML schema path to render that file or use `--from-models`
@@ -35,7 +38,7 @@ def schema(path: Path | None = None, *, dialect: str | None = None, from_models:
     print(declared.to_sql(dialect or project.backend))
 
 
-def _model_schema(project):
+def _model_schema(project: Project) -> Schema:
     """Build a schema from configured table models and their migration history.
 
     Examples
@@ -56,11 +59,11 @@ def _model_schema(project):
     models = tuple(model for model in project.models() if "_record_key" in vars(model))
     if not models:
         raise ValueError("Configure at least one table model")
-    previous = run(_replay(project.migrations())) if any(model._record_enum_fields for model in models) else None
+    previous = run(_replay(project.migrations())) if any(cast(Any, model)._record_enum_fields for model in models) else None
     return schema_from_models(*models, previous=previous)
 
 
-def load_models(*, database_config: Path | None = None, profile: str | None = None):
+def load_models(*, database_config: Path | None = None, profile: str | None = None) -> None:
     """Create the declared model schema in an empty database.
 
     Examples
@@ -74,7 +77,7 @@ def load_models(*, database_config: Path | None = None, profile: str | None = No
     run(load_schema(project.database(), _model_schema(project)))
 
 
-def dump_schema(path: Path):
+def dump_schema(path: Path) -> None:
     """Write a versioned snapshot of the configured migrations.
 
     Examples
@@ -87,7 +90,7 @@ def dump_schema(path: Path):
     run(dump_snapshot(path, Project.load().migrations()))
 
 
-def load_schema(path: Path, *, database_config: Path | None = None, profile: str | None = None):
+def load_schema(path: Path, *, database_config: Path | None = None, profile: str | None = None) -> None:
     """Initialize an empty database from a versioned snapshot.
 
     Examples
@@ -104,7 +107,7 @@ def load_schema(path: Path, *, database_config: Path | None = None, profile: str
 def infer(
     *, output: Path | None = None, force: bool = False,
     database_config: Path | None = None, profile: str | None = None,
-):
+) -> None:
     """Generate Python models from the configured live database.
 
     Writes to standard output unless you pass `--output`. Use `--force`
@@ -133,7 +136,7 @@ def infer(
         _write_inferred_models(output, source, database, force=force)
 
 
-def _write_inferred_models(output, source, database, *, force):
+def _write_inferred_models(output: Path, source: str, database: Database, *, force: bool) -> None:
     """Write inferred models while protecting the inspected database files.
 
     Examples

@@ -6,15 +6,19 @@ that the snapshot agrees with the configured migration files.
 """
 
 import json
+from collections.abc import Iterable, Sequence
+from pathlib import Path
 
+from ...database import Database
 from ...models.timestamps import utc_now
 from ..errors import MigrationError
 from ..replay import migration_steps, replay
+from ..schema import Schema
 from .bootstrap import load_schema
-from .history import _TABLE, _ensure_history, _load, _sources
+from .history import _TABLE, _ensure_history, _load, _Source, _sources
 
 
-async def _snapshot(sources):
+async def _snapshot(sources: Sequence[_Source]) -> tuple[Schema, dict[str, object]]:
     with _load(sources) as modules:
         if any(kind in {"seed", "transform", "verify"}
                for _, _, kind in migration_steps(modules)):
@@ -28,12 +32,12 @@ async def _snapshot(sources):
     return schema, document
 
 
-async def dump_snapshot(path, paths):
+async def dump_snapshot(path: Path, paths: Iterable[str | Path]) -> None:
     _, document = await _snapshot(_sources(paths))
     path.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def _read_snapshot(path):
+def _read_snapshot(path: Path) -> tuple[dict[str, object], list[object]]:
     """Read the version and migration list of a snapshot.
 
     Examples
@@ -52,14 +56,14 @@ def _read_snapshot(path):
     return document, migrations
 
 
-async def load_snapshot(database, path, paths):
+async def load_snapshot(database: Database, path: Path, paths: Iterable[str | Path]) -> None:
     document, migrations = _read_snapshot(path)
     sources = _sources(paths)[:len(migrations)]
     schema, expected = await _snapshot(sources)
     if json.dumps(document, sort_keys=True) != json.dumps(expected, sort_keys=True):
         raise MigrationError("Snapshot does not match the configured migration prefix")
 
-    async def record_baseline(db):
+    async def record_baseline(db: Database) -> None:
         await _ensure_history(db)
         placeholders = ", ".join([db.placeholder] * 4)
         insert = f"INSERT INTO {_TABLE} (position, name, checksum, applied_at) VALUES ({placeholders})"

@@ -5,11 +5,21 @@ values change, validate duplicate values, and keep retired IDs reserved.
 Reordering members must never silently reinterpret existing rows.
 """
 
+from __future__ import annotations
+
+from collections.abc import Iterable, Iterator, Mapping
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ..database import Database
+    from .diff import Change
+    from .schema import Schema, Table
+
 from ..database import identifier
 from .errors import MigrationError
 
 
-def _validate_lookup_row(key, name, value):
+def _validate_lookup_row(key: object, name: object, value: object) -> None:
     """Validate the persisted types for a single enum lookup row.
 
     Examples
@@ -29,7 +39,7 @@ def _validate_lookup_row(key, name, value):
         raise ValueError("Expected a text or 32-bit integer enum value")
 
 
-def lookup_rows(mapping):
+def lookup_rows(mapping: Mapping[int, tuple[str, int | str]]) -> tuple[tuple[int, str, int | str], ...]:
     updated = []
     names = set()
     values = set()
@@ -45,7 +55,9 @@ def lookup_rows(mapping):
     return tuple(sorted(updated))
 
 
-def _temporary_rows(keys, names, values, *, integer):
+def _temporary_rows(
+    keys: Iterable[int], names: set[str], values: set[int | str], *, integer: bool,
+) -> Iterator[tuple[str, int | str, int]]:
     """Stage modified rows without dropping their unique constraints.
 
     Examples
@@ -69,7 +81,7 @@ def _temporary_rows(keys, names, values, *, integer):
         yield temp_name, value, key
 
 
-async def apply_lookup(database, before, after):
+async def apply_lookup(database: Database, before: Table | None, after: Table | None) -> None:
     if after is None or after.lookup is None or (before and before.lookup == after.lookup):
         return
     old = {key: (name, value) for key, name, value in before.lookup or ()} if before else {}
@@ -91,7 +103,7 @@ async def apply_lookup(database, before, after):
     await _insert_lookup_rows(database, table, ((key, *new[key]) for key in sorted(new.keys() - old.keys())))
 
 
-async def _insert_lookup_rows(database, table, rows):
+async def _insert_lookup_rows(database: Database, table: str, rows: Iterable[tuple[int, str, int | str]]) -> None:
     """Bind each new lookup row in ID order.
 
     Examples
@@ -111,7 +123,7 @@ async def _insert_lookup_rows(database, table, rows):
         await database.execute(sql, row)
 
 
-async def lookup_drift(database, schema):
+async def lookup_drift(database: Database, schema: Schema) -> tuple[Change, ...]:
     from .diff import Change
 
     changes = []

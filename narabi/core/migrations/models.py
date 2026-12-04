@@ -1,13 +1,22 @@
 """Read desired schema from the table models supplied by an application."""
 
+from collections.abc import Iterable, Mapping
+from enum import Enum
+from typing import Any, cast
+
 import attrs
 
-from ..fields import Indexed, Unique
+from ..fields import Field, Indexed, Unique
 from ..models.optimistic import VERSION
+from ..models.values import ValueColumns
 from .schema import COLUMN_KINDS, Column, Index, Reference, Schema, Table
 
+type _MemberIDs = Mapping[type[Enum], Mapping[str, int]]
 
-def _enum_lookups(models, known):
+
+def _enum_lookups(
+    models: Iterable[type], known: Mapping[str, Table],
+) -> tuple[dict[str, Table], dict[type[Enum], dict[str, int]]]:
     """Build the lookup tables and member IDs used by enum fields.
 
     Examples
@@ -36,7 +45,7 @@ def _enum_lookups(models, known):
     return lookups, ids
 
 
-def _lookup_rows(enum, previous):
+def _lookup_rows(enum: Any, previous: Table | None) -> tuple[tuple[tuple[int, str, int | str], ...], tuple[int, ...]]:
     """Preserve IDs and retired members from migration history.
 
     Examples
@@ -58,7 +67,7 @@ def _lookup_rows(enum, previous):
     return previous.lookup, previous.retired
 
 
-def _scalar_column(model, name, enum, ids, known):
+def _scalar_column(model: Any, name: str, enum: Any, ids: _MemberIDs, known: Mapping[str, Table]) -> Column:
     """Read the storage type, constraints, and default of a scalar field.
 
     Examples
@@ -100,7 +109,10 @@ def _scalar_column(model, name, enum, ids, known):
 
 
 # Default assignment and validation need the existing schema and enum ID map.
-def _enum_default(model, name, enum, ids, link, known):  # noqa: PLR0913, PLR0917
+def _enum_default(  # noqa: PLR0913, PLR0917
+    model: Any, name: str, enum: type[Enum], ids: _MemberIDs,
+    link: Reference, known: Mapping[str, Table],
+) -> int | None:
     """Read a scalar enum default and reject implicit conversions of existing fields.
 
     Examples
@@ -118,7 +130,7 @@ def _enum_default(model, name, enum, ids, link, known):  # noqa: PLR0913, PLR091
         True
     """
     declared = attrs.fields_dict(model)[name].default
-    default = ids[enum][declared.name] if type(declared) is enum else None
+    default = ids[enum][cast(Enum, declared).name] if type(declared) is enum else None
     prior = known.get(model._record_table_name)
     if prior is not None:
         column = model._record_columns[name]
@@ -128,7 +140,7 @@ def _enum_default(model, name, enum, ids, link, known):  # noqa: PLR0913, PLR091
     return default
 
 
-def _model_tables(models, ids, known):
+def _model_tables(models: Iterable[type], ids: _MemberIDs, known: Mapping[str, Table]) -> list[Table]:
     """Build model tables with their column definitions, indexes, and checks.
 
     Examples
@@ -150,7 +162,7 @@ def _model_tables(models, ids, known):
     return tables
 
 
-def _model_table(model, ids, known):
+def _model_table(model: Any, ids: _MemberIDs, known: Mapping[str, Table]) -> Table:
     """Render a single table including its indexes and checks.
 
     Examples
@@ -183,7 +195,9 @@ def _model_table(model, ids, known):
     return Table(model._record_table_name, tuple(columns), tuple(indexes), tuple(checks))
 
 
-def _mapped_field(names, mapping, field):
+def _mapped_field(
+    names: Mapping[str, str], mapping: ValueColumns, field: Field,
+) -> tuple[list[Column], list[Index], list[str]]:
     """Render a composite value as physical columns and constraints.
 
     Examples

@@ -1,7 +1,8 @@
 """Generate editable Python migrations from a structural diff."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from itertools import groupby
+from typing import cast
 
 from .diff import Change
 from .schema import Column, Index, Table
@@ -22,7 +23,7 @@ _PHASES = {
 }
 
 
-def ordered_changes(changes):
+def ordered_changes(changes: Iterable[Change]) -> list[Change]:
     changes = tuple(changes)
     for change in changes:
         if change.kind not in _PHASES:
@@ -32,7 +33,7 @@ def ordered_changes(changes):
         for change in changes if change.kind == "change_index"
     )
     return sorted((*changes, *added_indexes), key=lambda change: (
-        _PHASES[change.kind], change.kind != "add_table" or change.after.lookup is None, change.table,
+        _PHASES[change.kind], change.kind != "add_table" or cast(Table, change.after).lookup is None, change.table,
     ))
 
 
@@ -40,7 +41,7 @@ def destructive(change: Change) -> bool:
     if change.kind in ("drop_table", "drop_column"):
         return True
     if change.kind == "change_column":
-        return change.before.kind != change.after.kind
+        return cast(Column, change.before).kind != cast(Column, change.after).kind
     return False
 
 
@@ -53,7 +54,7 @@ def _annotation(column: Column, *, markers: bool) -> str:
     return f"{annotation} | None" if column.nullable else annotation
 
 
-def _reference(column: Column):
+def _reference(column: Column) -> tuple[str, str] | tuple[str, str, str] | None:
     link = column.references
     if link is None:
         return None
@@ -90,7 +91,7 @@ def _add_index(index: Index) -> str:
     return f"table.index({', '.join(args)})"
 
 
-def _create_table(table: Table):
+def _create_table(table: Table) -> list[str]:
     return [
         *map(_add_column, table.columns),
         *map(_add_index, table.indexes),
@@ -101,7 +102,7 @@ def _create_table(table: Table):
 
 
 def _operation(change: Change) -> str:
-    old, new = change.before, change.after
+    old, new = cast(Column, change.before), cast(Column, change.after)
     match change.kind:
         case "drop_column":
             return f"table.remove({old.name!r})"
@@ -123,20 +124,19 @@ def _auxiliary_operation(change: Change) -> str:
         >>> _auxiliary_operation(Change("add_check", "items", after="quantity >= 0"))
         "table.check('quantity >= 0')"
     """
-    old, new = change.before, change.after
     match change.kind:
         case "drop_index" | "change_index":
-            return f"table.drop_index({old.name!r})"
+            return f"table.drop_index({cast(Index, change.before).name!r})"
         case "add_index":
-            return _add_index(new)
+            return _add_index(cast(Index, change.after))
         case "drop_check":
-            return f"table.drop_check({old!r})"
+            return f"table.drop_check({change.before!r})"
         case "add_check":
-            return f"table.check({new!r})"
+            return f"table.check({change.after!r})"
     raise ValueError(f"Unsupported table edit {change.kind!r}")
 
 
-def _table_operations(edits):
+def _table_operations(edits: Iterable[Change]) -> Iterator[str]:
     """Yield edits with a review comment before destructive operations.
 
     Examples
@@ -163,7 +163,7 @@ def generate_migration(changes: Iterable[Change]) -> str:
             body.extend(["    # Destructive: drops the table and its data.", f"    query.drop({name!r})"])
             continue
         if first.kind == "add_table":
-            method, operations = "create", _create_table(first.after)
+            method, operations = "create", _create_table(cast(Table, first.after))
         else:
             method, operations = "table", _table_operations(edits)
         body.append(f"    async with query.{method}({name!r}) as table:")

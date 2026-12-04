@@ -5,13 +5,16 @@ to a database. The result gives diff generation a starting point and
 retains structural details that have no model annotation.
 """
 
+from collections.abc import Iterable, Iterator
 from types import FunctionType, ModuleType
 
 from .dsl import StructuralQuery
 from .schema import Schema
 
+type _Declaration = tuple[ModuleType, FunctionType, str]
 
-def migration_steps(modules):
+
+def migration_steps(modules: Iterable[ModuleType]) -> Iterator[_Declaration]:
     for module in modules:
         if not isinstance(module, ModuleType):
             raise TypeError("replay() expects imported migration modules")
@@ -28,7 +31,9 @@ def migration_steps(modules):
             yield module, step, kind
 
 
-async def replay_steps(query, steps, *, phase="migrate", validate=True):
+async def replay_steps(
+    query: StructuralQuery, steps: Iterable[_Declaration], *, phase: str = "migrate", validate: bool = True,
+) -> Schema:
     for module, step, kind in steps:
         if kind != phase:
             continue

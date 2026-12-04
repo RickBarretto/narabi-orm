@@ -5,11 +5,13 @@ steps describe schema edits, while historical data steps run at their
 recorded positions using the schema available at that point.
 """
 
+from collections.abc import AsyncGenerator, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from types import FunctionType
+from types import FunctionType, ModuleType
+from typing import cast
 
-from .dsl import StructuralQuery
+from .dsl import StructuralQuery, TableBuilder, TableEditor
 from .errors import MigrationError
 from .replay import migration_steps, replay, replay_steps
 from .schema import HISTORY_TABLE, Schema, Table
@@ -54,7 +56,7 @@ class _Edit:
     renames: tuple[tuple[str, str], ...] = ()
 
     @property
-    def name(self):
+    def name(self) -> str:
         """Return the affected table name.
 
         Examples
@@ -66,10 +68,10 @@ class _Edit:
             >>> _Edit(None, notes).name
             'notes'
         """
-        return (self.after or self.before).name
+        return cast(Table, self.after or self.before).name
 
     @property
-    def destructive(self):
+    def destructive(self) -> bool:
         """Identify column removals and storage type changes.
 
         Examples
@@ -90,6 +92,10 @@ class _Edit:
         return any(old[source] != current[destination] for destination, source in self.origins)
 
 
+type _Action = _Edit | _DataStep
+type _Plan = tuple[Schema, Schema, list[_Action]]
+
+
 class _RecordingQuery(StructuralQuery):
     """Record schema edits while replaying migration declarations.
 
@@ -102,7 +108,7 @@ class _RecordingQuery(StructuralQuery):
         >>> query.schema.tables, query.edits
         ((), [])
     """
-    def __init__(self, schema):
+    def __init__(self, schema: Schema) -> None:
         """Begin recording edits against an existing schema.
 
         Examples
@@ -119,7 +125,7 @@ class _RecordingQuery(StructuralQuery):
         self.edits: list[_Edit] = []
 
     @asynccontextmanager
-    async def create(self, name):
+    async def create(self, name: str) -> AsyncGenerator[TableBuilder]:
         """Record a newly declared table.
 
         Examples
@@ -142,7 +148,7 @@ class _RecordingQuery(StructuralQuery):
         self.edits.append(_Edit(None, self.schema.table(name)))
 
     @asynccontextmanager
-    async def table(self, name):
+    async def table(self, name: str) -> AsyncGenerator[TableEditor]:
         """Record an alteration and the origins of retained columns.
 
         Examples
@@ -172,7 +178,7 @@ class _RecordingQuery(StructuralQuery):
         if before != after or origins != tuple((column.name, column.name) for column in before.columns):
             self.edits.append(_Edit(before, after, origins, tuple(editor._stored_renames)))
 
-    def drop(self, name):
+    def drop(self, name: str) -> None:
         """Record a table removal.
 
         Examples
@@ -194,7 +200,9 @@ class _RecordingQuery(StructuralQuery):
         self.edits.append(_Edit(before, None))
 
 
-async def _prepare(modules, previous, *, allow_destructive):
+async def _prepare(
+    modules: Iterable[ModuleType], previous: Iterable[ModuleType], *, allow_destructive: bool,
+) -> _Plan:
     """Replay migration history and record the next batch without executing SQL.
 
     Examples
@@ -233,7 +241,7 @@ async def _prepare(modules, previous, *, allow_destructive):
     return existing, desired, actions
 
 
-def _validate_edits(existing, edits, *, allow_destructive):
+def _validate_edits(existing: Schema, edits: Iterable[_Edit], *, allow_destructive: bool) -> None:
     """Require explicit approval before applying destructive edits.
 
     Examples

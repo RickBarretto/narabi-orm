@@ -2,7 +2,9 @@
 
 import re
 from asyncio import run
+from collections.abc import Iterable, Iterator
 from pathlib import Path
+from typing import cast
 
 from ..models.values import VALUE_CHECK_PREFIX
 from ..project.config import Project, _read_database, _selected_project
@@ -18,11 +20,14 @@ from . import (
 from . import (
     diff as schema_diff,
 )
+from .diff import Change
 from .execution.executor import _DataStep
 from .execution.history import _replay, pending_plan
+from .planning import _Action
+from .schema import Index
 
 
-def _changes(project, rename, allow_drop_add):
+def _changes(project: Project, rename: Iterable[str], allow_drop_add: bool) -> tuple[Change, ...]:
     """Compare table declarations with replayed migrations.
 
     Examples
@@ -59,14 +64,14 @@ def _changes(project, rename, allow_drop_add):
     # Preserve checks and custom indexes declared only in migrations.
     return tuple(
         change for change in changes
-        if (change.kind != "drop_check" or change.before.startswith(VALUE_CHECK_PREFIX)) and (
+        if (change.kind != "drop_check" or cast(str, change.before).startswith(VALUE_CHECK_PREFIX)) and (
             change.kind != "drop_index"
-            or re.fullmatch(rf"{re.escape(change.table)}_idx_[0-9]+", change.before.name)
+            or re.fullmatch(rf"{re.escape(change.table)}_idx_[0-9]+", cast(str, cast(Index, change.before).name))
         )
     )
 
 
-def diff(*, rename: tuple[str, ...] = (), allow_drop_add: bool = False):
+def diff(*, rename: tuple[str, ...] = (), allow_drop_add: bool = False) -> None:
     """Preview changes from migration history to the configured table models.
 
     Use `--rename table.old=new` to identify a rename.
@@ -82,7 +87,7 @@ def diff(*, rename: tuple[str, ...] = (), allow_drop_add: bool = False):
     print(preview_sql(changes, project.backend) if changes else "No schema changes.")
 
 
-def create(name: str = "schema", *, rename: tuple[str, ...] = (), allow_drop_add: bool = False):
+def create(name: str = "schema", *, rename: tuple[str, ...] = (), allow_drop_add: bool = False) -> None:
     """Generate the next migration file from the model diff.
 
     Writes an editable Python migration in the configured migrations directory.
@@ -111,7 +116,7 @@ def create(name: str = "schema", *, rename: tuple[str, ...] = (), allow_drop_add
     print(path)
 
 
-def _preview_lines(pending_paths, actions):
+def _preview_lines(pending_paths: tuple[Path, ...], actions: Iterable[_Action]) -> Iterator[str]:
     """Yield pending migration names followed by their planned actions.
 
     Examples
@@ -133,7 +138,7 @@ def _preview_lines(pending_paths, actions):
         yield "No pending migrations."
 
 
-def migrate(*, dry_run: bool = False, allow_destructive: bool = False, database_config: Path | None = None, profile: str | None = None):
+def migrate(*, dry_run: bool = False, allow_destructive: bool = False, database_config: Path | None = None, profile: str | None = None) -> None:
     """Apply pending migrations or preview their structural and data steps.
 
     Use `--dry-run` to preview the plan. Destructive steps require
@@ -157,7 +162,7 @@ def migrate(*, dry_run: bool = False, allow_destructive: bool = False, database_
     print("Migration history is up to date.")
 
 
-def rollback(*, steps: int = 1, allow_destructive: bool = False, database_config: Path | None = None, profile: str | None = None):
+def rollback(*, steps: int = 1, allow_destructive: bool = False, database_config: Path | None = None, profile: str | None = None) -> None:
     """Roll back the most recently applied migrations.
 
     Use `--steps` to choose how many migrations to reverse. Destructive
@@ -176,7 +181,7 @@ def rollback(*, steps: int = 1, allow_destructive: bool = False, database_config
     print("Rollback complete.")
 
 
-def history(*, database_config: Path | None = None, profile: str | None = None):
+def history(*, database_config: Path | None = None, profile: str | None = None) -> None:
     """List recorded migrations in apply order.
 
     Prints the applied migration records in order.
@@ -194,7 +199,7 @@ def history(*, database_config: Path | None = None, profile: str | None = None):
         print("No applied migrations.")
 
 
-def status(*, database_config: Path | None = None, profile: str | None = None):
+def status(*, database_config: Path | None = None, profile: str | None = None) -> None:
     """Check migration checksums, pending files, and live schema drift.
 
     Reports pending files and discrepancies between history and the live schema.

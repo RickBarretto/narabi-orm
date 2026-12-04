@@ -1,12 +1,14 @@
 """Execute recorded schema edits and historical data steps."""
 
-from collections.abc import Iterable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable
 from contextlib import asynccontextmanager
 from types import ModuleType
 
 from ...database import Database
+from ..diff import Change
 from ..errors import MigrationError
 from ..lookup import apply_lookup
+from ..planning import _Action
 from ..planning import _DataStep as _DataStep
 from ..planning import _Edit as _Edit
 from ..planning import _prepare as _prepare
@@ -15,7 +17,7 @@ from ..planning import _validate_edits as _validate_edits
 from ..schema import Schema
 
 
-def _require_backend(database):
+def _require_backend(database: Database) -> None:
     """Validate that an executor exists for the configured backend.
 
     Examples
@@ -28,7 +30,7 @@ def _require_backend(database):
 
 
 @asynccontextmanager
-async def _migration_transaction(database):
+async def _migration_transaction(database: Database) -> AsyncGenerator[None]:
     """Own the migration connection and serialize concurrent PostgreSQL migrations.
 
     Examples
@@ -49,7 +51,7 @@ async def _migration_transaction(database):
         yield
 
 
-async def _drift(database, expected):
+async def _drift(database: Database, expected: Schema) -> tuple[Change, ...]:
     """Compare the expected schema with the live catalog for the configured backend.
 
     Examples
@@ -64,7 +66,7 @@ async def _drift(database, expected):
     return await database._driver.drift(database, expected)
 
 
-async def _run_data_step(database, step):
+async def _run_data_step(database: Database, step: _DataStep) -> None:
     """Run a historical data callback against the schema recorded for its step.
 
     Examples
@@ -98,7 +100,10 @@ async def _run_data_step(database, step):
         query.close()
 
 
-async def _execute(database, existing, desired, actions, *, before_edit=None):
+async def _execute(
+    database: Database, existing: Schema, desired: Schema, actions: Iterable[_Action],
+    *, before_edit: Callable[[_Edit], Awaitable[None]] | None = None,
+) -> None:
     """Apply planned edits and data steps in order inside the caller’s transaction.
 
     Check drift before applying edits. Finish driver work such as deferred
@@ -124,7 +129,10 @@ async def _execute(database, existing, desired, actions, *, before_edit=None):
         raise MigrationError(f"{backend} migration did not produce the replayed schema")
 
 
-async def _apply_actions(database, apply, actions, before_edit):
+async def _apply_actions(
+    database: Database, apply: Callable[[_Edit], Awaitable[None]], actions: Iterable[_Action],
+    before_edit: Callable[[_Edit], Awaitable[None]] | None,
+) -> None:
     """Run structural edits and data steps in their declared order.
 
     Examples

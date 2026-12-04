@@ -13,9 +13,10 @@ separately after reviewing the live schema.
 import keyword
 import re
 from collections import Counter
+from collections.abc import Iterable, Mapping
 
 from ..models.inflection import singular_model_name
-from .catalog import CatalogTable
+from .catalog import CatalogColumn, CatalogTable
 
 _RESERVED_FIELDS = {
     "bool", "datetime", "float", "int", "str",
@@ -26,7 +27,7 @@ _RESERVED_FIELDS = {
 }
 
 
-def _available(name, used):
+def _available(name: str, used: set[str]) -> str:
     base = name
     number = 2
     while name in used or keyword.iskeyword(name):
@@ -36,14 +37,14 @@ def _available(name, used):
     return name
 
 
-def _field_name(name, used):
+def _field_name(name: str, used: set[str]) -> str:
     base = re.sub(r"[^A-Za-z0-9_]+", "_", name).strip("_").lower()
     if not base or base[0].isdigit():
         base = f"column_{base}"
     return _available(base, used)
 
 
-def _unsupported(table):
+def _unsupported(table: CatalogTable) -> str | None:
     if table.unsupported:
         return "unsupported table kind"
     if len(table.primary) != 1:
@@ -52,7 +53,7 @@ def _unsupported(table):
     return next((reason for reason in reasons if reason is not None), None)
 
 
-def _unsupported_column(table, column):
+def _unsupported_column(table: CatalogTable, column: CatalogColumn) -> str | None:
     """Describe a column that prevents inferring a model.
 
     Examples
@@ -71,7 +72,9 @@ def _unsupported_column(table, column):
     return None
 
 
-def _format_annotation(annotation, column, table, imports, warnings):
+def _format_annotation(
+    annotation: str, column: CatalogColumn, table: CatalogTable, imports: set[str], warnings: list[str],
+) -> str:
     """Add model markers for a catalog column and warn about server defaults.
 
     Examples
@@ -100,7 +103,7 @@ def _format_annotation(annotation, column, table, imports, warnings):
     return annotation
 
 
-def _supported_tables(catalog):
+def _supported_tables(catalog: Iterable[CatalogTable]) -> tuple[dict[str, CatalogTable], list[str]]:
     """Sort supported tables by name and collect reasons for exclusions.
 
     Examples
@@ -121,7 +124,10 @@ def _supported_tables(catalog):
 
 
 # Reference rendering uses the catalog, inferred model names, and known primary types.
-def _render_model(table, tables, class_names, primary_kinds, imports, warnings):  # noqa: PLR0913, PLR0917
+def _render_model(  # noqa: PLR0913, PLR0917
+    table: CatalogTable, tables: Mapping[str, CatalogTable], class_names: Mapping[str, str],
+    primary_kinds: Mapping[str, str | None], imports: set[str], warnings: list[str],
+) -> tuple[str, bool]:
     """Render one inferred model and report whether it needs datetime.
 
     Examples
@@ -164,7 +170,9 @@ def _render_model(table, tables, class_names, primary_kinds, imports, warnings):
     return "\n".join([f"@table(name={name!r}{mapping})", f"class {class_names[name]}:", *columns]), datetime_used
 
 
-def render_models(catalog, *, inflections=None):
+def render_models(
+    catalog: Iterable[CatalogTable], *, inflections: Mapping[str, str] | None = None,
+) -> tuple[str, list[str]]:
     """Return Python source and human-readable diagnostics."""
     tables, warnings = _supported_tables(catalog)
     if not tables:

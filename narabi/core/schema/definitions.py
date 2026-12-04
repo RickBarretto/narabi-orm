@@ -1,24 +1,29 @@
+from collections.abc import Iterable, Iterator, Mapping
 from datetime import datetime
 from graphlib import TopologicalSorter
 from math import isfinite
+from typing import Any, cast
 
 from .._driver import Driver, resolve_driver
 from ..database import identifier
 from ..models.timestamps import decode_datetime
 
+type _Definition = Mapping[str, Any]
+type _NamedDefinitions = Mapping[str, _Definition]
+
 _TYPES = {"integer": int, "text": str, "boolean": bool, "real": float, "datetime": datetime}
 
 
-def _name(definition):
+def _name(definition: Mapping[str, object]) -> str:
     name = definition["name"]
     if not isinstance(name, str) or not name or "\0" in name:
         raise ValueError("Expected a nonempty name")
     return name
 
 
-def _literal(value):
+def _literal(value: object) -> str:
     if isinstance(value, datetime):
-        value = decode_datetime(value).isoformat(timespec="microseconds")
+        value = cast(datetime, decode_datetime(value)).isoformat(timespec="microseconds")
     if isinstance(value, str):
         return "'" + value.replace("'", "''") + "'"
     if isinstance(value, bool):
@@ -26,7 +31,7 @@ def _literal(value):
     return str(value)
 
 
-def _reference_sql(table, field, on_delete=None):
+def _reference_sql(table: str, field: str, on_delete: str | None = None) -> str:
     sql = f"REFERENCES {identifier(table)} ({identifier(field)})"
     if on_delete == "restrict":
         return f"{sql} ON DELETE RESTRICT"
@@ -35,7 +40,7 @@ def _reference_sql(table, field, on_delete=None):
     return sql
 
 
-def _field_options(field, kind):
+def _field_options(field: _Definition, kind: str) -> tuple[bool, bool, bool]:
     """Validate column flags and return the primary, generated, and nullable choices.
 
     Examples
@@ -57,7 +62,7 @@ def _field_options(field, kind):
     return primary, automatic, nullable
 
 
-def _default_sql(default, kind, expected):
+def _default_sql(default: object, kind: str, expected: type) -> str:
     """Render a finite literal whose Python type matches the column.
 
     Examples
@@ -74,7 +79,7 @@ def _default_sql(default, kind, expected):
     return _literal(default)
 
 
-def _field_sql(field, driver: Driver):
+def _field_sql(field: _Definition, driver: Driver) -> str:
     name = _name(field)
     kind = field["type"]
     expected = _TYPES[kind]
@@ -92,7 +97,7 @@ def _field_sql(field, driver: Driver):
     return " ".join(parts)
 
 
-def _field_constraints(field, kind, expected):
+def _field_constraints(field: _Definition, kind: str, expected: type) -> list[str]:
     """Render constraints that follow a field's storage definition.
 
     Examples
@@ -112,7 +117,7 @@ def _field_constraints(field, kind, expected):
     return parts
 
 
-def _lookup_statements(name, rows):
+def _lookup_statements(name: str, rows: Iterable[tuple[int, str, int | str]]) -> Iterator[str]:
     for key, member, value in rows:
         if type(key) is not int or type(member) is not str or type(value) not in (int, str):
             raise ValueError(f"{name}: invalid enum lookup row")
@@ -122,18 +127,18 @@ def _lookup_statements(name, rows):
         )
 
 
-def generate_sql(schema, dialect):
+def generate_sql(schema: _Definition, dialect: str) -> str:
     return "\n\n".join(schema_statements(schema, dialect))
 
 
-def schema_statements(schema, dialect):
+def schema_statements(schema: _Definition, dialect: str) -> tuple[str, ...]:
     driver = resolve_driver(dialect, kind="dialect")
     tables, fields = _schema_catalog(schema)
     definitions, order = _ordered_fields(fields, driver)
     return _emit_schema(tables, fields, definitions, order)
 
 
-def _schema_catalog(schema):
+def _schema_catalog(schema: _Definition) -> tuple[dict[str, _Definition], dict[str, dict[str, _Definition]]]:
     """Index tables and columns by name before validating references.
 
     Examples
@@ -160,7 +165,10 @@ def _schema_catalog(schema):
     return tables, fields
 
 
-def _order_reference(fields, order, name, field, reference):
+def _order_reference(
+    fields: Mapping[str, _NamedDefinitions], order: TopologicalSorter[str],
+    name: str, field: _Definition, reference: Mapping[str, str],
+) -> None:
     """Validate a foreign key and order the target before its use.
 
     Examples
@@ -182,7 +190,9 @@ def _order_reference(fields, order, name, field, reference):
         order.add(name, target_table)
 
 
-def _ordered_fields(fields, driver: Driver):
+def _ordered_fields(
+    fields: Mapping[str, _NamedDefinitions], driver: Driver,
+) -> tuple[dict[str, list[str]], TopologicalSorter[str]]:
     """Compile fields and build the table order implied by foreign keys.
 
     Examples
@@ -209,7 +219,7 @@ def _ordered_fields(fields, driver: Driver):
     return definitions, order
 
 
-def _check_sql(name, checks):
+def _check_sql(name: str, checks: object) -> Iterator[str]:
     """Render valid check expressions in declaration order.
 
     Examples
@@ -226,7 +236,10 @@ def _check_sql(name, checks):
         yield f"CHECK ({check})"
 
 
-def _emit_schema(tables, fields, definitions, order):
+def _emit_schema(
+    tables: _NamedDefinitions, fields: Mapping[str, _NamedDefinitions],
+    definitions: dict[str, list[str]], order: TopologicalSorter[str],
+) -> tuple[str, ...]:
     """Render tables, initial lookup rows and indexes in dependency order.
 
     Examples
@@ -246,7 +259,7 @@ def _emit_schema(tables, fields, definitions, order):
 
 
 
-def _index_statements(name, indexes, fields):
+def _index_statements(name: str, indexes: Iterable[_Definition], fields: _NamedDefinitions) -> Iterator[str]:
     """Render indexes over existing fields.
 
     Examples

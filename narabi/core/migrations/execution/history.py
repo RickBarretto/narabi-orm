@@ -5,17 +5,21 @@ mismatched migration sequence can be detected before more changes run.
 """
 
 import sys
+from collections.abc import AsyncGenerator, Generator, Iterable, Sequence
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
 from types import ModuleType
+from typing import cast
 from uuid import uuid4
 
 from ...database import Database, identifier
 from ...models.timestamps import decode_datetime, utc_now
+from ..diff import Change
 from ..errors import MigrationError
+from ..planning import _Action, _Plan
 from ..replay import replay
 from ..schema import HISTORY_TABLE, Schema
 from .executor import (
@@ -45,7 +49,7 @@ class _Source:
     checksum: str
 
 
-def _sources(paths):
+def _sources(paths: Iterable[str | Path]) -> list[_Source]:
     result = []
     names = set()
     for value in paths:
@@ -61,7 +65,7 @@ def _sources(paths):
 
 
 @contextmanager
-def _load(sources):
+def _load(sources: Iterable[_Source]) -> Generator[list[ModuleType]]:
     modules = []
     try:
         for source in sources:
@@ -77,7 +81,7 @@ def _load(sources):
                 del sys.modules[module.__name__]
 
 
-async def _replay(paths):
+async def _replay(paths: Iterable[str | Path]) -> Schema:
     r"""Reconstruct the schema from the configured migration sources.
 
     Examples
@@ -103,19 +107,19 @@ async def _replay(paths):
         return await replay(*modules)
 
 
-async def _read(database):
+async def _read(database: Database) -> tuple[AppliedMigration, ...]:
     if not await database._driver.history_exists(database):
         return ()
     rows = await database.execute(
         f"SELECT position, name, checksum, applied_at FROM {_TABLE} WHERE position <> 0 ORDER BY position", fetch=True,
     )
     return tuple(
-        AppliedMigration(number, name, checksum, decode_datetime(applied_at))
+        AppliedMigration(number, name, checksum, cast(datetime, decode_datetime(applied_at)))
         for number, name, checksum, applied_at in rows
     )
 
 
-def _verify(history, sources):
+def _verify(history: Iterable[AppliedMigration], sources: Sequence[_Source]) -> None:
     source_names = {source.name for source in sources}
     for position, entry in enumerate(history, 1):
         if entry.position != position:
@@ -125,7 +129,7 @@ def _verify(history, sources):
         _verify_source(entry, sources[position - 1])
 
 
-def _verify_source(entry, source):
+def _verify_source(entry: AppliedMigration, source: _Source) -> None:
     """Require an applied migration to match its configured source.
 
     Examples
@@ -150,7 +154,7 @@ async def migration_history(database: Database) -> tuple[AppliedMigration, ...]:
         return await _read(database)
 
 
-async def _ensure_history(database):
+async def _ensure_history(database: Database) -> None:
     await database.execute(
         f"CREATE TABLE IF NOT EXISTS {_TABLE} ("
         "position INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, "
@@ -159,7 +163,9 @@ async def _ensure_history(database):
 
 
 @asynccontextmanager
-async def _pending_migrations(database, sources, *, allow_destructive):
+async def _pending_migrations(
+    database: Database, sources: Sequence[_Source], *, allow_destructive: bool,
+) -> AsyncGenerator[tuple[tuple[AppliedMigration, ...], _Plan]]:
     """Prepare pending migrations and keep their modules loaded for execution.
 
     Historical data steps can resolve their module through sys.modules
@@ -209,7 +215,9 @@ async def apply_pending(
     return plan[1]
 
 
-async def pending_plan(database: Database, *paths: str | Path):
+async def pending_plan(
+    database: Database, *paths: str | Path,
+) -> tuple[tuple[AppliedMigration, ...], list[_Action], tuple[Change, ...]]:
     """Verify applied checksums and preview pending actions without executing them."""
     _require_backend(database)
     sources = _sources(paths)

@@ -1,6 +1,6 @@
 """Compare two schema snapshots without opening a database connection."""
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, replace
 
 from .schema import Column, Index, Schema, Table
@@ -16,7 +16,7 @@ class Change:
     after: SchemaValue | None = None
 
 
-def _indexes(table):
+def _indexes(table: Table) -> dict[str, Index]:
     result = {}
     for number, index in enumerate(table.indexes, 1):
         name = index.name or f"{table.name}_idx_{number}"
@@ -24,7 +24,7 @@ def _indexes(table):
     return result
 
 
-def _compare(kind, table, before, after):
+def _compare(kind: str, table: str, before: Mapping[str, SchemaValue], after: Mapping[str, SchemaValue]) -> Iterator[Change]:
     for key in sorted(before.keys() - after.keys()):
         yield Change(f"drop_{kind}", table, before=before[key])
     for key in sorted(after.keys() - before.keys()):
@@ -34,7 +34,7 @@ def _compare(kind, table, before, after):
             yield Change(f"change_{kind}", table, before[key], after[key])
 
 
-def _validate_renames(before, after, renames):
+def _validate_renames(before: Mapping[str, Table], after: Mapping[str, Table], renames: Mapping[tuple[str, str], str]) -> None:
     """Require each rename to identify an old column and a distinct new column.
 
     Examples
@@ -61,7 +61,7 @@ def _validate_renames(before, after, renames):
         rename_targets.add((table, new))
 
 
-def _column_changes(before, after, renames, allow_drop_add):
+def _column_changes(before: Table, after: Table, renames: Mapping[tuple[str, str], str], allow_drop_add: bool) -> Iterator[Change]:
     """Compare columns after applying explicit renames to the old names.
 
     Examples
