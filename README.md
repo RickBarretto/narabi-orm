@@ -1,7 +1,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/narabi-mark.svg">
   <source media="(prefers-color-scheme: light)" srcset="./docs/assets/narabi.svg">
-  <img align="right" width="120" alt="Logo" src=".//docs/assets/narabi.svg">
+  <img align="right" width="120" alt="Logo" src="./docs/assets/narabi.svg">
 </picture>
 
 Narabi
