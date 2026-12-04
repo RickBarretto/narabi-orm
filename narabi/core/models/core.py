@@ -152,6 +152,11 @@ table = _Table()
 
 @attrs.frozen
 class _PersistentOptions:
+    """Collect options for a persistent model.
+
+    >>> _PersistentOptions().soft_delete
+    False
+    """
     timestamps: bool = False
     soft_delete: bool = False
     column_overrides: object = None

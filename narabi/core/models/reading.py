@@ -136,6 +136,11 @@ def configure_reads(cls, aliases, date_fields):
 
 
 def _configure_relation_methods():
+    """Build the query construction methods attached to a model.
+
+    >>> [method.__func__.__name__ for method in _configure_relation_methods()]
+    ['where', 'order_by']
+    """
     @classmethod
     def where(cls, *predicates, db=None, **values):
         """Build a relation filtered by predicates and field values.
@@ -172,6 +177,11 @@ def _configure_relation_methods():
     return where, order_by
 
 def _configure_aggregate_methods():
+    """Build the aggregate and projection methods attached to a model.
+
+    >>> [method.__func__.__name__ for method in _configure_aggregate_methods()]
+    ['avg', 'sum', 'select']
+    """
     @classmethod
     async def avg(cls, field, *, db=None):
         """Return the mean of a column across the visible rows.
@@ -240,6 +250,11 @@ def _configure_aggregate_methods():
     return avg, sum, select
 
 def _configure_lookup_methods(key):
+    """Build lookup methods bound to the primary key field.
+
+    >>> [method.__func__.__name__ for method in _configure_lookup_methods("id")]
+    ['find', 'find_by', 'require']
+    """
     @classmethod
     async def find(cls, value, *, db=None):
         """Look up a visible row by its primary key.

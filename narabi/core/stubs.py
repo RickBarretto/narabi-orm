@@ -197,6 +197,12 @@ def _relationship_declaration(member, actual, cls, render):
 
 
 def _has_many_relation(member, actual, cls, render):
+    r"""Render a relation property when a member is a HasMany descriptor.
+
+    >>> member = ast.parse("def labels(self): ...").body[0]
+    >>> _has_many_relation(member, object(), object, str) is None
+    True
+    """
     if not isinstance(actual, HasMany):
         return None
     kind, target = actual.signature(cls)
@@ -246,6 +252,16 @@ def _model_body(node, cls, render, scope_declarations, relation_name):
 
 
 def _table_declarations(cls, metadata, render, scope_declarations, relation_name):
+    r"""Render persistence methods for a table.
+
+    >>> from narabi import Primary, table
+    >>> @table
+    ... class Label:
+    ...     id: Primary[int]
+    >>> methods = _table_declarations(Label, Label._record_metadata, lambda kind: kind.__name__, [], None)
+    >>> any(getattr(method, "name", None) == "save" for method in methods)
+    True
+    """
     key_type = render(metadata[cls._record_key].type)
     class_relation = relation_name or f"_RecordRelation[{cls.__name__}]"
     method_relation = relation_name or "_RecordRelation[_RecordSelf]"
@@ -289,16 +305,35 @@ def generate_stub(module) -> str:
 
 
 def _render_annotation(annotation, module, imports, transformer):
-    def collect(item):
-        owner = getattr(get_origin(item) or item, "__module__", None)
-        if owner and owner not in ("builtins", "types", module.__name__) and owner not in imports:
-            imports[owner] = f"_RecordType{len(imports)}"
-        for argument in get_args(item):
-            collect(argument)
+    r"""Render an annotation while recording its import dependencies.
 
-    collect(annotation)
+    >>> from decimal import Decimal
+    >>> from types import SimpleNamespace
+    >>> imports = {}
+    >>> _render_annotation(list[Decimal], SimpleNamespace(__name__="example"), imports, ast.NodeTransformer)
+    'list[decimal.Decimal]'
+    >>> imports
+    {'decimal': '_RecordType0'}
+    """
+    _collect_annotation_imports(annotation, module.__name__, imports)
     expression = ast.parse(inspect.formatannotation(annotation, base_module=module.__name__), mode="eval")
     return ast.unparse(transformer().visit(expression))
+
+
+def _collect_annotation_imports(item, module_name, imports):
+    """Record external modules referenced by a type and its arguments.
+
+    >>> from decimal import Decimal
+    >>> imports = {}
+    >>> _collect_annotation_imports(dict[str, Decimal], "example", imports)
+    >>> imports
+    {'decimal': '_RecordType0'}
+    """
+    owner = getattr(get_origin(item) or item, "__module__", None)
+    if owner and owner not in ("builtins", "types", module_name) and owner not in imports:
+        imports[owner] = f"_RecordType{len(imports)}"
+    for argument in get_args(item):
+        _collect_annotation_imports(argument, module_name, imports)
 
 
 def _render_models(tree, module, render):
@@ -326,6 +361,12 @@ def _render_models(tree, module, render):
 
 
 def _render_model(node, module, render, scoped_relations):
+    r"""Rewrite a declared Narabi model, if present.
+
+    >>> from types import SimpleNamespace
+    >>> _render_model(ast.parse("class Plain: ...").body[0], SimpleNamespace(Plain=object), str, [])
+    False
+    """
     if not isinstance(node, ast.ClassDef):
         return False
     cls = vars(module).get(node.name)
@@ -346,6 +387,15 @@ def _render_model(node, module, render, scoped_relations):
 
 
 def _scope_declarations(node, cls):
+    r"""Read scopes declared by a persistent model.
+
+    >>> from narabi import Primary, table
+    >>> @table
+    ... class Book:
+    ...     id: Primary[int]
+    >>> _scope_declarations(ast.parse("class Book: pass").body[0], Book)
+    []
+    """
     if "_record_key" not in vars(cls):
         return []
     return [

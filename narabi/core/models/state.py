@@ -146,15 +146,34 @@ def configure_state(cls):
 
 
 def _is_persisted(instance):
+    """Check whether a record has a saved snapshot.
+
+    >>> _is_persisted(object())
+    False
+    """
     return getattr(instance, "_record_state", None) is not None
 
 
 def _is_changed(instance, names):
+    """Compare current fields to the saved snapshot.
+
+    >>> from types import SimpleNamespace
+    >>> instance = SimpleNamespace(name="New", _record_state=SimpleNamespace(original={"name": "Old"}))
+    >>> _is_changed(instance, ("name",))
+    True
+    """
     state = getattr(instance, "_record_state", None)
     return state is not None and field_values(instance, names) != state.original
 
 
 def _changes(instance, names):
+    """Return the saved and current values for edited fields.
+
+    >>> from types import SimpleNamespace
+    >>> instance = SimpleNamespace(name="New", _record_state=SimpleNamespace(original={"name": "Old"}))
+    >>> _changes(instance, ("name",))
+    {'name': ('Old', 'New')}
+    """
     state = getattr(instance, "_record_state", None)
     if state is None:
         return {}
@@ -166,6 +185,14 @@ def _changes(instance, names):
 
 
 def _discard_changes(instance):
+    """Restore the fields from the saved snapshot.
+
+    >>> from types import SimpleNamespace
+    >>> instance = SimpleNamespace(name="New", _record_state=SimpleNamespace(original={"name": "Old"}))
+    >>> _discard_changes(instance)
+    >>> instance.name
+    'Old'
+    """
     state = getattr(instance, "_record_state", None)
     if state is not None:
         assign_fields(instance, deepcopy(state.original))
@@ -268,6 +295,17 @@ def _configure_refresh(cls):
 
 
 async def _fresh_record(instance, key, state, database, soft_delete):
+    """Load the saved row, including soft deleted rows when enabled.
+
+    >>> from asyncio import run
+    >>> from types import SimpleNamespace
+    >>> from unittest.mock import AsyncMock
+    >>> class Book:
+    ...     find = AsyncMock(return_value="saved")
+    ...
+    >>> run(_fresh_record(Book(), "id", SimpleNamespace(key=2), None, False))
+    'saved'
+    """
     if soft_delete:
         return await type(instance).where(db=database, **{key: state.key}).with_deleted.first()
     return await type(instance).find(state.key, db=database)

@@ -25,6 +25,11 @@ T = TypeVar("T")
 
 @dataclass(frozen=True)
 class _StructureContext:
+    """Carry model metadata for cattrs conversion.
+
+    >>> _StructureContext({}, (), {}, "id", False).automatic_key
+    'id'
+    """
     fields: object
     managed_fields: tuple
     metadata: object
@@ -64,7 +69,7 @@ def _structure_field(target, name, field, value, context):
 
     >>> from types import SimpleNamespace
     >>> field = SimpleNamespace(type=int, nullable=False)
-    >>> _structure_field(object, "pages", field, "240", value_object=False, automatic_key=None)
+    >>> _structure_field(object, "pages", field, "240", _StructureContext({}, (), {}, None, False))
     240
     """
     if context.value_object:
@@ -78,12 +83,23 @@ def _structure_field(target, name, field, value, context):
 
 
 def _structure_component(field, value):
+    """Decode a timestamp component that arrived as a string.
+
+    >>> from types import SimpleNamespace
+    >>> _structure_component(SimpleNamespace(type=str), "Ada")
+    'Ada'
+    """
     if field.type is datetime and isinstance(value, str):
         return _converter.structure(value, field.type)
     return value
 
 
 def _reference_type(target, name, value_type):
+    """Resolve the key type for a reference field.
+
+    >>> _reference_type(object, "pages", int) is int
+    True
+    """
     reference = getattr(target, "_record_references", {}).get(name)
     if reference is None:
         return value_type
@@ -183,6 +199,14 @@ def _structure_record(data, target, context):
 
 
 def _record_field(data, target, name, attribute, context):
+    """Read and convert an incoming field, with field-specific errors.
+
+    >>> from types import SimpleNamespace
+    >>> field = SimpleNamespace(type=int, nullable=False)
+    >>> context = _StructureContext({}, (), {"pages": field}, None, False)
+    >>> _record_field({"pages": "12"}, object, "pages", None, context)
+    (False, 12)
+    """
     value = data.get(name, _missing)
     if value is _missing:
         return _missing_record_field(target, name, attribute, context)
@@ -197,6 +221,12 @@ def _record_field(data, target, name, attribute, context):
 
 
 def _missing_record_field(target, name, attribute, context):
+    """Allow omission of a defaulted field and report required fields.
+
+    >>> from types import SimpleNamespace
+    >>> _missing_record_field(object, "pages", SimpleNamespace(default=0), None) is None
+    True
+    """
     if attribute.default is not attrs.NOTHING:
         return None
     if context.value_object:
@@ -205,6 +235,14 @@ def _missing_record_field(target, name, attribute, context):
 
 
 def _convert_record_field(data, target, name, value, context):
+    """Distinguish managed timestamps from regular converted values.
+
+    >>> from types import SimpleNamespace
+    >>> field = SimpleNamespace(type=int, nullable=False)
+    >>> context = _StructureContext({}, (), {"pages": field}, None, False)
+    >>> _convert_record_field({}, object, "pages", "12", context)
+    (False, 12)
+    """
     if name in context.managed_fields:
         return True, decode_datetime(value)
     field = context.metadata[name]
@@ -212,6 +250,13 @@ def _convert_record_field(data, target, name, value, context):
 
 
 def _raise_field_error(target, name, context, error):
+    """Report conversion failures with the target field name.
+
+    >>> _raise_field_error(object, "pages", _StructureContext({}, (), {}, None, False), None)
+    Traceback (most recent call last):
+    ...
+    ValueError: Invalid field object.pages
+    """
     if context.value_object:
         raise ValidationError((FieldError(name, "type", "Invalid value component"),)) from error
     raise ValueError(f"Invalid field {target.__name__}.{name}") from error
@@ -232,7 +277,26 @@ def configure_serialization(cls, metadata, *, automatic_key=None, value_object=F
 
 
 def _register_conversion_hooks(cls, fields, private, context):
+    """Register cattrs hooks that respect private fields.
+
+    >>> class Item:
+    ...     name = "Ada"
+    ...
+    >>> _register_conversion_hooks(Item, {"name"}, {"name"}, None)
+    >>> _converter.unstructure(Item())
+    {}
+    """
     def unstructure(instance):
+        """Convert fields while respecting the private field setting.
+
+        >>> from narabi import record
+        >>> @record
+        ... class Label:
+        ...     name: str
+        ...
+        >>> Label("Ada").to_dict()
+        {'name': 'Ada'}
+        """
         include_private = _include_private.get()
         return {
             name: _converter.unstructure(field_value(instance, name))
@@ -243,6 +307,16 @@ def _register_conversion_hooks(cls, fields, private, context):
 
     # Dispatch explicitly so cattrs does not resolve model annotations at import time.
     def matches(target):
+        """Limit the conversion hook to its model class.
+
+        >>> from narabi import record
+        >>> @record
+        ... class Label:
+        ...     name: str
+        ...
+        >>> Label.from_dict({"name": "Ada"}).name
+        'Ada'
+        """
         return target is cls
 
     _converter.register_unstructure_hook_func(matches, unstructure)
@@ -250,8 +324,24 @@ def _register_conversion_hooks(cls, fields, private, context):
 
 
 def _from_record(fields):
+    """Build a record constructor that copies declared fields.
+
+    >>> _from_record({"name"}).__func__.__name__
+    'from_record'
+    """
     @classmethod
     def from_record(cls, source):
+        """Copy matching fields from another object.
+
+        >>> from narabi import record
+        >>> from types import SimpleNamespace
+        >>> @record
+        ... class Label:
+        ...     name: str
+        ...
+        >>> Label.from_record(SimpleNamespace(name="Ada")).name
+        'Ada'
+        """
         data = {}
         for name in fields:
             value = field_value(source, name, _missing)

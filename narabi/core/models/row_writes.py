@@ -30,6 +30,11 @@ from .state import PersistenceState, restore_on_rollback
 
 @dataclass(frozen=True)
 class _RowWrite:
+    """Carry the record and values needed for a write.
+
+    >>> _RowWrite(object, object(), None, {"id": 3}, None, None).values
+    {'id': 3}
+    """
     model: type
     instance: object
     state: object
@@ -122,6 +127,14 @@ def _prepare_managed_values(model, state, values, clock):
 
 
 def _set_write_timestamps(model, state, values, clock):
+    """Set managed timestamps for an insert or update.
+
+    >>> from types import SimpleNamespace
+    >>> values = {}
+    >>> _set_write_timestamps(SimpleNamespace(_record_managed_fields=("updated_at",)), None, values, lambda: "now")
+    >>> values
+    {'created_at': 'now', 'updated_at': 'now'}
+    """
     if "updated_at" not in model._record_managed_fields:
         return
     now = clock()
@@ -131,6 +144,13 @@ def _set_write_timestamps(model, state, values, clock):
 
 
 def _preserved_managed_values(model, state):
+    """Collect saved values that updates must preserve.
+
+    >>> from types import SimpleNamespace
+    >>> model = SimpleNamespace(_record_managed_fields=("updated_at",), _record_soft_delete=False)
+    >>> _preserved_managed_values(model, SimpleNamespace(original={"created_at": "then"}))
+    {'created_at': 'then'}
+    """
     timestamps = "updated_at" in model._record_managed_fields
     preserved = {}
     if timestamps:
@@ -215,6 +235,13 @@ async def _update_row(model, state, values, database):
 
 
 def _changed_values(values, state, managed_fields):
+    """Return user edits and any managed update timestamp.
+
+    >>> from types import SimpleNamespace
+    >>> state = SimpleNamespace(original={"id": 1, "name": "Old"})
+    >>> _changed_values({"id": 1, "name": "New"}, state, ())
+    {'name': 'New'}
+    """
     return {
         name: value for name, value in values.items()
         if name == "updated_at" and "updated_at" in managed_fields
@@ -223,6 +250,15 @@ def _changed_values(values, state, managed_fields):
 
 
 async def _write_updates(model, updates, database, match, version):
+    """Write changed columns or check that the saved row still exists.
+
+    >>> from asyncio import run
+    >>> from types import SimpleNamespace
+    >>> from unittest.mock import AsyncMock
+    >>> database = SimpleNamespace(execute=AsyncMock(return_value=[(1,)]))
+    >>> run(_write_updates(SimpleNamespace(_record_table="books"), {}, database, ("id = ?", (1,)), None))
+    [(1,)]
+    """
     condition, target = match
     if updates:
         bound = physical_values(model, updates, database)

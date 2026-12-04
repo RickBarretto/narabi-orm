@@ -203,6 +203,11 @@ def _configure_creation(cls, validated_values):
 
 @dataclass(frozen=True)
 class _SaveOperations:
+    """Carry the hooks and settings used to save a model.
+
+    >>> _SaveOperations(object, None, {}, None, None, None).aliases
+    {}
+    """
     model: type
     validated_values: object
     aliases: dict
@@ -278,6 +283,19 @@ def _configure_save(operations):
 
 
 async def _save_record(instance, operations, db):
+    """Validate and write a record within its database operation.
+
+    >>> from asyncio import run
+    >>> from unittest.mock import AsyncMock, MagicMock, patch
+    >>> operation = MagicMock()
+    >>> operation.validated_values = AsyncMock(return_value={})
+    >>> operation.hooks.has.return_value = False
+    >>> operation.hooks.has_persistence_hooks = False
+    >>> with patch(__name__ + ".write_row", new_callable=AsyncMock) as write:
+    ...     run(_save_record(object(), operation, object()))
+    ...     assert write.await_args.args[0].values == {}
+    ...
+    """
     state = getattr(instance, "_record_state", None)
     values = await operations.validated_values(instance)
     database = database_for(state, db)
@@ -295,6 +313,16 @@ async def _save_record(instance, operations, db):
 
 
 async def _update_record(instance, operations, values, db):
+    """Assign known attributes and save the record.
+
+    >>> from asyncio import run
+    >>> from types import SimpleNamespace
+    >>> from unittest.mock import AsyncMock
+    >>> record = SimpleNamespace(save=AsyncMock())
+    >>> _ = run(_update_record(record, SimpleNamespace(aliases={"name"}), {"name": "Ada"}, None))
+    >>> record.name
+    'Ada'
+    """
     for name in values:
         if name not in operations.aliases:
             raise ValueError(f"Unknown field: {name}")
@@ -398,6 +426,11 @@ def _configure_deletion(cls, hooks, write_operation):
 
 @dataclass(frozen=True)
 class _DeletionOperations:
+    """Carry the model and hooks used for deletion.
+
+    >>> _DeletionOperations(object, None, None, False).soft_delete
+    False
+    """
     model: type
     hooks: object
     write_operation: object
@@ -405,6 +438,12 @@ class _DeletionOperations:
 
 
 async def _remove_record(instance, operations, db, hard):
+    """Delete a saved record and dispatch its lifecycle hooks.
+
+    >>> from asyncio import run
+    >>> run(_remove_record(object(), None, None, True))
+    False
+    """
     state = getattr(instance, "_record_state", None)
     if state is None:
         return False
@@ -419,6 +458,16 @@ async def _remove_record(instance, operations, db, hard):
 
 
 async def _delete_record(instance, operations, state, database, hard):
+    """Choose between physical deletion and setting the deletion timestamp.
+
+    >>> from asyncio import run
+    >>> from unittest.mock import AsyncMock, patch
+    >>> with patch(__name__ + ".set_deleted", new_callable=AsyncMock) as mark:
+    ...     _ = run(_delete_record("entry", None, None, "db", False))
+    ...     mark.assert_awaited_once_with("entry", True, db="db")
+    ...     assert mark.await_count == 1
+    ...
+    """
     if hard:
         return await _destroy_row(operations.model, instance, state, database)
     return await set_deleted(instance, True, db=database)
