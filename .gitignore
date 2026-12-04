@@ -3,5 +3,7 @@ __pycache__/
 .venv/
 dist/
 /site/
+/.coverage
+/mutants/
 
 ROADMAP.md

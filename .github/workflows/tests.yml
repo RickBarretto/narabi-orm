@@ -11,7 +11,31 @@ jobs:
         with:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-      - run: uv run --locked --only-group quality ruff check
+      - run: uv run --locked --only-group dev ruff check
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+      - run: uv sync --locked --no-install-project --extra test --group dev
+      - name: Report complexity
+        run: |
+          uv run --no-sync radon cc -s -a -n C narabi
+          uv run --no-sync lizard -Ecognitive -C 10 -i -1 narabi
+      - name: Report unused and duplicate code
+        run: |
+          uv run --no-sync vulture narabi --min-confidence 80 || test "$?" -eq 3
+          uv run --no-sync pylint --persistent=no --disable=all --enable=duplicate-code --recursive=y narabi || test "$?" -eq 8
+      - name: Report AST security findings
+        run: |
+          uv run --no-sync bandit -qr narabi --exit-zero
+          uv run --no-sync ruff check narabi --select S --exit-zero
+      - name: Mutate the SQLite WAL version gate
+        run: uv run --no-sync mutmut run --max-children 2 'narabi.driver.sqlite.connection.*_sqlite_wal_fixed*'
 
   installed-wheel:
     runs-on: ubuntu-latest
@@ -169,12 +193,13 @@ jobs:
         with:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-      - run: uv sync --locked --no-install-project --extra postgres --extra test --group examples
+      - run: uv sync --locked --no-install-project --extra postgres --extra test --group dev --group examples
       - run: uv run --no-sync python -m narabi --help
       - name: Replay the library schema from source
         working-directory: examples/domain/library_lending
         run: PYTHONPATH="$GITHUB_WORKSPACE" uv run --project ../../.. --no-sync python -m narabi schema --dialect sqlite
-      - run: uv run --no-sync --with pyright==1.1.408 python -m unittest discover -s tests -v
+      - run: uv run --no-sync --with pyright==1.1.408 coverage run --source=narabi -m unittest discover -s tests -v
+      - run: uv run --no-sync coverage report
       - name: Run the PostgreSQL library example
         env:
           DATABASE_URL: postgresql://narabi:narabi@localhost:5432/narabi_demo
