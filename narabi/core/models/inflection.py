@@ -19,6 +19,23 @@ def _snake_case(name):
     return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", snake).lower()
 
 
+def _plural_noun(noun, irregular, uncountable):
+    """Pluralize a conventional table name's final word.
+
+    >>> _plural_noun("category", {}, set())
+    'categories'
+    """
+    if noun in irregular:
+        return irregular[noun]
+    if noun in uncountable:
+        return noun
+    if re.search(r"[^aeiou]y$", noun):
+        return noun[:-1] + "ies"
+    if noun.endswith(("ss", "sh", "ch", "x", "z")):
+        return noun + "es"
+    return noun if noun.endswith("s") else noun + "s"
+
+
 def table_name(name):
     project = _model_project.get()
     if project is None:
@@ -34,16 +51,25 @@ def table_name(name):
         name = name.replace(acronym, acronym.title())
     prefix, separator, noun = _snake_case(name).rpartition("_")
     irregular, uncountable = _noun_rules(options)
-    if noun in irregular:
-        noun = irregular[noun]
-    elif noun not in uncountable:
-        if re.search(r"[^aeiou]y$", noun):
-            noun = noun[:-1] + "ies"
-        elif noun.endswith(("ss", "sh", "ch", "x", "z")):
-            noun += "es"
-        elif not noun.endswith("s"):
-            noun += "s"
-    return prefix + separator + noun
+    return prefix + separator + _plural_noun(noun, irregular, uncountable)
+
+
+def _singular_noun(noun, irregular, uncountable, reverse):
+    """Singularize a table name's final word for model inference.
+
+    >>> _singular_noun("categories", {}, set(), {})
+    'category'
+    """
+    if noun in reverse:
+        return reverse[noun]
+    if noun in irregular or noun in uncountable:
+        return noun
+    suffix = "ies"
+    if len(noun) > len(suffix) and noun.endswith(suffix):
+        return noun.removesuffix(suffix) + "y"
+    if noun.endswith(("sses", "shes", "ches", "xes")):
+        return noun[:-2]
+    return noun[:-1] if len(noun) > 1 and noun.endswith("s") and not noun.endswith(("ss", "us", "is")) else noun
 
 
 def singular_model_name(name, options):
@@ -52,20 +78,11 @@ def singular_model_name(name, options):
     if not words:
         return "Table"
     irregular, uncountable = _noun_rules(options)
-    noun = words[-1]
     reverse = {
         plural: singular for singular, plural in irregular.items()
         if isinstance(plural, str) and re.fullmatch(r"[a-z0-9]+", singular)
     }
-    if noun in reverse:
-        words[-1] = reverse[noun]
-    elif noun not in irregular and noun not in uncountable:
-        if len(noun) > 3 and noun.endswith("ies"):
-            words[-1] = noun[:-3] + "y"
-        elif noun.endswith(("sses", "shes", "ches", "xes")):
-            words[-1] = noun[:-2]
-        elif len(noun) > 1 and noun.endswith("s") and not noun.endswith(("ss", "us", "is")):
-            words[-1] = noun[:-1]
+    words[-1] = _singular_noun(words[-1], irregular, uncountable, reverse)
     acronyms = {acronym.lower(): acronym for acronym in options.get("acronyms", ())}
     result = "".join(acronyms.get(word, word.title()) for word in words)
     return f"Table{result}" if result[0].isdigit() else result
