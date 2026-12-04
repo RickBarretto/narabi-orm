@@ -1,6 +1,9 @@
 """Load optional database packages only when a connection needs them."""
 
+from __future__ import annotations
+
 from importlib import import_module
+from types import ModuleType
 
 
 class MissingDriverError(RuntimeError):
@@ -14,7 +17,7 @@ class MissingDriverError(RuntimeError):
     """
 
 
-def load_driver(module, extra):
+def load_driver(module: str, extra: str) -> ModuleType:
     """Import an optional driver and provide an install hint if it is missing.
 
     Examples

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 from ...core.migrations.diff import Change, diff
 from ...core.migrations.lookup import lookup_drift
@@ -82,7 +82,7 @@ def normalize_check(expression: str) -> str:
     return " ".join(combined)
 
 
-def _strip_outer_parentheses(tokens):
+def _strip_outer_parentheses(tokens: list[str]) -> list[str]:
     """Remove enclosing pairs while preserving neighboring expression groups.
 
     Examples
@@ -111,7 +111,7 @@ async def constraints(database: Database, table: str) -> tuple[_Constraint, ...]
     return tuple(constraint for row in rows if (constraint := _read_constraint(table, row)) is not None)
 
 
-def _read_constraint(table, row):
+def _read_constraint(table: str, row: tuple[Any, ...]) -> _Constraint | None:
     """Read a single catalog constraint and validate its PostgreSQL options.
 
     Examples
@@ -136,7 +136,7 @@ def _read_constraint(table, row):
     return _read_simple_constraint(row, location)
 
 
-def _read_simple_constraint(row, location):
+def _read_simple_constraint(row: tuple[Any, ...], location: str) -> _Constraint:
     """Read a PostgreSQL check, primary-key, or unique constraint.
 
     Examples
@@ -153,7 +153,7 @@ def _read_simple_constraint(row, location):
     raise ValueError(f"{location} has an unsupported PostgreSQL definition")
 
 
-def _read_foreign_key(row, location):
+def _read_foreign_key(row: tuple[Any, ...], location: str) -> _Constraint:
     """Read a supported single-column PostgreSQL foreign key.
 
     Examples
@@ -170,7 +170,7 @@ def _read_foreign_key(row, location):
     return _Constraint(name, "f", tuple(fields), reference)
 
 
-def _constraint_reference(location, same_schema, target, field, on_delete):
+def _constraint_reference(location: str, same_schema: bool, target: str | None, field: str, on_delete: str) -> Reference:
     """Read an in-schema PostgreSQL reference and its delete behavior.
 
     Examples
@@ -198,7 +198,7 @@ async def _indexes(database: Database, table: str) -> tuple[Index, ...]:
     return tuple(indexes)
 
 
-def _group_constraints(name, constraints):
+def _group_constraints(name: str, constraints: tuple[_Constraint, ...]) -> tuple[set[str], set[str], dict[str, Reference], list[str]]:
     """Collect the primary, unique, foreign-key, and check constraints for a table.
 
     Examples
@@ -220,7 +220,7 @@ def _group_constraints(name, constraints):
     return primary, uniques, references, checks
 
 
-def _register_reference(references, table, constraint):
+def _register_reference(references: dict[str, Reference], table: str, constraint: _Constraint) -> None:
     """Assign a catalog reference to its source column.
 
     Examples
@@ -235,7 +235,7 @@ def _register_reference(references, table, constraint):
     column, = constraint.fields
     if column in references:
         raise ValueError(f"{table}.{column}: multiple PostgreSQL references")
-    references[column] = constraint.reference
+    references[column] = cast(Reference, constraint.reference)
 
 
 async def _table(database: Database, name: str) -> Table:

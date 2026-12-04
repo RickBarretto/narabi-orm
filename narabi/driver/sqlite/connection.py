@@ -10,13 +10,23 @@ WAL is opt-in and requires a SQLite library version with the WAL reset fix.
 Check the SQLite runtime version independently of the Python version.
 """
 
-from contextlib import asynccontextmanager
+from __future__ import annotations
+
+from collections.abc import AsyncGenerator
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from attrs import define, field
 
 from ...core._sql import execute_statement
 from .._optional import load_driver
+
+if TYPE_CHECKING:
+    from attrs import Attribute
+
+    from ...core._driver import SQLiteDiagnostics
+    from ...core.database import Database
 
 _WAL_FIXED_344_PATCH = 6
 _WAL_FIXED_350_PATCH = 7
@@ -34,7 +44,7 @@ class SQLiteWALRuntimeError(ValueError):
     """
 
 
-def _sqlite_wal_fixed(version):
+def _sqlite_wal_fixed(version: tuple[int, ...]) -> bool:
     """Identify SQLite releases that include the WAL safety fix.
 
     Examples
@@ -50,7 +60,7 @@ def _sqlite_wal_fixed(version):
     )
 
 
-async def _sqlite_scalar(connection, sql):
+async def _sqlite_scalar(connection: Any, sql: str) -> Any:
     """Execute a query and read its first column.
 
     Examples
@@ -66,7 +76,7 @@ async def _sqlite_scalar(connection, sql):
         return (await cursor.fetchone())[0]
 
 
-async def _apply_pragmas(connection, settings, *, wal, inspect, migration):
+async def _apply_pragmas(connection: Any, settings: dict[str, Any], *, wal: bool, inspect: bool, migration: bool) -> None:
     """Set connection pragmas before starting a SQLite transaction.
 
     Examples
@@ -97,7 +107,7 @@ async def _apply_pragmas(connection, settings, *, wal, inspect, migration):
 
 
 @asynccontextmanager
-async def _sqlite_connection(target, *, migration=False, write=False, settings=None, inspect=False):
+async def _sqlite_connection(target: str | Path, *, migration: bool=False, write: bool=False, settings: dict[str, Any] | None=None, inspect: bool=False) -> AsyncGenerator[Any]:
     """Apply SQLite connection settings and begin work when needed.
 
     Examples
@@ -146,7 +156,7 @@ class SQLiteConnection:
     settings: dict = field()
 
     @settings.validator
-    def _validate_settings(self, attribute, settings):
+    def _validate_settings(self, attribute: Attribute[dict[str, Any]], settings: dict[str, Any]) -> None:
         """Check connection settings before SQLite is loaded.
 
         Examples
@@ -170,7 +180,7 @@ class SQLiteConnection:
                 raise ValueError("busy_timeout_ms must be an integer from 0 through 2147483647")
 
     @property
-    def missing_file(self):
+    def missing_file(self) -> bool:
         """Report whether a configured file has yet to be created.
 
         Examples
@@ -182,7 +192,7 @@ class SQLiteConnection:
         return str(self.target) != ":memory:" and not Path(self.target).exists()
 
     @property
-    def protected_paths(self):
+    def protected_paths(self) -> tuple[Path, ...]:
         """List paths to protect from schema-inference output.
 
         Examples
@@ -196,7 +206,7 @@ class SQLiteConnection:
         target = Path(self.target).resolve()
         return (target, *(target.with_name(target.name + suffix) for suffix in ("-wal", "-shm", "-journal")))
 
-    async def open(self):
+    async def open(self) -> None:
         """SQLite acquires connections on demand.
 
         Examples
@@ -206,7 +216,7 @@ class SQLiteConnection:
             >>> assert run(SQLiteConnection(":memory:", {}).open()) is None
         """
 
-    async def close(self):
+    async def close(self) -> None:
         """Each SQLite connection closes at the end of its checkout.
 
         Examples
@@ -216,7 +226,7 @@ class SQLiteConnection:
             >>> assert run(SQLiteConnection(":memory:", {}).close()) is None
         """
 
-    def connect(self, *, migration=False, write=False):
+    def connect(self, *, migration: bool=False, write: bool=False) -> AbstractAsyncContextManager[Any]:
         """Create a checkout for one transaction.
 
         Examples
@@ -231,7 +241,7 @@ class SQLiteConnection:
         return _sqlite_connection(self.target, migration=migration, write=write, settings=self.settings)
 
     @staticmethod
-    def commit_outcome_unknown(connection):
+    def commit_outcome_unknown(connection: Any) -> bool:
         """Treat a failed SQLite commit as rollback-capable.
 
         Examples
@@ -242,7 +252,7 @@ class SQLiteConnection:
         """
         return False
 
-    async def diagnostics(self, database, *, missing):
+    async def diagnostics(self, database: Database, *, missing: bool) -> SQLiteDiagnostics:
         """Read the SQLite version and effective connection settings.
 
         Examples

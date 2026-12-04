@@ -15,11 +15,14 @@ A disconnect during commit can leave the database outcome unknown. The
 transaction layer cannot safely report that the write was rolled back.
 """
 
+from __future__ import annotations
+
 from asyncio import CancelledError, Task, current_task, ensure_future, shield
-from contextlib import asynccontextmanager
+from collections.abc import AsyncGenerator, Iterable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Awaitable, Callable
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, cast
 from uuid import uuid4
 
 if TYPE_CHECKING:
@@ -41,7 +44,7 @@ class _DriverOperation:
 
     cancelled: CancelledError | None = None
 
-    async def wait(self, awaitable):
+    async def wait[T](self, awaitable: Awaitable[T]) -> T:
         """Return the driver result after recording caller cancellation.
 
         Examples
@@ -65,7 +68,7 @@ class _DriverOperation:
                 break
         return operation.result()
 
-    def check(self):
+    def check(self) -> None:
         """Deliver any caller cancellation recorded during a driver operation.
 
         Examples
@@ -101,7 +104,7 @@ class _Transaction:
     rollback_only: bool = False
     enum_lookups: dict = field(default_factory=dict)
 
-    async def finish(self, *, committed):
+    async def finish(self, *, committed: bool) -> None:
         """Run the completion callbacks for the observed database outcome.
 
         Examples
@@ -141,7 +144,7 @@ class _OuterRecovery:
     operation: _DriverOperation
     committing: bool
 
-    async def rollback(self, failure):
+    async def rollback(self, failure: BaseException) -> bool | None:
         """
 
         Examples
@@ -181,7 +184,7 @@ class _SavepointRecovery:
     operation: _DriverOperation
     name: str
 
-    async def rollback(self, failure):
+    async def rollback(self, failure: BaseException) -> None:
         """
 
         Examples
@@ -218,7 +221,7 @@ class _SavepointRecovery:
         self.operation.check()
 
 
-async def _completion_error(callback):
+async def _completion_error(callback: _Callback) -> Exception | None:
     """
 
     Examples
@@ -236,7 +239,7 @@ async def _completion_error(callback):
     return None
 
 
-async def _completion_errors(callbacks, committed):
+async def _completion_errors(callbacks: Iterable[tuple[_Callback | None, _Callback | None]], committed: bool) -> list[Exception]:
     """
 
     Examples
@@ -256,10 +259,10 @@ async def _completion_errors(callbacks, committed):
     return errors
 
 
-_contextual_transaction = ContextVar("record_transaction", default=None)
+_contextual_transaction: ContextVar[_Transaction | None] = ContextVar("record_transaction", default=None)
 
 
-def _owned_transaction(context):
+def _owned_transaction(context: ContextVar[_Transaction | None]) -> _Transaction | None:
     """Resolve the active transaction only for its owning task.
 
     Examples
@@ -286,7 +289,7 @@ def _owned_transaction(context):
 
 
 @asynccontextmanager
-async def checkout_connection(manager):
+async def checkout_connection[T](manager: AbstractAsyncContextManager[T]) -> AsyncGenerator[T]:
     """Acquire and return a connection even when the caller is cancelled.
 
     Examples
@@ -310,7 +313,7 @@ async def checkout_connection(manager):
     operation.check()
 
 @asynccontextmanager
-async def run_transaction(database, *, write=False, migration=False):
+async def run_transaction(database: Database, *, write: bool = False, migration: bool = False) -> AsyncGenerator[Database]:
     """Own a connection and finish its outer transaction.
 
     Examples
@@ -335,7 +338,7 @@ async def run_transaction(database, *, write=False, migration=False):
         yield database
 
 
-def _validate_transaction_request(database, write):
+def _validate_transaction_request(database: Database, write: bool) -> None:
     """
 
     Examples
@@ -353,7 +356,7 @@ def _validate_transaction_request(database, write):
 
 
 @asynccontextmanager
-async def _nested_transaction(database, parent, write, migration):
+async def _nested_transaction(database: Database, parent: _Transaction, write: bool, migration: bool) -> AsyncGenerator[Database]:
     """
 
     Examples
@@ -376,7 +379,7 @@ async def _nested_transaction(database, parent, write, migration):
         yield database
 
 
-def _connection_context(database, write, migration):
+def _connection_context(database: Database, write: bool, migration: bool) -> AbstractAsyncContextManager[Any]:
     """
 
     Examples
@@ -396,7 +399,7 @@ def _connection_context(database, write, migration):
 
 
 @asynccontextmanager
-async def _outer_transaction(database, connection_context):
+async def _outer_transaction(database: Database, connection_context: AbstractAsyncContextManager[Any]) -> AsyncGenerator[Database]:
     """Commit or roll back the connection, then notify completion callbacks.
 
     Examples
@@ -442,7 +445,7 @@ async def _outer_transaction(database, connection_context):
         await transaction.finish(committed=True)
 
 
-def _restore_transaction(transaction, operation, committed):
+def _restore_transaction(transaction: _Transaction, operation: _DriverOperation, committed: bool | None) -> None:
     """Restore in-memory state only when rollback is confirmed.
 
     Examples
@@ -461,7 +464,7 @@ def _restore_transaction(transaction, operation, committed):
         operation.check()
 
 
-async def _finish_failed_transaction(transaction, committed, failure):
+async def _finish_failed_transaction(transaction: _Transaction | None, committed: bool | None, failure: BaseException) -> None:
     """
 
     Examples
@@ -474,12 +477,12 @@ async def _finish_failed_transaction(transaction, committed, failure):
     if committed is None:
         return
     try:
-        await transaction.finish(committed=committed)
+        await cast(_Transaction, transaction).finish(committed=committed)
     except Exception as callback_error:  # noqa: BLE001
         failure.add_note(f"Transaction completion hook failed: {callback_error!r}")
 
 
-async def _rollback_connection(connection, operation, failure):
+async def _rollback_connection(connection: Any, operation: _DriverOperation, failure: BaseException) -> None:
     """Roll back failed work and discard a connection if cleanup fails.
 
     Examples
@@ -506,7 +509,7 @@ async def _rollback_connection(connection, operation, failure):
 
 
 @asynccontextmanager
-async def run_savepoint(database, parent):
+async def run_savepoint(database: Database, parent: _Transaction) -> AsyncGenerator[None]:
     """Run a nested transaction on the parent connection.
 
     Examples
@@ -550,7 +553,7 @@ async def run_savepoint(database, parent):
         _check_savepoint_cancellation(parent, operation)
 
 
-def _ensure_savepoint_active(child):
+def _ensure_savepoint_active(child: _Transaction) -> None:
     """
 
     Examples
@@ -563,7 +566,7 @@ def _ensure_savepoint_active(child):
         raise RuntimeError("Transaction is marked rollback-only")
 
 
-def _check_savepoint_cancellation(parent, operation):
+def _check_savepoint_cancellation(parent: _Transaction, operation: _DriverOperation) -> None:
     """
 
     Examples
@@ -579,7 +582,7 @@ def _check_savepoint_cancellation(parent, operation):
         operation.check()
 
 
-def _merge_savepoint(parent, child):
+def _merge_savepoint(parent: _Transaction, child: _Transaction) -> None:
     """Transfer rollback and completion callbacks to the parent.
 
     Examples

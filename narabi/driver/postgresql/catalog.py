@@ -1,9 +1,19 @@
 """Read the PostgreSQL catalog."""
 
+from __future__ import annotations
+
 import re
+from collections.abc import Awaitable, Callable, Iterable
+from typing import TYPE_CHECKING, Any
 
 from ...core.migrations.catalog import CatalogColumn, CatalogTable
 from ...core.migrations.schema import HISTORY_TABLE
+
+if TYPE_CHECKING:
+    from ...core._sql import SQLBindings
+    from ...core.database import Database
+
+type CatalogRead = Callable[[str, tuple[object, ...]], Awaitable[list[tuple[Any, ...]]]]
 
 _TABLES = """
 SELECT relation.relname, relation.relkind, relation.relpersistence,
@@ -119,7 +129,7 @@ _POSTGRES_KINDS = {
 }
 
 
-def _postgres_constraints(constraints):
+def _postgres_constraints(constraints: Iterable[tuple[Any, ...]]) -> tuple[tuple[str, ...], set[str], list[tuple[str, str, str]], list[str]]:
     """Read primary keys, single-column uniqueness, and supported foreign keys.
 
     Examples
@@ -147,8 +157,8 @@ def _postgres_constraints(constraints):
     return primary, unique, references, notes
 
 
-async def _postgres_catalog(db):
-    async def read(sql, params=()):
+async def _postgres_catalog(db: Database) -> list[CatalogTable]:
+    async def read(sql: str, params: SQLBindings=()) -> list[tuple[Any, ...]]:
         return await db.execute(sql, params, fetch=True)
 
     result = []
@@ -161,7 +171,7 @@ async def _postgres_catalog(db):
     return result
 
 
-async def _catalog_table(read, name):
+async def _catalog_table(read: CatalogRead, name: str) -> CatalogTable:
     """Collect the columns, constraints, and index notes for one table.
 
     Examples
@@ -198,7 +208,7 @@ async def _catalog_table(read, name):
     return CatalogTable(name, tuple(columns), primary, frozenset(unique), tuple(references), tuple(notes))
 
 
-async def inspect_catalog(database):
+async def inspect_catalog(database: Database) -> list[CatalogTable]:
     """Read the catalog in one read-only snapshot.
 
     Examples

@@ -5,15 +5,23 @@ interface. Pooling lets callers reuse connections while each checkout
 retains the transaction ownership rules defined by core.
 """
 
+from __future__ import annotations
+
 from asyncio import Lock
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from ...core._sql import execute_statement
 from .._optional import load_driver
 
+if TYPE_CHECKING:
+    from ...core.database import Database
+
 
 @asynccontextmanager
-async def _postgresql_connection(target):
+async def _postgresql_connection(target: str | Path) -> AsyncGenerator[Any]:
     """Open a standalone PostgreSQL connection and close it on exit.
 
     Examples
@@ -53,7 +61,7 @@ class PostgreSQLConnections:
     allows_write_lock = False
     execute = staticmethod(execute_statement)
 
-    def __init__(self, target, *, pool):
+    def __init__(self, target: str | Path, *, pool: bool) -> None:
         """Create a handle whose pool starts when explicitly opened.
 
         Examples
@@ -68,7 +76,7 @@ class PostgreSQLConnections:
         self._pool_lock = Lock() if pool else None
 
     @property
-    def missing_file(self):
+    def missing_file(self) -> bool:
         """A PostgreSQL DSN does not point to a database file.
 
         Examples
@@ -80,7 +88,7 @@ class PostgreSQLConnections:
         return False
 
     @property
-    def protected_paths(self):
+    def protected_paths(self) -> tuple[Path, ...]:
         """PostgreSQL manages its files outside the project.
 
         Examples
@@ -92,7 +100,7 @@ class PostgreSQLConnections:
         return ()
 
     @staticmethod
-    def commit_outcome_unknown(connection):
+    def commit_outcome_unknown(connection: Any) -> bool:
         """A disconnected server may have committed before the client saw the result.
 
         Examples
@@ -104,7 +112,7 @@ class PostgreSQLConnections:
         """
         return connection.closed
 
-    async def open(self):
+    async def open(self) -> None:
         """Start the configured PostgreSQL pool and wait for a connection.
 
         Examples
@@ -134,7 +142,7 @@ class PostgreSQLConnections:
                 raise
             self._pool = pool
 
-    async def close(self):
+    async def close(self) -> None:
         """Close the PostgreSQL pool during application shutdown.
 
         Examples
@@ -156,7 +164,7 @@ class PostgreSQLConnections:
                 await pool.close()
 
     @asynccontextmanager
-    async def connect(self, *, migration=False, write=False):
+    async def connect(self, *, migration: bool=False, write: bool=False) -> AsyncGenerator[Any]:
         """Acquire a pooled or standalone connection for this operation.
 
         Examples
@@ -185,7 +193,7 @@ class PostgreSQLConnections:
                 yield connection
 
 
-    async def diagnostics(self, database, *, missing):
+    async def diagnostics(self, database: Database, *, missing: bool) -> None:
         """Check that the configured server responds.
 
         Examples

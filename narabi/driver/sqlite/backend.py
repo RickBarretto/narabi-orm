@@ -1,9 +1,24 @@
 """SQLite connections, SQL dialect, and schema operations."""
 
+from __future__ import annotations
+
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import datetime
 from functools import partial
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from .connection import SQLiteConnection
+
+if TYPE_CHECKING:
+    from ...core._driver import Preview
+    from ...core._sql import SQLBindings
+    from ...core.database import Database
+    from ...core.migrations.catalog import CatalogTable
+    from ...core.migrations.diff import Change
+    from ...core.migrations.planning import _Edit
+    from ...core.migrations.schema import Column, Schema
 
 
 class SQLiteDriver:
@@ -27,7 +42,7 @@ class SQLiteDriver:
     identity_before_primary = ""
     identity_after_primary = "AUTOINCREMENT"
 
-    def configured_target(self, root, target):
+    def configured_target(self, root: Path, target: str | Path) -> str | Path:
         """Resolve a file relative to the project root.
 
         Examples
@@ -39,7 +54,7 @@ class SQLiteDriver:
         """
         return target if target == ":memory:" else root / target
 
-    def bind(self, target, *, pool, journal_mode, synchronous, busy_timeout_ms):
+    def bind(self, target: str | Path, *, pool: bool, journal_mode: str | None, synchronous: str | None, busy_timeout_ms: int | None) -> SQLiteConnection:
         """Validate options and bind a target without loading aiosqlite.
 
         Examples
@@ -58,7 +73,7 @@ class SQLiteDriver:
         }
         return SQLiteConnection(target, {key: value for key, value in settings.items() if value is not None})
 
-    def encode_datetime(self, value):
+    def encode_datetime(self, value: datetime) -> str:
         """Encode a normalized datetime for a SQLite text column.
 
         Examples
@@ -70,7 +85,7 @@ class SQLiteDriver:
         """
         return value.isoformat(timespec="microseconds")
 
-    def column_type(self, kind):
+    def column_type(self, kind: str) -> str:
         """Return the SQLite type for a schema field.
 
         Examples
@@ -81,7 +96,7 @@ class SQLiteDriver:
         """
         return "TEXT" if kind == "datetime" else kind.upper()
 
-    def preview_add_column(self, column):
+    def preview_add_column(self, column: Column) -> str | None:
         """Identify column constraints that require a table rebuild.
 
         Examples
@@ -94,7 +109,7 @@ class SQLiteDriver:
             return "SQLite requires a table rebuild to add this column constraint"
         return None
 
-    def preview_change_column(self, table, old, new):
+    def preview_change_column(self, table: str, old: Column, new: Column) -> Preview:
         """Defer column changes for table rebuild planning.
 
         Examples
@@ -106,7 +121,7 @@ class SQLiteDriver:
         """
         return (), "requires SQLite table rebuild planning"
 
-    def preview_drop_column(self, table, old):
+    def preview_drop_column(self, table: str, old: Column) -> Preview:
         """Defer column drops for table rebuild planning.
 
         Examples
@@ -118,7 +133,7 @@ class SQLiteDriver:
         """
         return (), "requires SQLite table rebuild planning"
 
-    def preview_add_check(self, table, check):
+    def preview_add_check(self, table: str, check: str) -> Preview:
         """Defer new CHECK constraints for table rebuild planning.
 
         Examples
@@ -129,7 +144,7 @@ class SQLiteDriver:
         """
         return (), "SQLite requires a table rebuild to add a check"
 
-    async def explain(self, database, sql, params):
+    async def explain(self, database: Database, sql: str, params: SQLBindings) -> list[tuple[Any, ...]]:
         """Read a query plan using native bindings.
 
         Examples
@@ -142,7 +157,7 @@ class SQLiteDriver:
         """
         return await database.execute(f"EXPLAIN QUERY PLAN {sql}", params, fetch=True)
 
-    async def inspect_catalog(self, database):
+    async def inspect_catalog(self, database: Database) -> list[CatalogTable]:
         """Read inference facts from an existing database file.
 
         Examples
@@ -161,7 +176,7 @@ class SQLiteDriver:
 
         return await inspect_catalog(database)
 
-    async def drift(self, database, schema):
+    async def drift(self, database: Database, schema: Schema) -> tuple[Change, ...]:
         """Compare migrated schema with the live SQLite catalog.
 
         Examples
@@ -177,7 +192,7 @@ class SQLiteDriver:
 
         return await sqlite_drift(database, schema)
 
-    async def foreign_keys(self, database, table, column):
+    async def foreign_keys(self, database: Database, table: str, column: str) -> list[tuple[str, str]]:
         """Find the references for a single source column.
 
         Examples
@@ -192,7 +207,7 @@ class SQLiteDriver:
             'SELECT "table", "to" FROM pragma_foreign_key_list(?) WHERE "from" = ?', (table, column), fetch=True,
         )
 
-    async def lock_migrations(self, database):
+    async def lock_migrations(self, database: Database) -> None:
         """The migration connection's BEGIN IMMEDIATE already holds the writer lock.
 
         Examples
@@ -207,7 +222,7 @@ class SQLiteDriver:
             >>> run(probe())
         """
 
-    async def history_exists(self, database):
+    async def history_exists(self, database: Database) -> bool:
         """Report whether a migration history table exists.
 
         Examples
@@ -224,7 +239,7 @@ class SQLiteDriver:
             "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?", (HISTORY_TABLE,), fetch=True,
         ))
 
-    async def has_schema_objects(self, database):
+    async def has_schema_objects(self, database: Database) -> bool:
         """Report whether the database contains user-created schema objects.
 
         Examples
@@ -240,7 +255,7 @@ class SQLiteDriver:
         ))
 
     @asynccontextmanager
-    async def migration_edits(self, database):
+    async def migration_edits(self, database: Database) -> AsyncGenerator[Callable[[_Edit], Awaitable[None]]]:
         """Apply schema edits and verify foreign keys before committing.
 
         Examples
