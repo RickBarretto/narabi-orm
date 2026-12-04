@@ -46,16 +46,6 @@ class SQLiteDriver:
         """
         if type(pool) is not bool or pool:
             raise ValueError("pool must be a boolean and requires PostgreSQL when enabled")
-        if journal_mode is not None and journal_mode != "wal":
-            raise ValueError("journal_mode must be wal")
-        if journal_mode == "wal" and str(target) == ":memory:":
-            raise ValueError("WAL requires a file-backed SQLite database")
-        if synchronous not in (None, "normal", "full"):
-            raise ValueError("synchronous must be normal or full")
-        if busy_timeout_ms is not None and (
-            type(busy_timeout_ms) is not int or not 0 <= busy_timeout_ms <= 2_147_483_647
-        ):
-            raise ValueError("busy_timeout_ms must be an integer from 0 through 2147483647")
         settings = {
             "journal_mode": journal_mode,
             "synchronous": synchronous,
