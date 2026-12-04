@@ -12,6 +12,10 @@ from attrs import define, field
 from ...core._sql import execute_statement
 from .._optional import load_driver
 
+_WAL_FIXED_344_PATCH = 6
+_WAL_FIXED_350_PATCH = 7
+_MAX_BUSY_TIMEOUT_MS = 2_147_483_647
+
 
 class SQLiteWALRuntimeError(ValueError):
     """The runtime does not meet Narabi's WAL version requirement.
@@ -29,8 +33,8 @@ def _sqlite_wal_fixed(version):
     """
     return (
         version >= (3, 51, 3)
-        or (version[:2] == (3, 44) and version[2] >= 6)
-        or (version[:2] == (3, 50) and version[2] >= 7)
+        or (version[:2] == (3, 44) and version[2] >= _WAL_FIXED_344_PATCH)
+        or (version[:2] == (3, 50) and version[2] >= _WAL_FIXED_350_PATCH)
     )
 
 
@@ -45,6 +49,33 @@ async def _sqlite_scalar(connection, sql):
     """
     async with connection.execute(sql) as cursor:
         return (await cursor.fetchone())[0]
+
+
+async def _apply_pragmas(connection, settings, *, wal, inspect, migration):
+    """Set connection pragmas before starting a SQLite transaction.
+
+    >>> from asyncio import run
+    >>> from aiosqlite import connect
+    >>> async def example():
+    ...     async with connect(":memory:") as connection:
+    ...         await _apply_pragmas(connection, {}, wal=False, inspect=False, migration=False)
+    ...         assert await _sqlite_scalar(connection, "PRAGMA foreign_keys") == 1
+    >>> run(example())
+    """
+    if (timeout := settings.get("busy_timeout_ms")) is not None:
+        await _sqlite_scalar(connection, f"PRAGMA busy_timeout = {timeout}")
+    if (
+        wal and not inspect
+        and await _sqlite_scalar(connection, "PRAGMA journal_mode") != "wal"
+        and await _sqlite_scalar(connection, "PRAGMA journal_mode = WAL") != "wal"
+    ):
+        raise ValueError("SQLite did not enable WAL for the configured database")
+    if (synchronous := settings.get("synchronous")) is not None:
+        async with connection.execute(f"PRAGMA synchronous = {synchronous}"):
+            pass
+    foreign_keys = "OFF" if migration else "ON"
+    async with connection.execute(f"PRAGMA foreign_keys = {foreign_keys}"):
+        pass
 
 
 @asynccontextmanager
@@ -69,17 +100,7 @@ async def _sqlite_connection(target, *, migration=False, write=False, settings=N
                 "3.44.6 or later in the 3.44 series, or 3.50.7 or later in the 3.50 series."
             )
     async with driver.connect(target) as connection:
-        if (timeout := settings.get("busy_timeout_ms")) is not None:
-            await _sqlite_scalar(connection, f"PRAGMA busy_timeout = {timeout}")
-        if wal and not inspect and await _sqlite_scalar(connection, "PRAGMA journal_mode") != "wal":
-            if await _sqlite_scalar(connection, "PRAGMA journal_mode = WAL") != "wal":
-                raise ValueError("SQLite did not enable WAL for the configured database")
-        if (synchronous := settings.get("synchronous")) is not None:
-            async with connection.execute(f"PRAGMA synchronous = {synchronous}"):
-                pass
-        foreign_keys = "OFF" if migration else "ON"
-        async with connection.execute(f"PRAGMA foreign_keys = {foreign_keys}"):
-            pass
+        await _apply_pragmas(connection, settings, wal=wal, inspect=inspect, migration=migration)
         if not inspect:
             async with connection.execute("BEGIN IMMEDIATE" if migration or write else "BEGIN"):
                 pass
@@ -117,7 +138,7 @@ class SQLiteConnection:
             case {"synchronous": mode} if mode not in (None, "normal", "full"):
                 raise ValueError("synchronous must be normal or full")
             case {"busy_timeout_ms": timeout} if timeout is not None and (
-                type(timeout) is not int or not 0 <= timeout <= 2_147_483_647
+                type(timeout) is not int or not 0 <= timeout <= _MAX_BUSY_TIMEOUT_MS
             ):
                 raise ValueError("busy_timeout_ms must be an integer from 0 through 2147483647")
 
