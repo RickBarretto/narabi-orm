@@ -32,6 +32,13 @@ SQLite, PostgreSQL, and IPython are optional dependencies loaded at point
 of use. FastAPI and Flask examples show integration while the ORM works
 independently.
 
+Use a typed driver contract for the two bundled databases. Core owns the
+transaction and migration workflows so task ownership, cancellation, and
+edit ordering follow the same rules for both backends. Drivers own the
+native SQL and connection behavior. They can render SQL before a connection
+is opened, which keeps migration replay and preview available in a base
+installation.
+
 Treat standalone `narabi.toml` and `[tool.narabi]` in `pyproject.toml`
 as supported project choices. Use one vocabulary in both. If both files
 declare Narabi in the same directory, the standalone file wins.

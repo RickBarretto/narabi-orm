@@ -28,6 +28,15 @@ and a nested transaction uses a savepoint. Independent tasks cannot
 implicitly use that connection. PostgreSQL pooling changes how a connection
 is acquired while the ownership rules stay the same.
 
+The ORM lives in `narabi/core/`. Its `Driver` Protocol is available as
+`narabi.core.Driver`. The bundled implementations in `narabi/driver/sqlite/`
+and `narabi/driver/postgresql/` provide connection lifecycles, SQL dialects,
+catalog inspection, and physical migration edits. Schema generation and preview
+can render either dialect with only the base installation.
+
+The CLI registers commands in `narabi.cli`. The project, schema, and migration
+subsystems each own their handlers.
+
 
 Migration history and declarations answer different questions
 -------------------------------------------------------------
