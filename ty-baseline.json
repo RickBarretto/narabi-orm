@@ -1,32 +1,6 @@
 {
   "version": 0,
   "files": {
-    "narabi/cli.py": [
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 34,
-        "endColumn": 60,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 52,
-        "endColumn": 78,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 35,
-        "endColumn": 60,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 36,
-        "endColumn": 64,
-        "lineCount": 1
-      }
-    ],
     "narabi/core/query/expressions.py": [
       {
         "rule": "incompatible-method-override",
@@ -38,26 +12,6 @@
         "rule": "incompatible-method-override",
         "startColumn": 8,
         "endColumn": 48,
-        "lineCount": 1
-      }
-    ],
-    "narabi/core/query/relation.py": [
-      {
-        "rule": "missing-attribute",
-        "startColumn": 40,
-        "endColumn": 62,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-assignment",
-        "startColumn": 31,
-        "endColumn": 41,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 22,
-        "endColumn": 29,
         "lineCount": 1
       }
     ]
