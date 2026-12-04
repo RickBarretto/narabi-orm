@@ -82,6 +82,17 @@ def _field_sql(field, driver: Driver):
         parts.append(driver.identity_after_primary)
     if not nullable:
         parts.append("NOT NULL")
+    parts.extend(_field_constraints(field, kind, expected))
+    return " ".join(parts)
+
+
+def _field_constraints(field, kind, expected):
+    """Render constraints that follow a field's storage definition.
+
+    >>> _field_constraints({"default": 0}, "integer", int)
+    ['DEFAULT', '0']
+    """
+    parts = []
     if field.get("unique", False):
         parts.append("UNIQUE")
     if "default" in field:
@@ -89,7 +100,7 @@ def _field_sql(field, driver: Driver):
     if "references" in field:
         target = field["references"]
         parts.append(_reference_sql(target["table"], target["field"], target.get("on_delete")))
-    return " ".join(parts)
+    return parts
 
 
 def _lookup_statements(name, rows):
@@ -137,6 +148,25 @@ def _schema_catalog(schema):
     return tables, fields
 
 
+def _order_reference(fields, order, name, field, reference):
+    """Validate a foreign key and order the target before its use.
+
+    >>> fields = {"books": {"id": {"type": "integer", "primary": True}}}
+    >>> order = TopologicalSorter()
+    >>> _order_reference(fields, order, "copies", {"type": "integer"}, {"table": "books", "field": "id"})
+    >>> list(order.static_order())
+    ['books', 'copies']
+    """
+    target_table = reference["table"]
+    target = fields[target_table][reference["field"]]
+    if target["type"] != field["type"]:
+        raise ValueError("Referenced field must have the same type")
+    if not (target.get("primary") or target.get("unique")):
+        raise ValueError("Referenced field must be primary or unique")
+    if target_table != name:
+        order.add(name, target_table)
+
+
 def _ordered_fields(fields, driver: Driver):
     """Compile fields and build the table order implied by foreign keys.
 
@@ -153,19 +183,26 @@ def _ordered_fields(fields, driver: Driver):
         for key, field in columns.items():
             try:
                 if reference := field.get("references"):
-                    target_table = reference["table"]
-                    target = fields[target_table][reference["field"]]
-                    if target["type"] != field["type"]:
-                        raise ValueError("Referenced field must have the same type")
-                    if not (target.get("primary") or target.get("unique")):
-                        raise ValueError("Referenced field must be primary or unique")
-                    if target_table != name:
-                        order.add(name, target_table)
+                    _order_reference(fields, order, name, field, reference)
                 definitions[name].append(_field_sql(field, driver))
             except (KeyError, TypeError, ValueError) as error:
                 raise ValueError(f"{name}.{key}: {error}") from error
 
     return definitions, order
+
+
+def _check_sql(name, checks):
+    """Render valid check expressions in declaration order.
+
+    >>> list(_check_sql("books", ["quantity > 0"]))
+    ['CHECK (quantity > 0)']
+    """
+    if not isinstance(checks, (list, tuple)):
+        raise ValueError(f"{name}: checks must be a sequence of SQL expressions")
+    for check in checks:
+        if not isinstance(check, str) or not check.strip() or "\0" in check:
+            raise ValueError(f"{name}: check must be a nonempty SQL expression")
+        yield f"CHECK ({check})"
 
 
 def _emit_schema(tables, fields, definitions, order):
@@ -176,24 +213,26 @@ def _emit_schema(tables, fields, definitions, order):
     """
     statements = []
     for name in order.static_order():
-        checks = tables[name].get("checks", ())
-        if not isinstance(checks, (list, tuple)):
-            raise ValueError(f"{name}: checks must be a sequence of SQL expressions")
-        for check in checks:
-            if not isinstance(check, str) or not check.strip() or "\0" in check:
-                raise ValueError(f"{name}: check must be a nonempty SQL expression")
-            definitions[name].append(f"CHECK ({check})")
+        definitions[name].extend(_check_sql(name, tables[name].get("checks", ())))
         body = ",\n    ".join(definitions[name])
         statements.append(f"CREATE TABLE {identifier(name)} (\n    {body}\n);")
         statements.extend(_lookup_statements(name, tables[name].get("lookup", ())))
-        for number, index in enumerate(tables[name].get("indexes", []), 1):
-            keys = index["fields"]
-            if not keys or any(key not in fields[name] for key in keys):
-                raise ValueError(f"{name}: index must name existing fields")
-            names = ", ".join(map(identifier, keys))
-            unique = "UNIQUE " if index.get("unique") else ""
-            index_name = identifier(index.get("name", f"{name}_idx_{number}"))
-            statements.append(
-                f"CREATE {unique}INDEX {index_name} ON {identifier(name)} ({names});"
-            )
+        statements.extend(_index_statements(name, tables[name].get("indexes", []), fields[name]))
     return tuple(statements)
+
+
+
+def _index_statements(name, indexes, fields):
+    """Render indexes over existing fields.
+
+    >>> list(_index_statements("books", [{"fields": ["title"]}], {"title"}))
+    ['CREATE INDEX "books_idx_1" ON "books" ("title");']
+    """
+    for number, index in enumerate(indexes, 1):
+        keys = index["fields"]
+        if not keys or any(key not in fields for key in keys):
+            raise ValueError(f"{name}: index must name existing fields")
+        names = ", ".join(map(identifier, keys))
+        unique = "UNIQUE " if index.get("unique") else ""
+        index_name = identifier(index.get("name", f"{name}_idx_{number}"))
+        yield f"CREATE {unique}INDEX {index_name} ON {identifier(name)} ({names});"

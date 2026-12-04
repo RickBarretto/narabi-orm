@@ -38,13 +38,23 @@ def _unsupported(table):
         return "unsupported table kind"
     if len(table.primary) != 1:
         return "requires a single-column primary key"
-    for column in table.columns:
-        if column.kind is None:
-            return f"unsupported type for column {column.name!r}"
-        if column.name == table.primary[0] and column.nullable:
-            return f"nullable primary key {column.name!r}"
-        if column.generated or (column.automatic and (column.kind != "int" or table.primary != (column.name,))):
-            return f"unsupported generated column {column.name!r}"
+    reasons = (_unsupported_column(table, column) for column in table.columns)
+    return next((reason for reason in reasons if reason is not None), None)
+
+
+def _unsupported_column(table, column):
+    """Describe a column that prevents inferring a model.
+
+    >>> from .catalog import CatalogColumn
+    >>> _unsupported_column(None, CatalogColumn("value", None, nullable=False))
+    "unsupported type for column 'value'"
+    """
+    if column.kind is None:
+        return f"unsupported type for column {column.name!r}"
+    if column.name == table.primary[0] and column.nullable:
+        return f"nullable primary key {column.name!r}"
+    if column.generated or (column.automatic and (column.kind != "int" or table.primary != (column.name,))):
+        return f"unsupported generated column {column.name!r}"
     return None
 
 
@@ -60,8 +70,7 @@ def _format_annotation(annotation, column, table, imports, warnings):
     >>> imports
     {'Increment'}
     """
-    if column.nullable:
-        annotation += " | None"
+    annotation += " | None" if column.nullable else ""
     if column.name in table.unique and column.name not in table.primary:
         annotation = f"Unique[{annotation}]"
         imports.add("Unique")
@@ -92,6 +101,47 @@ def _supported_tables(catalog):
     return tables, warnings
 
 
+# Reference rendering uses the catalog, inferred model names, and known primary types.
+def _render_model(table, tables, class_names, primary_kinds, imports, warnings):  # noqa: PLR0913, PLR0917
+    """Render one inferred model and report whether it needs datetime.
+
+    >>> table = CatalogTable("notes", (), (), frozenset(), (), ())
+    >>> _render_model(table, {}, {"notes": "Note"}, {}, set(), [])[0].splitlines()[-1]
+    'class Note:'
+    """
+    name = table.name
+    datetime_used = False
+    columns = []
+    overrides = {}
+    field_names = set(_RESERVED_FIELDS)
+    references = {source: (target, key) for source, target, key in table.references}
+    reference_counts = Counter(source for source, _, _ in table.references)
+    warnings.extend(f"{name!r}: {note}" for note in table.notes)
+    for column in table.columns:
+        field = _field_name(column.name, field_names)
+        annotation = column.kind
+        assert annotation is not None
+        physical = field
+        if column.name in references:
+            target, key = references[column.name]
+            related = tables.get(target)
+            if (related is not None and (key is None or related.primary == (key,))
+                    and primary_kinds[target] == column.kind and reference_counts[column.name] == 1
+                    and column.name not in table.primary):
+                annotation = f"Ref[{class_names[target]}]"
+                imports.add("Ref")
+                physical += "_id"
+            else:
+                warnings.append(f"{name!r}.{column.name!r}: foreign key stays as a scalar field")
+        datetime_used |= annotation == "datetime"
+        annotation = _format_annotation(annotation, column, table, imports, warnings)
+        if physical != column.name:
+            overrides[field] = column.name
+        columns.append(f"    {field}: {annotation}")
+    mapping = f", columns={overrides!r}" if overrides else ""
+    return "\n".join([f"@table(name={name!r}{mapping})", f"class {class_names[name]}:", *columns]), datetime_used
+
+
 def render_models(catalog, *, inflections=None):
     """Return Python source and human-readable diagnostics."""
     tables, warnings = _supported_tables(catalog)
@@ -108,37 +158,10 @@ def render_models(catalog, *, inflections=None):
     imports = {"Primary", "table"}
     models = []
     datetime_used = False
-    for name, table in tables.items():
-        columns = []
-        overrides = {}
-        field_names = set(_RESERVED_FIELDS)
-        references = {source: (target, key) for source, target, key in table.references}
-        reference_counts = Counter(source for source, _, _ in table.references)
-        for note in table.notes:
-            warnings.append(f"{name!r}: {note}")
-        for column in table.columns:
-            field = _field_name(column.name, field_names)
-            annotation = column.kind
-            assert annotation is not None
-            physical = field
-            if column.name in references:
-                target, key = references[column.name]
-                related = tables.get(target)
-                if (related is not None and (key is None or related.primary == (key,))
-                        and primary_kinds[target] == column.kind and reference_counts[column.name] == 1
-                        and column.name not in table.primary):
-                    annotation = f"Ref[{class_names[target]}]"
-                    imports.add("Ref")
-                    physical += "_id"
-                else:
-                    warnings.append(f"{name!r}.{column.name!r}: foreign key stays as a scalar field")
-            datetime_used |= annotation == "datetime"
-            annotation = _format_annotation(annotation, column, table, imports, warnings)
-            if physical != column.name:
-                overrides[field] = column.name
-            columns.append(f"    {field}: {annotation}")
-        mapping = f", columns={overrides!r}" if overrides else ""
-        models.append("\n".join([f"@table(name={name!r}{mapping})", f"class {class_names[name]}:", *columns]))
+    for table in tables.values():
+        model, uses_datetime = _render_model(table, tables, class_names, primary_kinds, imports, warnings)
+        models.append(model)
+        datetime_used |= uses_datetime
 
     lines = ["from __future__ import annotations", ""]
     if datetime_used:
