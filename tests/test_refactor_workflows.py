@@ -10,8 +10,9 @@ from unittest.mock import AsyncMock, patch
 from relation_docstring_examples import relation_queries
 
 from narabi import Database
-from narabi._connections import MissingDriverError, _load_driver, _sqlite_wal_fixed
 from narabi.database import database_for, default_database, identifier, use_database
+from narabi.driver._optional import MissingDriverError, load_driver
+from narabi.driver.sqlite.connection import _sqlite_wal_fixed
 
 
 def database_transactions():
@@ -48,7 +49,7 @@ def database_transactions():
 
 def database_configuration():
     """Resolve a configured handle and preserve a record's database affinity."""
-    with TemporaryDirectory() as directory, patch("narabi.database._default", None):
+    with TemporaryDirectory() as directory, patch("narabi.core.database._default", None):
         config = Path(directory) / "narabi.toml"
         config.write_text('[database]\nbackend = "sqlite"\npath = "entries.sqlite3"\n')
         database = Database.from_config(config)
@@ -63,20 +64,20 @@ def database_connections():
 
     async def run():
         sqlite = Database("sqlite", ":memory:", busy_timeout_ms=200)
-        _, _, configured, effective = await sqlite._sqlite_diagnostics(missing=False)
+        _, _, configured, effective = await sqlite._connection.diagnostics(sqlite, missing=False)
         assert configured["busy_timeout_ms"] == effective["busy_timeout_ms"] == 200
         pool = AsyncMock()
         postgres_driver = SimpleNamespace(AsyncConnectionPool=lambda *args, **kwargs: pool)
-        with patch("narabi.database._load_driver", return_value=postgres_driver):
+        with patch("narabi.driver.postgresql.connections.load_driver", return_value=postgres_driver):
             postgres = Database("postgresql", "", pool=True)
             await postgres.open()
             await postgres.close()
         assert pool.open.await_count == pool.close.await_count == 1
         connection = AsyncMock()
         driver = SimpleNamespace(AsyncConnection=SimpleNamespace(connect=AsyncMock(return_value=connection)))
-        from narabi._connections import _postgresql_connection
+        from narabi.driver.postgresql.connections import _postgresql_connection
 
-        with patch("narabi._connections._load_driver", return_value=driver):
+        with patch("narabi.driver.postgresql.connections.load_driver", return_value=driver):
             async with _postgresql_connection("postgresql://example/narabi") as acquired:
                 assert acquired is connection
         connection.close.assert_awaited_once()
@@ -84,7 +85,7 @@ def database_connections():
     assert _sqlite_wal_fixed((3, 51, 3))
     assert not _sqlite_wal_fixed((3, 51, 2))
     try:
-        _load_driver("narabi_example_missing_driver", "postgres")
+        load_driver("narabi_example_missing_driver", "postgres")
     except MissingDriverError as error:
         assert "narabi-orm[postgres]" in str(error)
     else:

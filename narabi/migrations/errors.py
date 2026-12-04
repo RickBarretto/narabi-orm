@@ -1,5 +1,7 @@
-"""Errors from planning or applying migrations."""
+"""Compatibility imports for `narabi.migrations.errors`.
 
+>>> from narabi.core.migrations.errors import MigrationError as original
+>>> assert MigrationError is original
+"""
 
-class MigrationError(RuntimeError):
-    """A migration could not be applied to the live database."""
+from narabi.core.migrations.errors import MigrationError as MigrationError

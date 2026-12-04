@@ -1,16 +1,15 @@
 import unittest
 from contextlib import asynccontextmanager
 
-from narabi.migrations.executor import _migration_transaction
+from narabi import Database
+from narabi.core.migrations.executor import _migration_transaction
 
 
 class PostgreSQLLockTests(unittest.IsolatedAsyncioTestCase):
     async def test_advisory_lock_is_acquired_before_migration_work(self):
         events = []
 
-        class PostgreSQL:
-            backend = "postgresql"
-
+        class PostgreSQL(Database):
             @asynccontextmanager
             async def transaction(self, *, _migration=False):
                 events.append(("begin", _migration))
@@ -20,7 +19,7 @@ class PostgreSQLLockTests(unittest.IsolatedAsyncioTestCase):
             async def execute(self, sql, *, fetch=False):
                 events.append((sql, fetch))
 
-        async with _migration_transaction(PostgreSQL()):
+        async with _migration_transaction(PostgreSQL("postgresql", "")):
             events.append(("history", None))
 
         self.assertEqual([name for name, _ in events][::2], ["begin", "history"])

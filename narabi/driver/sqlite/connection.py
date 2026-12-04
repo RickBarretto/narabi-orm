@@ -1,35 +1,12 @@
-"""Open backend connections and apply SQLite settings at point of use.
+"""Open SQLite connections and apply their configured settings.
 
 >>> _sqlite_wal_fixed((3, 51, 3))
 True
 """
 
 from contextlib import asynccontextmanager
-from importlib import import_module
 
-
-class MissingDriverError(RuntimeError):
-    """A configured database driver is missing from the installation.
-
-    >>> isinstance(MissingDriverError("missing driver"), RuntimeError)
-    True
-    """
-
-
-def _load_driver(module, extra):
-    """Import an optional driver and provide an install hint if it is missing.
-
-    >>> _load_driver("narabi_missing_example_driver", "sqlite")
-    Traceback (most recent call last):
-    ...
-    narabi._connections.MissingDriverError: Install narabi-orm[sqlite] to use narabi_missing_example_driver
-    """
-    try:
-        return import_module(module)
-    except ModuleNotFoundError as error:
-        if error.name != module:
-            raise
-        raise MissingDriverError(f"Install narabi-orm[{extra}] to use {module}") from error
+from .._optional import load_driver
 
 
 class SQLiteWALRuntimeError(ValueError):
@@ -76,7 +53,7 @@ async def _sqlite_connection(target, *, migration=False, write=False, settings=N
     ...         assert await _sqlite_scalar(connection, "PRAGMA busy_timeout") == 200
     >>> run(example())
     """
-    driver = _load_driver("aiosqlite", "sqlite")
+    driver = load_driver("aiosqlite", "sqlite")
     settings = settings or {}
     wal = settings.get("journal_mode") == "wal"
     if wal:
@@ -103,28 +80,3 @@ async def _sqlite_connection(target, *, migration=False, write=False, settings=N
             async with connection.execute("BEGIN IMMEDIATE" if migration or write else "BEGIN"):
                 pass
         yield connection
-
-
-@asynccontextmanager
-async def _postgresql_connection(target):
-    """Open a standalone PostgreSQL connection and close it on exit.
-
-    >>> from types import SimpleNamespace
-    >>> from unittest.mock import AsyncMock, patch
-    >>> from asyncio import run
-    >>> async def example():
-    ...     connection = AsyncMock()
-    ...     connect = AsyncMock(return_value=connection)
-    ...     driver = SimpleNamespace(AsyncConnection=SimpleNamespace(connect=connect))
-    ...     with patch("narabi._connections._load_driver", return_value=driver):
-    ...         async with _postgresql_connection("postgresql://localhost/books") as active:
-    ...             assert active is connection
-    ...     connection.close.assert_awaited_once()
-    >>> run(example())
-    """
-    driver = _load_driver("psycopg", "postgres")
-    connection = await driver.AsyncConnection.connect(target)
-    try:
-        yield connection
-    finally:
-        await connection.close()

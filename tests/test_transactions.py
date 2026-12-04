@@ -97,7 +97,7 @@ class TransactionTests(unittest.IsolatedAsyncioTestCase):
         self.contextual = Database("sqlite", root / "contextual.db")
         for database in (self.default, self.contextual):
             await database.execute("CREATE TABLE entries (id INTEGER PRIMARY KEY, label TEXT)")
-        fallback = patch("narabi.database._default", self.default)
+        fallback = patch("narabi.core.database._default", self.default)
         fallback.start()
         self.addCleanup(fallback.stop)
 

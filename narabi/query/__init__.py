@@ -1,7 +1,12 @@
-"""Query expressions, relations, and reusable scopes."""
+"""Compatibility imports for `narabi.query`.
 
-from .expressions import avg, count, it, sum
-from .relation import Relation
-from .scopes import scope
+>>> from narabi.core.query import Relation as original
+>>> assert Relation is original
+"""
 
-__all__ = ["Relation", "avg", "count", "it", "scope", "sum"]
+from narabi.core.query import Relation as Relation
+from narabi.core.query import avg as avg
+from narabi.core.query import count as count
+from narabi.core.query import it as it
+from narabi.core.query import scope as scope
+from narabi.core.query import sum as sum

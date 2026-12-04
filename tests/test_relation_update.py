@@ -59,7 +59,7 @@ class RelationUpdateTests(unittest.IsolatedAsyncioTestCase):
         deleted = await Job.create(db=db, id=2, status="pending", attempts=0, tag=tag)
         await deleted.delete()
         later = datetime(2090, 1, 1, tzinfo=UTC)
-        with patch("narabi.query.relation.utc_now", return_value=later):
+        with patch("narabi.core.query.relation.utc_now", return_value=later):
             claim = Job.where(it.id == 1, db=db, status="pending")
             counts = await asyncio.gather(*(
                 claim.update(status="running", attempts=it.attempts + 1, tag=Tag("claimed", 9))

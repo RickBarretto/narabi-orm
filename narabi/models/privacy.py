@@ -1,19 +1,8 @@
-"""Classification metadata and safe display of record fields."""
+"""Compatibility imports for `narabi.models.privacy`.
 
-from ..fields import CLASSIFICATIONS
+>>> from narabi.core.models.privacy import classifications as original
+>>> assert classifications is original
+"""
 
-
-def classifications(field):
-    return tuple(marker.__name__ for marker, *rest in field.markers if marker in CLASSIFICATIONS)
-
-
-def redact_fields(metadata):
-    def transform(cls, attributes):
-        return [
-            field.evolve(repr=lambda value: "<redacted>")
-            if field.repr and field.name in metadata and classifications(metadata[field.name])
-            else field
-            for field in attributes
-        ]
-
-    return transform
+from narabi.core.models.privacy import classifications as classifications
+from narabi.core.models.privacy import redact_fields as redact_fields

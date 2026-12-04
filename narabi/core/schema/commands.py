@@ -15,13 +15,10 @@ import tomllib
 from asyncio import run
 from pathlib import Path
 
-from ...migrations import (
-    schema_from_models,
-)
-from ...project import Project
-from ...schema import generate_sql
-from ..migrations.commands import _replay
-from ..project.commands import _selected_project
+from ..migrations import schema_from_models
+from ..migrations.history import _replay
+from ..project.config import Project, _selected_project
+from .definitions import generate_sql
 
 
 def schema(path: Path | None = None, *, dialect: str | None = None, from_models: bool = False):
@@ -47,7 +44,7 @@ def schema(path: Path | None = None, *, dialect: str | None = None, from_models:
             print(generate_sql(tomllib.load(file), dialect))
         return
     project = Project.load()
-    declared = _model_schema(project) if from_models else run(_replay(project))
+    declared = _model_schema(project) if from_models else run(_replay(project.migrations()))
     print(declared.to_sql(dialect or project.backend))
 
 
@@ -69,7 +66,7 @@ def _model_schema(project):
     models = tuple(model for model in project.models() if "_record_key" in vars(model))
     if not models:
         raise ValueError("Configure at least one table model")
-    previous = run(_replay(project)) if any(model._record_enum_fields for model in models) else None
+    previous = run(_replay(project.migrations())) if any(model._record_enum_fields for model in models) else None
     return schema_from_models(*models, previous=previous)
 
 
@@ -92,7 +89,7 @@ def load_models(*, database_config: Path | None = None, profile: str | None = No
     ...     names = run(db.execute("SELECT name FROM sqlite_schema WHERE type = 'table'", fetch=True))
     ...     assert len(names) == 1
     """
-    from ...migrations.bootstrap import load_schema
+    from ..migrations.bootstrap import load_schema
 
     project = _selected_project(database_config, profile)
     run(load_schema(project.database(), _model_schema(project)))
@@ -110,7 +107,7 @@ def dump_schema(path: Path):
     ...         dump_schema(snapshot)
     ...     assert json.loads(snapshot.read_text()) == {"version": 1, "migrations": [], "tables": []}
     """
-    from ...migrations.snapshot import dump_snapshot
+    from ..migrations.snapshot import dump_snapshot
 
     run(dump_snapshot(path, Project.load().migrations()))
 
@@ -129,7 +126,7 @@ def load_schema(path: Path, *, database_config: Path | None = None, profile: str
     ...     load_schema(snapshot, database_config=config)
     ...     assert Path(directory, "notes.sqlite3").is_file()
     """
-    from ...migrations.snapshot import load_snapshot
+    from ..migrations.snapshot import load_snapshot
 
     project = _selected_project(database_config, profile)
     run(load_snapshot(project.database(), path, project.migrations()))
@@ -152,8 +149,8 @@ def infer(
     ...     infer(output=output, database_config=config)
     ...     assert "@table" in output.read_text()
     """
-    from ...migrations.catalog import inspect_catalog
-    from ...migrations.infer import render_models
+    from ..migrations.catalog import inspect_catalog
+    from ..migrations.infer import render_models
 
     if force and output is None:
         raise ValueError("--force requires --output")
@@ -183,14 +180,11 @@ def _write_inferred_models(output, source, database, *, force):
     """
     from tempfile import NamedTemporaryFile
 
-    if database.backend == "sqlite":
-        path = Path(database.database).resolve()
-        protected = (path, *(path.with_name(path.name + suffix) for suffix in ("-wal", "-shm", "-journal")))
-        if any(
-            output.resolve() == candidate or (output.exists() and candidate.exists() and output.samefile(candidate))
-            for candidate in protected
-        ):
-            raise ValueError("Output cannot replace the inspected SQLite database or its journal files")
+    if any(
+        output.resolve() == candidate or (output.exists() and candidate.exists() and output.samefile(candidate))
+        for candidate in database._connection.protected_paths
+    ):
+        raise ValueError("Output cannot replace the inspected SQLite database or its journal files")
     if not force:
         with output.open("x", encoding="utf-8") as file:
             file.write(source)

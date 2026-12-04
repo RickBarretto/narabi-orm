@@ -49,7 +49,7 @@ class DefaultsTests(unittest.TestCase):
 
     def test_uuid_defaults_have_expected_versions_and_timestamp(self):
         milliseconds = 1_800_000_000_000
-        with patch("narabi.fields.defaults.time_ns", return_value=milliseconds * 1_000_000):
+        with patch("narabi.core.fields.defaults.time_ns", return_value=milliseconds * 1_000_000):
             first = Entry("first")
             second = Entry.from_dict({"label": "second"})
 

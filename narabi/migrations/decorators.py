@@ -1,22 +1,11 @@
-"""Classify async functions declared in Python migration modules."""
+"""Compatibility imports for `narabi.migrations.decorators`.
 
-from inspect import iscoroutinefunction
+>>> from narabi.core.migrations.decorators import migrate as original
+>>> assert migrate is original
+"""
 
-
-def _step(kind):
-    def decorate(function):
-        if not iscoroutinefunction(function):
-            raise TypeError(f"@{kind} requires an async function")
-        if hasattr(function, "_record_migration_kind"):
-            raise TypeError(f"{function.__name__} already has a migration decorator")
-        function._record_migration_kind = kind
-        return function
-
-    return decorate
-
-
-migrate = _step("migrate")
-transform = _step("transform")
-seed = _step("seed")
-verify = _step("verify")
-rollback = _step("rollback")
+from narabi.core.migrations.decorators import migrate as migrate
+from narabi.core.migrations.decorators import rollback as rollback
+from narabi.core.migrations.decorators import seed as seed
+from narabi.core.migrations.decorators import transform as transform
+from narabi.core.migrations.decorators import verify as verify

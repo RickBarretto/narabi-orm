@@ -7,11 +7,11 @@ import sys
 
 from cyclopts import App
 
+from .core.migrations import MigrationError
 from .core.migrations.commands import create, diff, history, migrate, rollback, status
 from .core.project.commands import console, doctor, init, inventory, seed, stubs
 from .core.schema.commands import dump_schema, infer, load_models, load_schema, schema
-from .database import MissingDriverError
-from .migrations import MigrationError
+from .driver._optional import MissingDriverError
 
 app = App(name="narabi", help="Manage Narabi models and database migrations.")
 migration = App(name="migration", help="Generate editable Python migrations.")
@@ -20,6 +20,7 @@ schema_app = App(name="schema", help="Preview, dump, and load database schemas."
 app.command(migration)
 app.command(privacy)
 app.command(schema_app)
+
 
 def _register_commands():
     """Expose the command summaries in the CLI help.

@@ -6,7 +6,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from narabi import Database
-from narabi.database import SQLiteWALRuntimeError, _sqlite_wal_fixed
+from narabi.database import SQLiteWALRuntimeError
+from narabi.driver.sqlite.connection import _sqlite_wal_fixed
 
 
 class SQLiteSettingsTests(unittest.IsolatedAsyncioTestCase):
@@ -53,7 +54,7 @@ class SQLiteSettingsTests(unittest.IsolatedAsyncioTestCase):
                 await db.execute("SELECT 1")
             self.assertFalse(self.path.exists())
             return
-        _, fixed, configured, observed = await db._sqlite_diagnostics(missing=True)
+        _, fixed, configured, observed = await db._connection.diagnostics(db, missing=True)
         self.assertTrue(fixed)
         self.assertEqual(configured["journal_mode"], "wal")
         self.assertEqual(observed["journal_mode"], "memory")

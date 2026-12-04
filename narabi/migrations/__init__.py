@@ -1,22 +1,28 @@
-"""Python migration declarations and offline schema replay."""
+"""Compatibility imports for `narabi.migrations`.
 
-from .decorators import migrate, rollback, seed, transform, verify
-from .diff import Change, diff
-from .errors import MigrationError
-from .executor import apply_migrations
-from .generate import generate_migration
-from .history import AppliedMigration, apply_pending, migration_history
-from .models import schema_from_models
-from .postgresql import postgresql_drift
-from .preview import SQLPreview, preview_sql
-from .replay import replay
-from .reverse import rollback_migrations
-from .schema import Schema
-from .sqlite import sqlite_drift
+>>> from narabi.core.migrations import AppliedMigration as original
+>>> assert AppliedMigration is original
+"""
 
-__all__ = [
-    "AppliedMigration", "Change", "MigrationError", "SQLPreview", "Schema",
-    "apply_migrations", "apply_pending", "diff", "generate_migration", "migrate",
-    "migration_history", "postgresql_drift", "preview_sql", "replay", "rollback",
-    "rollback_migrations", "schema_from_models", "seed", "sqlite_drift", "transform", "verify",
-]
+from narabi.core.migrations import AppliedMigration as AppliedMigration
+from narabi.core.migrations import Change as Change
+from narabi.core.migrations import MigrationError as MigrationError
+from narabi.core.migrations import Schema as Schema
+from narabi.core.migrations import SQLPreview as SQLPreview
+from narabi.core.migrations import apply_migrations as apply_migrations
+from narabi.core.migrations import apply_pending as apply_pending
+from narabi.core.migrations import generate_migration as generate_migration
+from narabi.core.migrations import migrate as migrate
+from narabi.core.migrations import migration_history as migration_history
+from narabi.core.migrations import preview_sql as preview_sql
+from narabi.core.migrations import rollback as rollback
+from narabi.core.migrations import rollback_migrations as rollback_migrations
+from narabi.core.migrations import schema_from_models as schema_from_models
+from narabi.core.migrations import seed as seed
+from narabi.core.migrations import transform as transform
+from narabi.core.migrations import verify as verify
+from narabi.driver.postgresql.drift import postgresql_drift as postgresql_drift
+from narabi.driver.sqlite.drift import sqlite_drift as sqlite_drift
+
+from .diff import diff as diff
+from .replay import replay as replay
