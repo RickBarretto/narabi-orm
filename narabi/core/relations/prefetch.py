@@ -23,9 +23,12 @@ class Include:
     async def _load_groups(self, keys, database):
         """Group related records by the key of their source record.
 
-        >>> from asyncio import run
-        >>> include = Include("members", None, object, "team")
-        >>> assert not run(include._load_groups([], None))
+        Examples
+        --------
+
+            >>> from asyncio import run
+            >>> include = Include("members", None, object, "team")
+            >>> assert not run(include._load_groups([], None))
         """
         groups = defaultdict(list)
         unique_keys = dict.fromkeys(key for key in keys if key is not None)

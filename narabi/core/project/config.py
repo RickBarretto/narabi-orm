@@ -113,13 +113,16 @@ class Project:
 def _selected_project(database_config, profile):
     r"""Load the requested project and select its database profile.
 
-    >>> from tempfile import TemporaryDirectory
-    >>> from unittest.mock import patch
-    >>> with TemporaryDirectory() as directory:
-    ...     config = Path(directory, "narabi.toml")
-    ...     _ = config.write_text('[profiles.test]\npath = ":memory:"\n')
-    ...     project = _selected_project(config, "test")
-    ...     assert project.database_settings() == ("sqlite", ":memory:")
+    Examples
+    --------
+
+        >>> from tempfile import TemporaryDirectory
+        >>> from unittest.mock import patch
+        >>> with TemporaryDirectory() as directory:
+        ...     config = Path(directory, "narabi.toml")
+        ...     _ = config.write_text('[profiles.test]\npath = ":memory:"\n')
+        ...     project = _selected_project(config, "test")
+        ...     assert project.database_settings() == ("sqlite", ":memory:")
     """
     project = Project.load(database_config)
     return replace(project, profile=profile)
@@ -128,12 +131,15 @@ def _selected_project(database_config, profile):
 def _read_database(project):
     """Inspect a fresh SQLite project without creating its database file.
 
-    >>> from tempfile import TemporaryDirectory
-    >>> from unittest.mock import patch
-    >>> with TemporaryDirectory() as directory:
-    ...     project = Project(Path(directory), {})
-    ...     assert str(_read_database(project).database) == ":memory:"
-    ...     assert not project.database().database.exists()
+    Examples
+    --------
+
+        >>> from tempfile import TemporaryDirectory
+        >>> from unittest.mock import patch
+        >>> with TemporaryDirectory() as directory:
+        ...     project = Project(Path(directory), {})
+        ...     assert str(_read_database(project).database) == ":memory:"
+        ...     assert not project.database().database.exists()
     """
     db = project.database()
     if db._connection.missing_file:

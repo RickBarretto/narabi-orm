@@ -8,18 +8,21 @@ from .expressions import Descending, Field, Predicate, _Arithmetic, compile_assi
 def validate_update(relation, values):
     """Require an explicit filter and reject modifiers that UPDATE cannot apply.
 
-    >>> from narabi import Database, Primary, table
-    >>> @table
-    ... class Entry:
-    ...     id: Primary[int]
-    ...     label: str
-    >>> db = Database("sqlite", ":memory:")
+    Examples
+    --------
 
-    >>> validate_update(Entry.all, {"label": "Ada"})
-    Traceback (most recent call last):
-    ...
-    ValueError: Relation.update() requires an explicit filter
-    >>> validate_update(Entry.where(id=1), {"label": "Ada"})
+        >>> from narabi import Database, Primary, table
+        >>> @table
+        ... class Entry:
+        ...     id: Primary[int]
+        ...     label: str
+        >>> db = Database("sqlite", ":memory:")
+
+        >>> validate_update(Entry.all, {"label": "Ada"})
+        Traceback (most recent call last):
+        ...
+        ValueError: Relation.update() requires an explicit filter
+        >>> validate_update(Entry.where(id=1), {"label": "Ada"})
     """
     modifiers = (
         relation._association is not None, relation._joins, relation._groups, relation._having,
@@ -37,21 +40,24 @@ def validate_update(relation, values):
 def _assignments(relation, database, bind, name, value):
     """Compile one logical assignment, expanding component columns when present.
 
-    >>> from narabi import Database, Primary, table
-    >>> @table
-    ... class Entry:
-    ...     id: Primary[int]
-    ...     label: str
-    >>> db = Database("sqlite", ":memory:")
+    Examples
+    --------
 
-    >>> params = []
-    >>> def bind(value):
-    ...     params.append(value)
-    ...     return "?"
-    >>> _assignments(Entry.all, db, bind, "label", "Ada")
-    ['"label" = ?']
-    >>> params
-    ['Ada']
+        >>> from narabi import Database, Primary, table
+        >>> @table
+        ... class Entry:
+        ...     id: Primary[int]
+        ...     label: str
+        >>> db = Database("sqlite", ":memory:")
+
+        >>> params = []
+        >>> def bind(value):
+        ...     params.append(value)
+        ...     return "?"
+        >>> _assignments(Entry.all, db, bind, "label", "Ada")
+        ['"label" = ?']
+        >>> params
+        ['Ada']
     """
     from ..models.bulk import physical_values
 
@@ -69,13 +75,16 @@ def _assignments(relation, database, bind, name, value):
 def _expression_assignment(relation, bind, name, value):
     """Render an assignment whose value is a field or arithmetic expression.
 
-    >>> from narabi import Primary, it, table
-    >>> @table
-    ... class Entry:
-    ...     id: Primary[int]
-    ...     quantity: int
-    >>> _expression_assignment(Entry.all, lambda _: "?", "quantity", it.quantity + 1)
-    '"quantity" = ("quantity" + ?)'
+    Examples
+    --------
+
+        >>> from narabi import Primary, it, table
+        >>> @table
+        ... class Entry:
+        ...     id: Primary[int]
+        ...     quantity: int
+        >>> _expression_assignment(Entry.all, lambda _: "?", "quantity", it.quantity + 1)
+        '"quantity" = ("quantity" + ?)'
     """
     model = relation.model
     if name in model._record_enum_fields:
@@ -90,30 +99,8 @@ def _expression_assignment(relation, bind, name, value):
 async def update_relation(relation, database, values, *, now):
     """Update matching records with one statement and preserve managed fields.
 
-    >>> from narabi import Database, Primary, table
-    >>> @table
-    ... class Entry:
-    ...     id: Primary[int]
-    ...     label: str
-    >>> db = Database("sqlite", ":memory:")
-    >>> import asyncio
-    >>> from datetime import UTC, datetime
-    >>> from unittest.mock import AsyncMock, patch
-
-    >>> async def rename():
-    ...     now = lambda: datetime(2026, 1, 1, tzinfo=UTC)
-    ...     async with db.transaction():
-    ...         _ = await db.execute("CREATE TABLE entry (id INTEGER PRIMARY KEY, label TEXT)")
-    ...         _ = await Entry.create(db=db, id=1, label="old")
-    ...         changed = await update_relation(Entry.where(id=1), db, {"label": "Ada"}, now=now)
-    ...         return changed, (await Entry.require(1, db=db)).label
-    >>> asyncio.run(rename())
-    (1, 'Ada')
-    """
-    params = []
-
-    def bind(value):
-        """Collect assignment and filter parameters in SQL order.
+    Examples
+    --------
 
         >>> from narabi import Database, Primary, table
         >>> @table
@@ -125,10 +112,38 @@ async def update_relation(relation, database, values, *, now):
         >>> from datetime import UTC, datetime
         >>> from unittest.mock import AsyncMock, patch
 
-        >>> query = Entry.where(id=7)
-        >>> with patch.object(db, "execute", AsyncMock(return_value=1)) as execute:
-        ...     assert asyncio.run(update_relation(query, db, {"label": "Ada"}, now=lambda: None)) == 1
-        ...     execute.assert_awaited_once_with('UPDATE "entry" SET "label" = ? WHERE "id" = ?', ["Ada", 7])
+        >>> async def rename():
+        ...     now = lambda: datetime(2026, 1, 1, tzinfo=UTC)
+        ...     async with db.transaction():
+        ...         _ = await db.execute("CREATE TABLE entry (id INTEGER PRIMARY KEY, label TEXT)")
+        ...         _ = await Entry.create(db=db, id=1, label="old")
+        ...         changed = await update_relation(Entry.where(id=1), db, {"label": "Ada"}, now=now)
+        ...         return changed, (await Entry.require(1, db=db)).label
+        >>> asyncio.run(rename())
+        (1, 'Ada')
+    """
+    params = []
+
+    def bind(value):
+        """Collect assignment and filter parameters in SQL order.
+
+        Examples
+        --------
+
+            >>> from narabi import Database, Primary, table
+            >>> @table
+            ... class Entry:
+            ...     id: Primary[int]
+            ...     label: str
+            >>> db = Database("sqlite", ":memory:")
+            >>> import asyncio
+            >>> from datetime import UTC, datetime
+            >>> from unittest.mock import AsyncMock, patch
+
+            >>> query = Entry.where(id=7)
+            >>> with patch.object(db, "execute", AsyncMock(return_value=1)) as execute:
+            ...     assert asyncio.run(update_relation(query, db, {"label": "Ada"}, now=lambda: None)) == 1
+            ...     execute.assert_awaited_once_with('UPDATE "entry" SET "label" = ? WHERE "id" = ?', ["Ada", 7])
         """
         params.append(value)
         return database.placeholder

@@ -44,8 +44,11 @@ def _checks(sql, tokens):
 def _closing_parenthesis(tokens):
     """Find the closing offset after an already consumed opening parenthesis.
 
-    >>> _closing_parenthesis(_sql_tokens("(n) )"))
-    4
+    Examples
+    --------
+
+        >>> _closing_parenthesis(_sql_tokens("(n) )"))
+        4
     """
     depth = 1
     for token in tokens:

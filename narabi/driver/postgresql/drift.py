@@ -80,8 +80,11 @@ def normalize_check(expression: str) -> str:
 def _strip_outer_parentheses(tokens):
     """Remove enclosing pairs while preserving neighboring expression groups.
 
-    >>> _strip_outer_parentheses(["(", "(", "x", ")", ")"])
-    ['x']
+    Examples
+    --------
+
+        >>> _strip_outer_parentheses(["(", "(", "x", ")", ")"])
+        ['x']
     """
     pair_size = len("()")
     while len(tokens) > pair_size and tokens[0] == "(" and tokens[-1] == ")":
@@ -106,9 +109,12 @@ async def constraints(database: Database, table: str) -> tuple[_Constraint, ...]
 def _read_constraint(table, row):
     """Read a single catalog constraint and validate its PostgreSQL options.
 
-    >>> row = ("books_pkey", "p", ["id"], True, None, [], None, False, True, False, False, "a", "a", "s")
-    >>> _read_constraint("books", row).fields
-    ('id',)
+    Examples
+    --------
+
+        >>> row = ("books_pkey", "p", ["id"], True, None, [], None, False, True, False, False, "a", "a", "s")
+        >>> _read_constraint("books", row).fields
+        ('id',)
     """
     (
         name, kind, fields, same_schema, target, target_fields, check,
@@ -128,8 +134,11 @@ def _read_constraint(table, row):
 def _read_simple_constraint(row, location):
     """Read a PostgreSQL check, primary-key, or unique constraint.
 
-    >>> _read_simple_constraint(("books_pkey", "p", ["id"], True, None, [], None, False, True, False, False, "a", "a", "s"), "books")
-    _Constraint(name='books_pkey', kind='p', fields=('id',), reference=None, check=None)
+    Examples
+    --------
+
+        >>> _read_simple_constraint(("books_pkey", "p", ["id"], True, None, [], None, False, True, False, False, "a", "a", "s"), "books")
+        _Constraint(name='books_pkey', kind='p', fields=('id',), reference=None, check=None)
     """
     name, kind, fields, _, _, _, check, _, _, _, no_inherit, _, _, _ = row
     if kind == "c" and check is not None and not no_inherit:
@@ -142,8 +151,11 @@ def _read_simple_constraint(row, location):
 def _read_foreign_key(row, location):
     """Read a supported single-column PostgreSQL foreign key.
 
-    >>> _read_foreign_key(("books_author_id_fkey", "f", ["author_id"], True, "authors", ["id"], None, False, True, False, False, "a", "r", "s"), "books")
-    _Constraint(name='books_author_id_fkey', kind='f', fields=('author_id',), reference=Reference(table='authors', field='id', on_delete='restrict'), check=None)
+    Examples
+    --------
+
+        >>> _read_foreign_key(("books_author_id_fkey", "f", ["author_id"], True, "authors", ["id"], None, False, True, False, False, "a", "r", "s"), "books")
+        _Constraint(name='books_author_id_fkey', kind='f', fields=('author_id',), reference=Reference(table='authors', field='id', on_delete='restrict'), check=None)
     """
     name, _, fields, same_schema, target, target_fields, _, _, _, _, _, on_update, on_delete, match = row
     if (len(fields) != len(target_fields) or len(fields) != 1
@@ -156,8 +168,11 @@ def _read_foreign_key(row, location):
 def _constraint_reference(location, same_schema, target, field, on_delete):
     """Read an in-schema PostgreSQL reference and its delete behavior.
 
-    >>> _constraint_reference("books", True, "authors", "id", "r").on_delete
-    'restrict'
+    Examples
+    --------
+
+        >>> _constraint_reference("books", True, "authors", "id", "r").on_delete
+        'restrict'
     """
     if not same_schema or target is None:
         raise ValueError(f"{location} has a PostgreSQL reference outside the current schema")
@@ -181,8 +196,11 @@ async def _indexes(database: Database, table: str) -> tuple[Index, ...]:
 def _group_constraints(name, constraints):
     """Collect the primary, unique, foreign-key, and check constraints for a table.
 
-    >>> _group_constraints("books", (_Constraint("pkey", "p", ("id",)),))
-    ({'id'}, set(), {}, [])
+    Examples
+    --------
+
+        >>> _group_constraints("books", (_Constraint("pkey", "p", ("id",)),))
+        ({'id'}, set(), {}, [])
     """
     primary, uniques, references, checks = set(), set(), {}, []
     for constraint in constraints:
@@ -200,11 +218,14 @@ def _group_constraints(name, constraints):
 def _register_reference(references, table, constraint):
     """Assign a catalog reference to its source column.
 
-    >>> references = {}
-    >>> constraint = _Constraint("fk", "f", ("author_id",), Reference("authors", "id"))
-    >>> _register_reference(references, "books", constraint)
-    >>> references["author_id"].table
-    'authors'
+    Examples
+    --------
+
+        >>> references = {}
+        >>> constraint = _Constraint("fk", "f", ("author_id",), Reference("authors", "id"))
+        >>> _register_reference(references, "books", constraint)
+        >>> references["author_id"].table
+        'authors'
     """
     column, = constraint.fields
     if column in references:

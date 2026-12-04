@@ -9,8 +9,11 @@ from .connection import SQLiteConnection
 class SQLiteDriver:
     """Provide SQLite dialect and catalog operations.
 
-    >>> SQLiteDriver().column_type("datetime")
-    'TEXT'
+    Examples
+    --------
+
+        >>> SQLiteDriver().column_type("datetime")
+        'TEXT'
     """
 
     name = "sqlite"
@@ -27,18 +30,24 @@ class SQLiteDriver:
     def configured_target(self, root, target):
         """Resolve a file relative to the project root.
 
-        >>> from pathlib import Path
-        >>> driver.configured_target(Path("/project"), "books.db").as_posix()
-        '/project/books.db'
+        Examples
+        --------
+
+            >>> from pathlib import Path
+            >>> driver.configured_target(Path("/project"), "books.db").as_posix()
+            '/project/books.db'
         """
         return target if target == ":memory:" else root / target
 
     def bind(self, target, *, pool, journal_mode, synchronous, busy_timeout_ms):
         """Validate options and bind a target without loading aiosqlite.
 
-        >>> driver.bind(":memory:", pool=False, journal_mode=None,
-        ...             synchronous=None, busy_timeout_ms=200).settings
-        {'busy_timeout_ms': 200}
+        Examples
+        --------
+
+            >>> driver.bind(":memory:", pool=False, journal_mode=None,
+            ...             synchronous=None, busy_timeout_ms=200).settings
+            {'busy_timeout_ms': 200}
         """
         if type(pool) is not bool or pool:
             raise ValueError("pool must be a boolean and requires PostgreSQL when enabled")
@@ -52,25 +61,34 @@ class SQLiteDriver:
     def encode_datetime(self, value):
         """Encode a normalized datetime for a SQLite text column.
 
-        >>> from datetime import UTC, datetime
-        >>> driver.encode_datetime(datetime(2026, 1, 1, tzinfo=UTC))
-        '2026-01-01T00:00:00.000000+00:00'
+        Examples
+        --------
+
+            >>> from datetime import UTC, datetime
+            >>> driver.encode_datetime(datetime(2026, 1, 1, tzinfo=UTC))
+            '2026-01-01T00:00:00.000000+00:00'
         """
         return value.isoformat(timespec="microseconds")
 
     def column_type(self, kind):
         """Return the SQLite type for a schema field.
 
-        >>> driver.column_type("datetime")
-        'TEXT'
+        Examples
+        --------
+
+            >>> driver.column_type("datetime")
+            'TEXT'
         """
         return "TEXT" if kind == "datetime" else kind.upper()
 
     def preview_add_column(self, column):
         """Identify column constraints that require a table rebuild.
 
-        >>> from ...core.migrations.schema import Column
-        >>> assert driver.preview_add_column(Column("title", "text")) is None
+        Examples
+        --------
+
+            >>> from ...core.migrations.schema import Column
+            >>> assert driver.preview_add_column(Column("title", "text")) is None
         """
         if column.unique or column.primary:
             return "SQLite requires a table rebuild to add this column constraint"
@@ -79,50 +97,65 @@ class SQLiteDriver:
     def preview_change_column(self, table, old, new):
         """Defer column changes for table rebuild planning.
 
-        >>> from ...core.migrations.schema import Column
-        >>> driver.preview_change_column("books", Column("pages", "integer"), Column("pages", "real"))
-        ((), 'requires SQLite table rebuild planning')
+        Examples
+        --------
+
+            >>> from ...core.migrations.schema import Column
+            >>> driver.preview_change_column("books", Column("pages", "integer"), Column("pages", "real"))
+            ((), 'requires SQLite table rebuild planning')
         """
         return (), "requires SQLite table rebuild planning"
 
     def preview_drop_column(self, table, old):
         """Defer column drops for table rebuild planning.
 
-        >>> from ...core.migrations.schema import Column
-        >>> driver.preview_drop_column("books", Column("title", "text"))
-        ((), 'requires SQLite table rebuild planning')
+        Examples
+        --------
+
+            >>> from ...core.migrations.schema import Column
+            >>> driver.preview_drop_column("books", Column("title", "text"))
+            ((), 'requires SQLite table rebuild planning')
         """
         return (), "requires SQLite table rebuild planning"
 
     def preview_add_check(self, table, check):
         """Defer new CHECK constraints for table rebuild planning.
 
-        >>> driver.preview_add_check("books", "pages >= 0")
-        ((), 'SQLite requires a table rebuild to add a check')
+        Examples
+        --------
+
+            >>> driver.preview_add_check("books", "pages >= 0")
+            ((), 'SQLite requires a table rebuild to add a check')
         """
         return (), "SQLite requires a table rebuild to add a check"
 
     async def explain(self, database, sql, params):
         """Read a query plan using native bindings.
 
-        >>> from asyncio import run
-        >>> from ...core.database import Database
-        >>> bool(run(driver.explain(Database("sqlite", ":memory:"), "SELECT ?", (1,))))
-        True
+        Examples
+        --------
+
+            >>> from asyncio import run
+            >>> from ...core.database import Database
+            >>> bool(run(driver.explain(Database("sqlite", ":memory:"), "SELECT ?", (1,))))
+            True
         """
         return await database.execute(f"EXPLAIN QUERY PLAN {sql}", params, fetch=True)
 
     async def inspect_catalog(self, database):
         """Read inference facts from an existing database file.
 
-        >>> from asyncio import run
-        >>> from pathlib import Path
-        >>> from tempfile import TemporaryDirectory
-        >>> from ...core.database import Database
-        >>> with TemporaryDirectory() as directory:
-        ...     db = Database("sqlite", Path(directory) / "books.db")
-        ...     _ = run(db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY)"))
-        ...     assert run(driver.inspect_catalog(db))[0].name == "books"
+        Examples
+        --------
+
+            >>> from asyncio import run
+            >>> from pathlib import Path
+            >>> from tempfile import TemporaryDirectory
+            >>> from ...core.database import Database
+            >>> with TemporaryDirectory() as directory:
+            ...     db = Database("sqlite", Path(directory) / "books.db")
+            ...     _ = run(db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY)"))
+            ...     assert run(driver.inspect_catalog(db))[0].name == "books"
         """
         from .catalog import inspect_catalog
 
@@ -131,11 +164,14 @@ class SQLiteDriver:
     async def drift(self, database, schema):
         """Compare migrated schema with the live SQLite catalog.
 
-        >>> from asyncio import run
-        >>> from ...core.database import Database
-        >>> from ...core.migrations.schema import Schema
-        >>> run(driver.drift(Database("sqlite", ":memory:"), Schema()))
-        ()
+        Examples
+        --------
+
+            >>> from asyncio import run
+            >>> from ...core.database import Database
+            >>> from ...core.migrations.schema import Schema
+            >>> run(driver.drift(Database("sqlite", ":memory:"), Schema()))
+            ()
         """
         from .drift import sqlite_drift
 
@@ -144,10 +180,13 @@ class SQLiteDriver:
     async def foreign_keys(self, database, table, column):
         """Find the references for a single source column.
 
-        >>> from asyncio import run
-        >>> from ...core.database import Database
-        >>> run(driver.foreign_keys(Database("sqlite", ":memory:"), "books", "owner"))
-        []
+        Examples
+        --------
+
+            >>> from asyncio import run
+            >>> from ...core.database import Database
+            >>> run(driver.foreign_keys(Database("sqlite", ":memory:"), "books", "owner"))
+            []
         """
         return await database.execute(
             'SELECT "table", "to" FROM pragma_foreign_key_list(?) WHERE "from" = ?', (table, column), fetch=True,
@@ -156,22 +195,28 @@ class SQLiteDriver:
     async def lock_migrations(self, database):
         """The migration connection's BEGIN IMMEDIATE already holds the writer lock.
 
-        >>> from asyncio import run
-        >>> from ...core.database import Database
-        >>> async def probe():
-        ...     db = Database("sqlite", ":memory:")
-        ...     async with db.transaction(_migration=True):
-        ...         assert await driver.lock_migrations(db) is None
-        >>> run(probe())
+        Examples
+        --------
+
+            >>> from asyncio import run
+            >>> from ...core.database import Database
+            >>> async def probe():
+            ...     db = Database("sqlite", ":memory:")
+            ...     async with db.transaction(_migration=True):
+            ...         assert await driver.lock_migrations(db) is None
+            >>> run(probe())
         """
 
     async def history_exists(self, database):
         """Report whether a migration history table exists.
 
-        >>> from asyncio import run
-        >>> from ...core.database import Database
-        >>> run(driver.history_exists(Database("sqlite", ":memory:")))
-        False
+        Examples
+        --------
+
+            >>> from asyncio import run
+            >>> from ...core.database import Database
+            >>> run(driver.history_exists(Database("sqlite", ":memory:")))
+            False
         """
         from ...core.migrations.schema import HISTORY_TABLE
 
@@ -182,10 +227,13 @@ class SQLiteDriver:
     async def has_schema_objects(self, database):
         """Report whether the database contains user-created schema objects.
 
-        >>> from asyncio import run
-        >>> from ...core.database import Database
-        >>> run(driver.has_schema_objects(Database("sqlite", ":memory:")))
-        False
+        Examples
+        --------
+
+            >>> from asyncio import run
+            >>> from ...core.database import Database
+            >>> run(driver.has_schema_objects(Database("sqlite", ":memory:")))
+            False
         """
         return bool(await database.execute(
             "SELECT 1 FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' LIMIT 1", fetch=True,
@@ -195,17 +243,20 @@ class SQLiteDriver:
     async def migration_edits(self, database):
         """Apply schema edits and verify foreign keys before committing.
 
-        >>> from asyncio import run
-        >>> from ...core.database import Database
-        >>> from ...core.migrations.planning import _Edit
-        >>> from ...core.migrations.schema import Column, Table
-        >>> async def probe():
-        ...     db = Database("sqlite", ":memory:")
-        ...     async with db.transaction(_migration=True):
-        ...         async with driver.migration_edits(db) as apply:
-        ...             await apply(_Edit(None, Table("books", (Column("id", "integer", primary=True),))))
-        ...         assert await driver.has_schema_objects(db)
-        >>> run(probe())
+        Examples
+        --------
+
+            >>> from asyncio import run
+            >>> from ...core.database import Database
+            >>> from ...core.migrations.planning import _Edit
+            >>> from ...core.migrations.schema import Column, Table
+            >>> async def probe():
+            ...     db = Database("sqlite", ":memory:")
+            ...     async with db.transaction(_migration=True):
+            ...         async with driver.migration_edits(db) as apply:
+            ...             await apply(_Edit(None, Table("books", (Column("id", "integer", primary=True),))))
+            ...         assert await driver.has_schema_objects(db)
+            >>> run(probe())
         """
         from ...core.migrations.errors import MigrationError
         from .edits import apply_sqlite_edit

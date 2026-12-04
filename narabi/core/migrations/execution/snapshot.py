@@ -31,9 +31,12 @@ async def dump_snapshot(path, paths):
 def _read_snapshot(path):
     """Read the version and migration list of a snapshot.
 
-    >>> from types import SimpleNamespace
-    >>> _read_snapshot(SimpleNamespace(read_text=lambda **_: '{"version": 1, "migrations": []}'))[1]
-    []
+    Examples
+    --------
+
+        >>> from types import SimpleNamespace
+        >>> _read_snapshot(SimpleNamespace(read_text=lambda **_: '{"version": 1, "migrations": []}'))[1]
+        []
     """
     document = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(document, dict) or document.get("version") != 1:

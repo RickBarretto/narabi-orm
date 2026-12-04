@@ -7,10 +7,13 @@ from .errors import MigrationError
 def _validate_lookup_row(key, name, value):
     """Validate the persisted types for a single enum lookup row.
 
-    >>> _validate_lookup_row(-1, "READY", "ready")
-    Traceback (most recent call last):
-    ...
-    ValueError: Enum lookup IDs must be nonnegative 32-bit integers
+    Examples
+    --------
+
+        >>> _validate_lookup_row(-1, "READY", "ready")
+        Traceback (most recent call last):
+        ...
+        ValueError: Enum lookup IDs must be nonnegative 32-bit integers
     """
     if type(key) is not int or not 0 <= key < 2**31:
         raise ValueError("Enum lookup IDs must be nonnegative 32-bit integers")
@@ -40,8 +43,11 @@ def lookup_rows(mapping):
 def _temporary_rows(keys, names, values, *, integer):
     """Stage modified rows without dropping their unique constraints.
 
-    >>> list(_temporary_rows([1], {"__narabi_enum_1"}, {"0"}, integer=False))
-    [('__narabi_enum_1_', '1', 1)]
+    Examples
+    --------
+
+        >>> list(_temporary_rows([1], {"__narabi_enum_1"}, {"0"}, integer=False))
+        [('__narabi_enum_1_', '1', 1)]
     """
     candidate = -(2**31) if integer else 0
     for key in keys:
@@ -83,13 +89,16 @@ async def apply_lookup(database, before, after):
 async def _insert_lookup_rows(database, table, rows):
     """Bind each new lookup row in ID order.
 
-    >>> from asyncio import run
-    >>> from unittest.mock import AsyncMock
-    >>> from types import SimpleNamespace
-    >>> db = SimpleNamespace(placeholder="?", execute=AsyncMock())
-    >>> run(_insert_lookup_rows(db, '"statuses"', [(1, "READY", "ready")]))
-    >>> db.execute.await_args.args[1]
-    (1, 'READY', 'ready')
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from unittest.mock import AsyncMock
+        >>> from types import SimpleNamespace
+        >>> db = SimpleNamespace(placeholder="?", execute=AsyncMock())
+        >>> run(_insert_lookup_rows(db, '"statuses"', [(1, "READY", "ready")]))
+        >>> db.execute.await_args.args[1]
+        (1, 'READY', 'ready')
     """
     bind = database.placeholder
     sql = f"INSERT INTO {table} (id, name, value) VALUES ({bind}, {bind}, {bind})"

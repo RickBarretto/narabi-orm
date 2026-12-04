@@ -40,9 +40,12 @@ async def set_deleted(instance, deleted: bool, *, db=None) -> bool:
 def _deletion_values(model, deleted):
     """Build managed values for deletion or restoration.
 
-    >>> from types import SimpleNamespace
-    >>> _deletion_values(SimpleNamespace(_record_managed_fields=()), False)
-    {'deleted_at': None}
+    Examples
+    --------
+
+        >>> from types import SimpleNamespace
+        >>> _deletion_values(SimpleNamespace(_record_managed_fields=()), False)
+        {'deleted_at': None}
     """
     now = utc_now()
     values = {DELETED_AT: now if deleted else None}
@@ -54,9 +57,12 @@ def _deletion_values(model, deleted):
 async def _unchanged_delete(model, state, database, match, mode):
     """Check whether a versioned row already has the desired visibility.
 
-    >>> from asyncio import run
-    >>> run(_unchanged_delete(None, None, None, (None, ()), (None, False)))
-    False
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> run(_unchanged_delete(None, None, None, (None, ()), (None, False)))
+        False
     """
     condition, target = match
     version, deleted = mode
@@ -69,10 +75,13 @@ async def _unchanged_delete(model, state, database, match, mode):
 def _apply_delete_result(model, values, affected, version):
     """Apply a returned row version if a deletion affected a row.
 
-    >>> values = {}
-    >>> assert _apply_delete_result(object, values, [(3,)], "version")
-    >>> values[VERSION]
-    3
+    Examples
+    --------
+
+        >>> values = {}
+        >>> assert _apply_delete_result(object, values, [(3,)], "version")
+        >>> values[VERSION]
+        3
     """
     if not affected:
         if version is not None:
@@ -86,12 +95,15 @@ def _apply_delete_result(model, values, affected, version):
 async def _check_existing(model, database, condition, target):
     """Check that the versioned row still exists.
 
-    >>> from asyncio import run
-    >>> from types import SimpleNamespace
-    >>> from unittest.mock import AsyncMock
-    >>> database = SimpleNamespace(execute=AsyncMock(return_value=[(1,)]))
-    >>> run(_check_existing(SimpleNamespace(_record_table="books"), database, "id = ?", (1,))) is None
-    True
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from types import SimpleNamespace
+        >>> from unittest.mock import AsyncMock
+        >>> database = SimpleNamespace(execute=AsyncMock(return_value=[(1,)]))
+        >>> run(_check_existing(SimpleNamespace(_record_table="books"), database, "id = ?", (1,))) is None
+        True
     """
     rows = await database.execute(
         f"SELECT 1 FROM {model._record_table} WHERE {condition}", target, fetch=True,
@@ -103,13 +115,16 @@ async def _check_existing(model, database, condition, target):
 async def _write_deleted(model, database, values, match, mode):
     """Update only rows whose visibility differs from the requested state.
 
-    >>> from asyncio import run
-    >>> from types import SimpleNamespace
-    >>> from unittest.mock import AsyncMock
-    >>> database = SimpleNamespace(placeholder="?", backend="sqlite", execute=AsyncMock(return_value=[]))
-    >>> model = SimpleNamespace(_record_columns={DELETED_AT: DELETED_AT}, _record_table="books")
-    >>> assert run(_write_deleted(model, database, {DELETED_AT: None}, ("id = ?", (1,)), (None, False))) == []
-    >>> assert "IS NOT NULL" in database.execute.await_args.args[0]
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from types import SimpleNamespace
+        >>> from unittest.mock import AsyncMock
+        >>> database = SimpleNamespace(placeholder="?", backend="sqlite", execute=AsyncMock(return_value=[]))
+        >>> model = SimpleNamespace(_record_columns={DELETED_AT: DELETED_AT}, _record_table="books")
+        >>> assert run(_write_deleted(model, database, {DELETED_AT: None}, ("id = ?", (1,)), (None, False))) == []
+        >>> assert "IS NOT NULL" in database.execute.await_args.args[0]
     """
     condition, target = match
     version, deleted = mode
@@ -133,20 +148,8 @@ async def _write_deleted(model, database, values, match, mode):
 def _schedule_restore(instance, database, state, values):
     """Restore prior field values and snapshot if the transaction rolls back.
 
-    >>> from types import SimpleNamespace
-    >>> from unittest.mock import Mock
-    >>> from .state import PersistenceState
-    >>> instance = SimpleNamespace(deleted_at=None)
-    >>> database = SimpleNamespace(_on_rollback=Mock())
-    >>> state = PersistenceState(database, 1, {DELETED_AT: None})
-    >>> _schedule_restore(instance, database, state, {DELETED_AT: "deleted"})
-    >>> instance._record_state.original[DELETED_AT]
-    'deleted'
-    """
-    previous = {name: getattr(instance, name) for name in values}
-
-    def restore():
-        """Reinstate the values that preceded the deletion update.
+    Examples
+    --------
 
         >>> from types import SimpleNamespace
         >>> from unittest.mock import Mock
@@ -155,8 +158,26 @@ def _schedule_restore(instance, database, state, values):
         >>> database = SimpleNamespace(_on_rollback=Mock())
         >>> state = PersistenceState(database, 1, {DELETED_AT: None})
         >>> _schedule_restore(instance, database, state, {DELETED_AT: "deleted"})
-        >>> database._on_rollback.call_args.args[0]()
-        >>> assert instance.deleted_at is None and instance._record_state is state
+        >>> instance._record_state.original[DELETED_AT]
+        'deleted'
+    """
+    previous = {name: getattr(instance, name) for name in values}
+
+    def restore():
+        """Reinstate the values that preceded the deletion update.
+
+        Examples
+        --------
+
+            >>> from types import SimpleNamespace
+            >>> from unittest.mock import Mock
+            >>> from .state import PersistenceState
+            >>> instance = SimpleNamespace(deleted_at=None)
+            >>> database = SimpleNamespace(_on_rollback=Mock())
+            >>> state = PersistenceState(database, 1, {DELETED_AT: None})
+            >>> _schedule_restore(instance, database, state, {DELETED_AT: "deleted"})
+            >>> database._on_rollback.call_args.args[0]()
+            >>> assert instance.deleted_at is None and instance._record_state is state
         """
         assign_fields(instance, previous)
         instance._record_state = state

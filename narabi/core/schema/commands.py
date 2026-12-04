@@ -38,17 +38,20 @@ def schema(path: Path | None = None, *, dialect: str | None = None, from_models:
 def _model_schema(project):
     """Build a schema from configured table models and their migration history.
 
-    >>> from narabi import Primary, table
-    >>> @table
-    ... class Note:
-    ...     id: Primary[int]
+    Examples
+    --------
 
-    >>> from unittest.mock import patch
-    >>> project = Project(Path("."), {})
-    >>> with patch.object(Project, "models", return_value=(Note,)):
-    ...     declared = _model_schema(project)
-    >>> declared.tables[0].columns[0].name
-    'id'
+        >>> from narabi import Primary, table
+        >>> @table
+        ... class Note:
+        ...     id: Primary[int]
+
+        >>> from unittest.mock import patch
+        >>> project = Project(Path("."), {})
+        >>> with patch.object(Project, "models", return_value=(Note,)):
+        ...     declared = _model_schema(project)
+        >>> declared.tables[0].columns[0].name
+        'id'
     """
     models = tuple(model for model in project.models() if "_record_key" in vars(model))
     if not models:
@@ -133,13 +136,16 @@ def infer(
 def _write_inferred_models(output, source, database, *, force):
     """Write inferred models while protecting the inspected database files.
 
-    >>> from tempfile import TemporaryDirectory
-    >>> from unittest.mock import patch
-    >>> with TemporaryDirectory() as directory:
-    ...     output = Path(directory, "adopted.py")
-    ...     database = Project(Path(directory), {}).database()
-    ...     _write_inferred_models(output, "class Note: pass", database, force=False)
-    ...     assert output.read_text() == "class Note: pass"
+    Examples
+    --------
+
+        >>> from tempfile import TemporaryDirectory
+        >>> from unittest.mock import patch
+        >>> with TemporaryDirectory() as directory:
+        ...     output = Path(directory, "adopted.py")
+        ...     database = Project(Path(directory), {}).database()
+        ...     _write_inferred_models(output, "class Note: pass", database, force=False)
+        ...     assert output.read_text() == "class Note: pass"
     """
     from tempfile import NamedTemporaryFile
 

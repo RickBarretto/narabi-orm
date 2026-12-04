@@ -25,11 +25,14 @@ def _sqlite_kind(declared):
 async def _sqlite_indexes(read, indexes):
     """Report single-column uniqueness and indexes that remain database-only.
 
-    >>> from asyncio import run
-    >>> from unittest.mock import AsyncMock
-    >>> read = AsyncMock(return_value=[("title", "BINARY")])
-    >>> run(_sqlite_indexes(read, [("unique_title", True, "u", False)]))
-    ({'title'}, [])
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from unittest.mock import AsyncMock
+        >>> read = AsyncMock(return_value=[("title", "BINARY")])
+        >>> run(_sqlite_indexes(read, [("unique_title", True, "u", False)]))
+        ({'title'}, [])
     """
     unique = set()
     notes = []
@@ -64,12 +67,15 @@ async def _sqlite_catalog(read):
 async def _catalog_table(read, name, without_rowid, sql):
     """Inspect the columns and constraints of an ordinary SQLite table.
 
-    >>> from asyncio import run
-    >>> from unittest.mock import AsyncMock
-    >>> read = AsyncMock(side_effect=[[("id", "INTEGER", False, None, 1, 0)], [], []])
-    >>> table = run(_catalog_table(read, "items", False, "CREATE TABLE items (id INTEGER PRIMARY KEY)"))
-    >>> table.name, table.columns[0].automatic
-    ('items', True)
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from unittest.mock import AsyncMock
+        >>> read = AsyncMock(side_effect=[[("id", "INTEGER", False, None, 1, 0)], [], []])
+        >>> table = run(_catalog_table(read, "items", False, "CREATE TABLE items (id INTEGER PRIMARY KEY)"))
+        >>> table.name, table.columns[0].automatic
+        ('items', True)
     """
     fields = await read(
         'SELECT name, type, "notnull", dflt_value, pk, hidden FROM pragma_table_xinfo(?) ORDER BY cid',
@@ -102,12 +108,15 @@ async def _catalog_table(read, name, without_rowid, sql):
 async def inspect_catalog(database):
     """Read an existing SQLite file through a read-only connection.
 
-    >>> from asyncio import run
-    >>> from narabi import Database
-    >>> run(inspect_catalog(Database("sqlite", ":memory:")))
-    Traceback (most recent call last):
-    ...
-    ValueError: Schema inference requires an existing SQLite database file
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from narabi import Database
+        >>> run(inspect_catalog(Database("sqlite", ":memory:")))
+        Traceback (most recent call last):
+        ...
+        ValueError: Schema inference requires an existing SQLite database file
     """
     """Inspect one read-only SQLite snapshot without applying application settings."""
     path = Path(database.database)

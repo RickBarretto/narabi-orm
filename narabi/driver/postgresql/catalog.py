@@ -122,8 +122,11 @@ _POSTGRES_KINDS = {
 def _postgres_constraints(constraints):
     """Read primary keys, single-column uniqueness, and supported foreign keys.
 
-    >>> _postgres_constraints([("books_pkey", "p", ["id"], True, None, [])])
-    (('id',), set(), [], [])
+    Examples
+    --------
+
+        >>> _postgres_constraints([("books_pkey", "p", ["id"], True, None, [])])
+        (('id',), set(), [], [])
     """
     primary = ()
     unique = set()
@@ -161,12 +164,15 @@ async def _postgres_catalog(db):
 async def _catalog_table(read, name):
     """Collect the columns, constraints, and index notes for one table.
 
-    >>> from asyncio import run
-    >>> from unittest.mock import AsyncMock
-    >>> read = AsyncMock(side_effect=[[], [("title", "text", False, "", None, "")], []])
-    >>> table = run(_catalog_table(read, "books"))
-    >>> table.columns[0].name
-    'title'
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from unittest.mock import AsyncMock
+        >>> read = AsyncMock(side_effect=[[], [("title", "text", False, "", None, "")], []])
+        >>> table = run(_catalog_table(read, "books"))
+        >>> table.columns[0].name
+        'title'
     """
     primary, unique, references, notes = _postgres_constraints(await read(_CONSTRAINTS, (name,)))
 
@@ -195,13 +201,16 @@ async def _catalog_table(read, name):
 async def inspect_catalog(database):
     """Read the catalog in one read-only snapshot.
 
-    >>> from asyncio import run
-    >>> from unittest.mock import AsyncMock, MagicMock
-    >>> database = MagicMock(execute=AsyncMock(side_effect=[None, []]))
-    >>> run(inspect_catalog(database))
-    []
-    >>> database.execute.await_args_list[0].args[0]
-    'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from unittest.mock import AsyncMock, MagicMock
+        >>> database = MagicMock(execute=AsyncMock(side_effect=[None, []]))
+        >>> run(inspect_catalog(database))
+        []
+        >>> database.execute.await_args_list[0].args[0]
+        'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY'
     """
     async with database.transaction():
         await database.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")

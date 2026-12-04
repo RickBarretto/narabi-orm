@@ -26,21 +26,27 @@ from .values import table_columns
 def record(model=None, *, table=None):
     """Construct a data record, with compatibility for existing primary-key models.
 
-    >>> @record
-    ... class Label:
-    ...     name: str
-    >>> Label(name="Earthsea").name
-    'Earthsea'
+    Examples
+    --------
+
+        >>> @record
+        ... class Label:
+        ...     name: str
+        >>> Label(name="Earthsea").name
+        'Earthsea'
     """
 
     def decorate(cls):
         """Choose the declared model behavior using its class and field metadata.
 
-        >>> @record
-        ... class Book:
-        ...     id: Primary[int]
-        >>> Book._record_key
-        'id'
+        Examples
+        --------
+
+            >>> @record
+            ... class Book:
+            ...     id: Primary[int]
+            >>> Book._record_key
+            'id'
         """
         metadata = model_fields(cls)
         if table is not None or any((Primary,) in field.markers for field in metadata.values()):
@@ -62,9 +68,12 @@ def record(model=None, *, table=None):
 class _Table:
     """Carry the options configured by the table decorator.
 
-    >>> options = _Table()
-    >>> options._timestamps, options.soft_delete._soft_delete
-    (False, True)
+    Examples
+    --------
+
+        >>> options = _Table()
+        >>> options._timestamps, options.soft_delete._soft_delete
+        (False, True)
     """
     _timestamps: bool = False
     _soft_delete: bool = False
@@ -73,13 +82,16 @@ class _Table:
     def timestamps(self):
         """Enable managed creation and update timestamps.
 
-        >>> from narabi import Primary, table
-        >>> @table.timestamps
-        ... class Book:
-        ...     id: Primary[int]
-        ...     name: str
-        >>> Book(id=1, name="Earthsea").created_at is None
-        True
+        Examples
+        --------
+
+            >>> from narabi import Primary, table
+            >>> @table.timestamps
+            ... class Book:
+            ...     id: Primary[int]
+            ...     name: str
+            >>> Book(id=1, name="Earthsea").created_at is None
+            True
         """
         return attrs.evolve(self, timestamps=True)
 
@@ -87,26 +99,32 @@ class _Table:
     def soft_delete(self):
         """Enable logical deletion and restoration.
 
-        >>> from narabi import Primary, table
-        >>> @table.soft_delete
-        ... class Book:
-        ...     id: Primary[int]
-        ...     name: str
-        >>> Book(id=1, name="Earthsea").deleted_at is None
-        True
+        Examples
+        --------
+
+            >>> from narabi import Primary, table
+            >>> @table.soft_delete
+            ... class Book:
+            ...     id: Primary[int]
+            ...     name: str
+            >>> Book(id=1, name="Earthsea").deleted_at is None
+            True
         """
         return attrs.evolve(self, soft_delete=True)
 
     def __call__(self, model=None, **options):
         """Declare a persistent model.
 
-        >>> from narabi import Primary, table
-        >>> @table(name="catalogue")
-        ... class Book:
-        ...     id: Primary[int]
-        ...     name: str
-        >>> Book._record_table_name
-        'catalogue'
+        Examples
+        --------
+
+            >>> from narabi import Primary, table
+            >>> @table(name="catalogue")
+            ... class Book:
+            ...     id: Primary[int]
+            ...     name: str
+            >>> Book._record_table_name
+            'catalogue'
         """
         allowed = {"name", "timestamps", "soft_delete", "columns", "optimistic_lock"}
         unknown = options.keys() - allowed
@@ -121,12 +139,15 @@ class _Table:
         def decorate(cls):
             """Choose the declared model behavior using its class and field metadata.
 
-            >>> @table
-            ... class Status(Enum):
-            ...     OPEN = "open"
-            >>> Status.OPEN.value
-            'open'
-            >>> assert hasattr(Status, "_record_enum")
+            Examples
+            --------
+
+                >>> @table
+                ... class Status(Enum):
+                ...     OPEN = "open"
+                >>> Status.OPEN.value
+                'open'
+                >>> assert hasattr(Status, "_record_enum")
             """
             if issubclass(cls, Enum):
                 return declare_enum(cls, name or table_name(cls.__name__))
@@ -145,8 +166,11 @@ table = _Table()
 class _PersistentOptions:
     """Collect options for a persistent model.
 
-    >>> _PersistentOptions().soft_delete
-    False
+    Examples
+    --------
+
+        >>> _PersistentOptions().soft_delete
+        False
     """
     timestamps: bool = False
     soft_delete: bool = False
@@ -157,11 +181,14 @@ class _PersistentOptions:
 def _persistent(cls, name, metadata, options=None):
     """Prepare a table model and attach its public record operations.
 
-    >>> class Book:
-    ...     id: Primary[int]
-    >>> Book = _persistent(Book, "catalogue", model_fields(Book))
-    >>> Book(id=1).persisted, Book._record_table_name
-    (False, 'catalogue')
+    Examples
+    --------
+
+        >>> class Book:
+        ...     id: Primary[int]
+        >>> Book = _persistent(Book, "catalogue", model_fields(Book))
+        >>> Book(id=1).persisted, Book._record_table_name
+        (False, 'catalogue')
     """
     options = options or _PersistentOptions()
     timestamps = options.timestamps or "created_at" in getattr(cls, "_record_managed_fields", ())
@@ -198,11 +225,14 @@ def _persistent(cls, name, metadata, options=None):
 def _primary_key(cls, metadata):
     """Find the single field designated as the primary key.
 
-    >>> class Book:
-    ...     id: Primary[int]
-    ...     name: str
-    >>> _primary_key(Book, model_fields(Book))
-    'id'
+    Examples
+    --------
+
+        >>> class Book:
+        ...     id: Primary[int]
+        ...     name: str
+        >>> _primary_key(Book, model_fields(Book))
+        'id'
     """
     keys = [name for name, field in metadata.items() if (Primary,) in field.markers]
     if len(keys) != 1:
@@ -213,12 +243,15 @@ def _primary_key(cls, metadata):
 def _configure_increment(cls, key):
     """Allow a generated key to be omitted during construction.
 
-    >>> class Book:
-    ...     id: Primary[int] = Increment()
-    >>> _configure_increment(Book, "id")
-    'id'
-    >>> attrs.define(Book)().id is None
-    True
+    Examples
+    --------
+
+        >>> class Book:
+        ...     id: Primary[int] = Increment()
+        >>> _configure_increment(Book, "id")
+        'id'
+        >>> attrs.define(Book)().id is None
+        True
     """
     if isinstance(getattr(cls, key, None), Increment):
         setattr(cls, key, attrs.field(default=None, kw_only=True, alias=key))
@@ -229,13 +262,16 @@ def _configure_increment(cls, key):
 def _configure_storage(cls, name, metadata, key, column_overrides):
     """Resolve physical columns and install field descriptors.
 
-    >>> from narabi import Primary, table
-    >>> @table(columns={"name": "title"})
-    ... class Book:
-    ...     id: Primary[int]
-    ...     name: str
-    >>> Book._record_columns["name"]
-    'title'
+    Examples
+    --------
+
+        >>> from narabi import Primary, table
+        >>> @table(columns={"name": "title"})
+        ... class Book:
+        ...     id: Primary[int]
+        ...     name: str
+        >>> Book._record_columns["name"]
+        'title'
     """
     names = cls._record_fields
     references = {

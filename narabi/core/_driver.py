@@ -25,8 +25,11 @@ class BoundConnection(Protocol):
     The driver acquires and releases connections. Core owns the transaction,
     including savepoints, cancellation, and when to commit or roll back.
 
-    >>> from narabi import Database
-    >>> assert Database("sqlite", ":memory:")._connection.allows_write_lock
+    Examples
+    --------
+
+        >>> from narabi import Database
+        >>> assert Database("sqlite", ":memory:")._connection.allows_write_lock
     """
 
     allows_write_lock: bool
@@ -52,9 +55,12 @@ class Driver(Protocol):
     Live operations run through the configured Database. Core opens the
     migration transaction before requesting a lock or applying edits.
 
-    >>> driver = resolve_driver("sqlite")
-    >>> driver.placeholder, driver.column_type("datetime")
-    ('?', 'TEXT')
+    Examples
+    --------
+
+        >>> driver = resolve_driver("sqlite")
+        >>> driver.placeholder, driver.column_type("datetime")
+        ('?', 'TEXT')
     """
 
     allows_pool: bool
@@ -94,8 +100,11 @@ class Driver(Protocol):
 def resolve_driver(name: str, *, kind: str = "backend") -> Driver:
     """Select a bundled driver without importing its optional database package.
 
-    >>> resolve_driver("postgresql").label
-    'PostgreSQL'
+    Examples
+    --------
+
+        >>> resolve_driver("postgresql").label
+        'PostgreSQL'
     """
     match name:
         case "sqlite":

@@ -119,10 +119,13 @@ class HasMany:
 def _through_link(through, via, source, target):
     """Validate the link model before building a through collection.
 
-    >>> _through_link(object, None, "left", "right")
-    Traceback (most recent call last):
-    ...
-    TypeError: through must be a persistent model
+    Examples
+    --------
+
+        >>> _through_link(object, None, "left", "right")
+        Traceback (most recent call last):
+        ...
+        TypeError: through must be a persistent model
     """
     if not isinstance(through, type) or "_record_key" not in vars(through):
         raise TypeError("through must be a persistent model")
@@ -148,13 +151,16 @@ def has_many(method=None, *, via=None, through=None, source=None, target=None):
 def _belongs_to_target(method, owner):
     """Read the model class from a single-record relationship annotation.
 
-    >>> from narabi import Primary, table
-    >>> @table
-    ... class Team:
-    ...     id: Primary[int]
-    >>> def team(member) -> Team: ...
-    >>> _belongs_to_target(team, Team) is Team
-    True
+    Examples
+    --------
+
+        >>> from narabi import Primary, table
+        >>> @table
+        ... class Team:
+        ...     id: Primary[int]
+        >>> def team(member) -> Team: ...
+        >>> _belongs_to_target(team, Team) is Team
+        True
     """
     hint = get_type_hints(method, localns=model_namespace(owner))["return"]
     targets = [target for target in get_args(hint) if target is not type(None)]
@@ -167,9 +173,12 @@ def _belongs_to_target(method, owner):
 async def _fetch_parent(instance, db, relationship, name, edge):
     """Read an optional parent through a cached or database result.
 
-    >>> from asyncio import run
-    >>> from types import SimpleNamespace
-    >>> assert run(_fetch_parent(SimpleNamespace(team=None), None, None, "team", (None, "team"))) is None
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from types import SimpleNamespace
+        >>> assert run(_fetch_parent(SimpleNamespace(team=None), None, None, "team", (None, "team"))) is None
     """
     target, field = edge
     value = field_value(instance, field)

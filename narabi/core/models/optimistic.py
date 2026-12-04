@@ -31,14 +31,17 @@ def write_target(model, state, database):
 def configure_version(cls, metadata, enabled):
     """Install the managed version field when optimistic locking is enabled.
 
-    >>> class Book:
-    ...     pass
-    >>> metadata = {}
-    >>> configure_version(Book, metadata, enabled=True)
-    ('version',)
-    >>> assert metadata["version"].nullable
-    >>> attrs.define(Book)().version is None
-    True
+    Examples
+    --------
+
+        >>> class Book:
+        ...     pass
+        >>> metadata = {}
+        >>> configure_version(Book, metadata, enabled=True)
+        ('version',)
+        >>> assert metadata["version"].nullable
+        >>> attrs.define(Book)().version is None
+        True
     """
     inherited = getattr(cls, "_record_optimistic_lock", False)
     if not (enabled or inherited):

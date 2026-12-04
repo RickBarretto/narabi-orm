@@ -38,8 +38,11 @@ def _reference_sql(table, field, on_delete=None):
 def _field_options(field, kind):
     """Validate column flags and return the primary, generated, and nullable choices.
 
-    >>> _field_options({"primary": True, "auto_increment": True}, "integer")
-    (True, True, False)
+    Examples
+    --------
+
+        >>> _field_options({"primary": True, "auto_increment": True}, "integer")
+        (True, True, False)
     """
     for option in ("primary", "auto_increment", "nullable", "unique"):
         if option in field and type(field[option]) is not bool:
@@ -57,8 +60,11 @@ def _field_options(field, kind):
 def _default_sql(default, kind, expected):
     """Render a finite literal whose Python type matches the column.
 
-    >>> _default_sql(3.5, "real", float)
-    '3.5'
+    Examples
+    --------
+
+        >>> _default_sql(3.5, "real", float)
+        '3.5'
     """
     allowed = (int, float) if expected is float else (expected,)
     if type(default) not in allowed:
@@ -89,8 +95,11 @@ def _field_sql(field, driver: Driver):
 def _field_constraints(field, kind, expected):
     """Render constraints that follow a field's storage definition.
 
-    >>> _field_constraints({"default": 0}, "integer", int)
-    ['DEFAULT', '0']
+    Examples
+    --------
+
+        >>> _field_constraints({"default": 0}, "integer", int)
+        ['DEFAULT', '0']
     """
     parts = []
     if field.get("unique", False):
@@ -127,9 +136,12 @@ def schema_statements(schema, dialect):
 def _schema_catalog(schema):
     """Index tables and columns by name before validating references.
 
-    >>> _, fields = _schema_catalog({"tables": [{"name": "books", "fields": [{"name": "id", "type": "integer"}]}]})
-    >>> list(fields["books"])
-    ['id']
+    Examples
+    --------
+
+        >>> _, fields = _schema_catalog({"tables": [{"name": "books", "fields": [{"name": "id", "type": "integer"}]}]})
+        >>> list(fields["books"])
+        ['id']
     """
     tables = {}
     fields = {}
@@ -151,11 +163,14 @@ def _schema_catalog(schema):
 def _order_reference(fields, order, name, field, reference):
     """Validate a foreign key and order the target before its use.
 
-    >>> fields = {"books": {"id": {"type": "integer", "primary": True}}}
-    >>> order = TopologicalSorter()
-    >>> _order_reference(fields, order, "copies", {"type": "integer"}, {"table": "books", "field": "id"})
-    >>> list(order.static_order())
-    ['books', 'copies']
+    Examples
+    --------
+
+        >>> fields = {"books": {"id": {"type": "integer", "primary": True}}}
+        >>> order = TopologicalSorter()
+        >>> _order_reference(fields, order, "copies", {"type": "integer"}, {"table": "books", "field": "id"})
+        >>> list(order.static_order())
+        ['books', 'copies']
     """
     target_table = reference["table"]
     target = fields[target_table][reference["field"]]
@@ -170,10 +185,13 @@ def _order_reference(fields, order, name, field, reference):
 def _ordered_fields(fields, driver: Driver):
     """Compile fields and build the table order implied by foreign keys.
 
-    >>> fields = {"books": {"id": {"name": "id", "type": "integer"}}}
-    >>> _, order = _ordered_fields(fields, resolve_driver("sqlite"))
-    >>> list(order.static_order())
-    ['books']
+    Examples
+    --------
+
+        >>> fields = {"books": {"id": {"name": "id", "type": "integer"}}}
+        >>> _, order = _ordered_fields(fields, resolve_driver("sqlite"))
+        >>> list(order.static_order())
+        ['books']
     """
     definitions = {}
     order = TopologicalSorter()
@@ -194,8 +212,11 @@ def _ordered_fields(fields, driver: Driver):
 def _check_sql(name, checks):
     """Render valid check expressions in declaration order.
 
-    >>> list(_check_sql("books", ["quantity > 0"]))
-    ['CHECK (quantity > 0)']
+    Examples
+    --------
+
+        >>> list(_check_sql("books", ["quantity > 0"]))
+        ['CHECK (quantity > 0)']
     """
     if not isinstance(checks, (list, tuple)):
         raise ValueError(f"{name}: checks must be a sequence of SQL expressions")
@@ -208,8 +229,11 @@ def _check_sql(name, checks):
 def _emit_schema(tables, fields, definitions, order):
     """Render tables, initial lookup rows and indexes in dependency order.
 
-    >>> _emit_schema({}, {}, {}, TopologicalSorter())
-    ()
+    Examples
+    --------
+
+        >>> _emit_schema({}, {}, {}, TopologicalSorter())
+        ()
     """
     statements = []
     for name in order.static_order():
@@ -225,8 +249,11 @@ def _emit_schema(tables, fields, definitions, order):
 def _index_statements(name, indexes, fields):
     """Render indexes over existing fields.
 
-    >>> list(_index_statements("books", [{"fields": ["title"]}], {"title"}))
-    ['CREATE INDEX "books_idx_1" ON "books" ("title");']
+    Examples
+    --------
+
+        >>> list(_index_statements("books", [{"fields": ["title"]}], {"title"}))
+        ['CREATE INDEX "books_idx_1" ON "books" ("title");']
     """
     for number, index in enumerate(indexes, 1):
         keys = index["fields"]

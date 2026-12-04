@@ -34,12 +34,15 @@ class Upsert:
 def _upsert_fields(model, value, label):
     """Validate logical field names for a bulk conflict or update clause.
 
-    >>> from narabi import Primary, table
-    >>> @table
-    ... class Book:
-    ...     id: Primary[int]
-    >>> _upsert_fields(Book, "id", "conflict")
-    ('id',)
+    Examples
+    --------
+
+        >>> from narabi import Primary, table
+        >>> @table
+        ... class Book:
+        ...     id: Primary[int]
+        >>> _upsert_fields(Book, "id", "conflict")
+        ('id',)
     """
     try:
         names = (value,) if isinstance(value, str) else tuple(value)
@@ -77,12 +80,15 @@ def upsert_columns(model, conflict, update):
 def _bulk_insert_sql(model, upsert):
     """Build the insert prefix and optional SQL conflict clause.
 
-    >>> from narabi import Primary, table
-    >>> @table(name="books")
-    ... class Book:
-    ...     id: Primary[int]
-    >>> _bulk_insert_sql(Book, None)
-    ('INSERT INTO "books"', '')
+    Examples
+    --------
+
+        >>> from narabi import Primary, table
+        >>> @table(name="books")
+        ... class Book:
+        ...     id: Primary[int]
+        >>> _bulk_insert_sql(Book, None)
+        ('INSERT INTO "books"', '')
     """
     columns = model._record_columns
     suffix = ""
@@ -101,16 +107,19 @@ def _bulk_insert_sql(model, upsert):
 async def _bind_bulk_row(model, row, validate, database, now):
     """Validate one mapping and convert its fields to database values.
 
-    >>> from asyncio import run
-    >>> from narabi import Database, Primary, table
-    >>> @table
-    ... class Book:
-    ...     id: Primary[int]
-    >>> async def validate(book):
-    ...     return {"id": book.id}
-    >>> db = Database("sqlite", ":memory:")
-    >>> run(_bind_bulk_row(Book, {"id": 1}, validate, db, None))
-    {'id': 1}
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from narabi import Database, Primary, table
+        >>> @table
+        ... class Book:
+        ...     id: Primary[int]
+        >>> async def validate(book):
+        ...     return {"id": book.id}
+        >>> db = Database("sqlite", ":memory:")
+        >>> run(_bind_bulk_row(Book, {"id": 1}, validate, db, None))
+        {'id': 1}
     """
     automatic = model._record_automatic_key
     managed = model._record_managed_fields
@@ -129,11 +138,14 @@ async def _bind_bulk_row(model, row, validate, database, now):
 def _register_conflict_key(upsert, bound, seen):
     """Track complete input conflict keys and reject duplicates.
 
-    >>> seen = set()
-    >>> upsert = Upsert(("id",), ("name",))
-    >>> _register_conflict_key(upsert, {"id": 1}, seen)
-    >>> seen
-    {(1,)}
+    Examples
+    --------
+
+        >>> seen = set()
+        >>> upsert = Upsert(("id",), ("name",))
+        >>> _register_conflict_key(upsert, {"id": 1}, seen)
+        >>> seen
+        {(1,)}
     """
     if all(path in bound for path in upsert.conflict):
         key = tuple(bound[path] for path in upsert.conflict)
@@ -145,12 +157,15 @@ def _register_conflict_key(upsert, bound, seen):
 async def _flush_bulk_rows(database, columns, sql, shape, batch):
     """Write one batch of rows with the same physical columns.
 
-    >>> from asyncio import run
-    >>> from types import SimpleNamespace
-    >>> async def execute(sql):
-    ...     return sql
-    >>> run(_flush_bulk_rows(SimpleNamespace(execute=execute), {}, ("INSERT INTO items", ""), (), [()]))
-    'INSERT INTO items DEFAULT VALUES'
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from types import SimpleNamespace
+        >>> async def execute(sql):
+        ...     return sql
+        >>> run(_flush_bulk_rows(SimpleNamespace(execute=execute), {}, ("INSERT INTO items", ""), (), [()]))
+        'INSERT INTO items DEFAULT VALUES'
     """
     insert_into, suffix = sql
     if not shape:
@@ -167,14 +182,17 @@ async def _flush_bulk_rows(database, columns, sql, shape, batch):
 async def _bulk_batches(rows, parameter_limit):
     """Group consecutive rows by column shape and the driver's parameter limit.
 
-    >>> from asyncio import run
-    >>> async def rows():
-    ...     for row in ({"id": 1}, {"id": 2}, {"name": "Ada"}):
-    ...         yield row
-    >>> async def batches():
-    ...     return [batch async for batch in _bulk_batches(rows(), 2)]
-    >>> run(batches())
-    [(('id',), [(1,), (2,)]), (('name',), [('Ada',)])]
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> async def rows():
+        ...     for row in ({"id": 1}, {"id": 2}, {"name": "Ada"}):
+        ...         yield row
+        >>> async def batches():
+        ...     return [batch async for batch in _bulk_batches(rows(), 2)]
+        >>> run(batches())
+        [(('id',), [(1,), (2,)]), (('name',), [('Ada',)])]
     """
     shape = ()
     batch = []
@@ -193,13 +211,16 @@ async def _bulk_batches(rows, parameter_limit):
 async def _bind_bulk_rows(rows, bind, upsert):
     """Bind streaming rows and reject repeated upsert conflict keys.
 
-    >>> from asyncio import run
-    >>> async def bind(row):
-    ...     return {"id": row}
-    >>> async def bound():
-    ...     return [row async for row in _bind_bulk_rows([1], bind, None)]
-    >>> run(bound())
-    [{'id': 1}]
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> async def bind(row):
+        ...     return {"id": row}
+        >>> async def bound():
+        ...     return [row async for row in _bind_bulk_rows([1], bind, None)]
+        >>> run(bound())
+        [{'id': 1}]
     """
     seen = set()
     for row in rows:

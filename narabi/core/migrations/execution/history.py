@@ -76,21 +76,24 @@ def _load(sources):
 async def _replay(paths):
     r"""Reconstruct the schema from the configured migration sources.
 
-    >>> from asyncio import run
-    >>> from tempfile import TemporaryDirectory
-    >>> with TemporaryDirectory() as directory:
-    ...     migrations = Path(directory, "migrations")
-    ...     migrations.mkdir()
-    ...     path = migrations / "000001_initial.py"
-    ...     _ = path.write_text(
-    ...         "from narabi import Primary\n"
-    ...         "from narabi.migrations import migrate\n"
-    ...         "@migrate\n"
-    ...         "async def initial(query):\n"
-    ...         "    async with query.create('notes') as notes:\n"
-    ...         "        notes.add('id', Primary[int])\n"
-    ...     )
-    ...     assert run(_replay((path,))).table("notes").name == "notes"
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from tempfile import TemporaryDirectory
+        >>> with TemporaryDirectory() as directory:
+        ...     migrations = Path(directory, "migrations")
+        ...     migrations.mkdir()
+        ...     path = migrations / "000001_initial.py"
+        ...     _ = path.write_text(
+        ...         "from narabi import Primary\n"
+        ...         "from narabi.migrations import migrate\n"
+        ...         "@migrate\n"
+        ...         "async def initial(query):\n"
+        ...         "    async with query.create('notes') as notes:\n"
+        ...         "        notes.add('id', Primary[int])\n"
+        ...     )
+        ...     assert run(_replay((path,))).table("notes").name == "notes"
     """
     with _load(_sources(paths)) as modules:
         return await replay(*modules)
@@ -121,11 +124,14 @@ def _verify(history, sources):
 def _verify_source(entry, source):
     """Require an applied migration to match its configured source.
 
-    >>> from types import SimpleNamespace
-    >>> _verify_source(SimpleNamespace(name="first"), SimpleNamespace(name="second"))
-    Traceback (most recent call last):
-    ...
-    narabi.core.migrations.errors.MigrationError: Migration history is out of order at 'first'
+    Examples
+    --------
+
+        >>> from types import SimpleNamespace
+        >>> _verify_source(SimpleNamespace(name="first"), SimpleNamespace(name="second"))
+        Traceback (most recent call last):
+        ...
+        narabi.core.migrations.errors.MigrationError: Migration history is out of order at 'first'
     """
     if entry.name != source.name:
         raise MigrationError(f"Migration history is out of order at {entry.name!r}")
@@ -155,15 +161,18 @@ async def _pending_migrations(database, sources, *, allow_destructive):
     Historical data steps can resolve their module through sys.modules
     until the caller finishes applying the plan.
 
-    >>> from asyncio import run
-    >>> async def empty_plan():
-    ...     database = Database("sqlite", ":memory:")
-    ...     async with database.transaction():
-    ...         async with _pending_migrations(database, (), allow_destructive=False) as (applied, plan):
-    ...             assert applied == ()
-    ...             assert plan[0] == plan[1] == Schema()
-    ...             assert not plan[2]
-    >>> run(empty_plan())
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> async def empty_plan():
+        ...     database = Database("sqlite", ":memory:")
+        ...     async with database.transaction():
+        ...         async with _pending_migrations(database, (), allow_destructive=False) as (applied, plan):
+        ...             assert applied == ()
+        ...             assert plan[0] == plan[1] == Schema()
+        ...             assert not plan[2]
+        >>> run(empty_plan())
     """
     applied = await _read(database)
     _verify(applied, sources)
