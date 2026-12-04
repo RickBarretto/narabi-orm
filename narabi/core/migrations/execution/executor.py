@@ -121,16 +121,29 @@ async def _execute(database, existing, desired, actions, *, before_edit=None):
     if await _drift(database, existing):
         raise MigrationError(f"Live {backend} schema differs from the supplied migration history")
     async with database._driver.migration_edits(database) as apply:
-        for action in actions:
-            if isinstance(action, _DataStep):
-                await _run_data_step(database, action)
-                continue
-            if before_edit is not None:
-                await before_edit(action)
-            await apply(action)
-            await apply_lookup(database, action.before, action.after)
+        await _apply_actions(database, apply, actions, before_edit)
     if await _drift(database, desired):
         raise MigrationError(f"{backend} migration did not produce the replayed schema")
+
+
+async def _apply_actions(database, apply, actions, before_edit):
+    """Run structural edits and data steps in their declared order.
+
+    >>> from asyncio import run
+    >>> from unittest.mock import AsyncMock
+    >>> apply = AsyncMock()
+    >>> run(_apply_actions(None, apply, (), None))
+    >>> apply.await_count
+    0
+    """
+    for action in actions:
+        if isinstance(action, _DataStep):
+            await _run_data_step(database, action)
+            continue
+        if before_edit is not None:
+            await before_edit(action)
+        await apply(action)
+        await apply_lookup(database, action.before, action.after)
 
 
 async def apply_migrations(

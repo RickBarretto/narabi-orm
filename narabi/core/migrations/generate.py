@@ -111,6 +111,17 @@ def _operation(change: Change) -> str:
             return f"table.rename({old.name!r}, to={new.name!r})"
         case "change_column":
             return _change_column(old, new)
+    return _auxiliary_operation(change)
+
+
+def _auxiliary_operation(change: Change) -> str:
+    """Render an index or check operation in a migration.
+
+    >>> _auxiliary_operation(Change("add_check", "items", after="quantity >= 0"))
+    "table.check('quantity >= 0')"
+    """
+    old, new = change.before, change.after
+    match change.kind:
         case "drop_index" | "change_index":
             return f"table.drop_index({old.name!r})"
         case "add_index":
@@ -120,6 +131,19 @@ def _operation(change: Change) -> str:
         case "add_check":
             return f"table.check({new!r})"
     raise ValueError(f"Unsupported table edit {change.kind!r}")
+
+
+def _table_operations(edits):
+    """Yield edits with a review comment before destructive operations.
+
+    >>> from .schema import Column
+    >>> list(_table_operations([Change("drop_column", "items", before=Column("code", "text"))]))
+    ['# Destructive: review data before applying this change.', "table.remove('code')"]
+    """
+    for change in edits:
+        if destructive(change):
+            yield "# Destructive: review data before applying this change."
+        yield _operation(change)
 
 
 def generate_migration(changes: Iterable[Change]) -> str:
@@ -135,11 +159,7 @@ def generate_migration(changes: Iterable[Change]) -> str:
         if first.kind == "add_table":
             method, operations = "create", _create_table(first.after)
         else:
-            method, operations = "table", []
-            for change in edits:
-                if destructive(change):
-                    operations.append("# Destructive: review data before applying this change.")
-                operations.append(_operation(change))
+            method, operations = "table", _table_operations(edits)
         body.append(f"    async with query.{method}({name!r}) as table:")
         body.extend(f"        {operation}" for operation in operations)
     source = [
