@@ -30,19 +30,28 @@ def model_namespace(model):
     return namespace
 
 
-def model_fields(model):
+def _resolved_hints(model):
+    """Resolve hints while deferring forward references to unavailable names.
+
+    >>> class Record:
+    ...     label: str
+    >>> _resolved_hints(Record)["label"] is str
+    True
+    """
     namespace = model_namespace(model)
     pending = set()
     while True:
         try:
-            hints = get_type_hints(model, localns=namespace)
-            break
+            return get_type_hints(model, localns=namespace)
         except NameError as error:
             if error.name is None or error.name in pending:
                 raise
             pending.add(error.name)
             namespace[error.name] = ForwardRef(error.name)
-    metadata = {name: describe(hint) for name, hint in hints.items()}
+
+
+def model_fields(model):
+    metadata = {name: describe(hint) for name, hint in _resolved_hints(model).items()}
     for name, annotation in vars(model).get("__annotations__", {}).items():
         declared = describe(annotation)
         if (Ref,) in declared.markers and isinstance(declared.type, ForwardRef):

@@ -3,6 +3,7 @@ from types import UnionType
 from typing import Generic, TypeVar, Union, get_args, get_origin
 
 T = TypeVar("T")
+_NULLABLE_UNION_SIZE = 2
 
 
 class Primary(Generic[T]):
@@ -65,7 +66,7 @@ class Field:
 def describe(hint):
     origin = get_origin(hint)
     args = get_args(hint)
-    if origin in (Union, UnionType) and len(args) == 2 and type(None) in args:
+    if origin in (Union, UnionType) and len(args) == _NULLABLE_UNION_SIZE and type(None) in args:
         inner = next(arg for arg in args if arg is not type(None))
         return replace(describe(inner), nullable=True)
     if origin in (Primary, Unique, Indexed, Length, Range, Ref, *CLASSIFICATIONS):
