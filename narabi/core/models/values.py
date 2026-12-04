@@ -56,6 +56,19 @@ def _check_component_types(self, components):
     return errors, failed
 
 
+def _require_sync_result(result):
+    """Reject asynchronous results from synchronous value validators.
+
+    >>> _require_sync_result(True)
+    True
+    """
+    if isawaitable(result):
+        if hasattr(result, "close"):
+            result.close()
+        raise TypeError("Value validators must return synchronously")
+    return result
+
+
 def _check_component_rules(self, validators, failed):
     """Run synchronous value validators after component checks.
 
@@ -69,12 +82,7 @@ def _check_component_rules(self, validators, failed):
     for name, rule, message in validators:
         if name in failed or (name is None and failed):
             continue
-        result = rule(self)
-        if isawaitable(result):
-            if hasattr(result, "close"):
-                result.close()
-            raise TypeError("Value validators must return synchronously")
-        if not result:
+        if not _require_sync_result(rule(self)):
             errors.append(FieldError(name, "custom", message))
     return errors
 
@@ -101,6 +109,28 @@ def _declared_components(cls):
     return components
 
 
+def _component_validator(components, validators, post_init):
+    """Build the constructor hook for a value object.
+
+    >>> _component_validator({}, [], None)(object()) is None
+    True
+    """
+    def validate_components(self):
+        """Run user initialization before validating the resulting components.
+
+        >>> _component_validator({}, [], None)(object()) is None
+        True
+        """
+        if post_init is not None:
+            post_init(self)
+        errors, failed = _check_component_types(self, components)
+        errors.extend(_check_component_rules(self, validators, failed))
+        if errors:
+            raise ValidationError(tuple(errors))
+
+    return validate_components
+
+
 @dataclass_transform(frozen_default=True)
 def value(cls: type[T]) -> type[T]:
     """Declare an immutable value with synchronous constructor validation."""
@@ -110,15 +140,7 @@ def value(cls: type[T]) -> type[T]:
         raise TypeError("Value objects require synchronous @validate rules")
     post_init = getattr(cls, "__attrs_post_init__", None)
 
-    def validate_components(self):
-        if post_init is not None:
-            post_init(self)
-        errors, failed = _check_component_types(self, components)
-        errors.extend(_check_component_rules(self, rules["validate"], failed))
-        if errors:
-            raise ValidationError(tuple(errors))
-
-    cls.__attrs_post_init__ = validate_components
+    cls.__attrs_post_init__ = _component_validator(components, rules["validate"], post_init)
     configure_defaults(cls, components)
     cls = attrs.frozen(cls, slots=False, init=True, eq=True, field_transformer=redact_fields(components))
     attributes = attrs.fields(cls)
@@ -128,6 +150,22 @@ def value(cls: type[T]) -> type[T]:
     configure_serialization(cls, components, value_object=True)
     register_model(cls)
     return cls
+
+
+def _decode_component(name, kind, stored):
+    """Decode SQLite booleans and stored datetime components.
+
+    >>> _decode_component("active", bool, 1)
+    True
+    """
+    if kind is bool and type(stored) is int and stored in (0, 1):
+        return bool(stored)
+    if kind is datetime:
+        try:
+            return decode_datetime(stored)
+        except (TypeError, ValueError) as error:
+            raise ValidationError((FieldError(name, "type", "Expected a datetime"),)) from error
+    return stored
 
 
 @dataclass(frozen=True)
@@ -164,17 +202,10 @@ class ValueColumns:
                 for path, component in zip(self.paths, components, strict=False) if component is None
             ))
         try:
-            decoded = {}
-            for attr, component in zip(attrs.fields(self.type), components, strict=False):
-                field = self.type._value_components[attr.name]
-                if field.type is bool and type(component) is int and component in (0, 1):
-                    component = bool(component)
-                if field.type is datetime:
-                    try:
-                        component = decode_datetime(component)
-                    except (TypeError, ValueError) as error:
-                        raise ValidationError((FieldError(attr.name, "type", "Expected a datetime"),)) from error
-                decoded[attr.alias] = component
+            decoded = {
+                attr.alias: _decode_component(attr.name, self.type._value_components[attr.name].type, component)
+                for attr, component in zip(attrs.fields(self.type), components, strict=False)
+            }
             return self.type(**decoded)
         except ValidationError as error:
             raise prefix_errors(self.name, error) from error
@@ -187,10 +218,26 @@ class ValueColumns:
 
 
 def table_columns(cls, names, metadata, references, overrides):
-    if overrides is None:
-        overrides = {}
+    overrides = {} if overrides is None else overrides
     if not isinstance(overrides, Mapping):
         raise TypeError("columns must be a mapping")
+    columns, values = _declared_columns(cls, names, metadata, references)
+    if unknown := overrides.keys() - columns.keys():
+        raise ValueError(f"Unknown column override: {next(iter(unknown))!r}")
+    columns.update(overrides)
+    if any(not isinstance(column, str) or not column or "\0" in column for column in columns.values()):
+        raise ValueError("Column names must be nonempty strings without null characters")
+    if len(set(columns.values())) != len(columns):
+        raise TypeError(f"Conflicting physical columns on {cls.__qualname__}")
+    return columns, values
+
+
+def _declared_columns(cls, names, metadata, references):
+    """Map model fields to physical columns before applying their overrides.
+
+    >>> _declared_columns(object, (), {}, {})
+    ({}, {})
+    """
     columns = {}
     values = {}
     for name in names:
@@ -202,13 +249,8 @@ def table_columns(cls, names, metadata, references, overrides):
             raise TypeError(f"{cls.__qualname__}.{name}: unsupported marker on value field")
         mapping = values[name] = ValueColumns(name, field.type, field.nullable)
         paths = mapping.paths
-        for path, component in zip(paths, field.type._value_components, strict=False):
-            columns[path] = name if len(paths) == 1 else f"{name}_{component}"
-    if unknown := overrides.keys() - columns.keys():
-        raise ValueError(f"Unknown column override: {next(iter(unknown))!r}")
-    columns.update(overrides)
-    if any(not isinstance(column, str) or not column or "\0" in column for column in columns.values()):
-        raise ValueError("Column names must be nonempty strings without null characters")
-    if len(set(columns.values())) != len(columns):
-        raise TypeError(f"Conflicting physical columns on {cls.__qualname__}")
+        columns.update(
+            (path, name if len(paths) == 1 else f"{name}_{component}")
+            for path, component in zip(paths, field.type._value_components, strict=False)
+        )
     return columns, values
