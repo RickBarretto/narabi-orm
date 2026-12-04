@@ -20,12 +20,13 @@ class Include:
     through: _Through | None = None
     source: str | None = None
 
-    async def load(self, records, database, *, strict=False):
-        if self.source is not None:
-            keys = [field_value(record, self.source) for record in records]
-        else:
-            keys = [record._record_state.key for record in records]
+    async def _load_groups(self, keys, database):
+        """Group related records by the key of their source record.
 
+        >>> from asyncio import run
+        >>> include = Include("members", None, object, "team")
+        >>> assert not run(include._load_groups([], None))
+        """
         groups = defaultdict(list)
         unique_keys = dict.fromkeys(key for key in keys if key is not None)
         # Stay under the parameter limit of older SQLite builds.
@@ -38,7 +39,14 @@ class Include:
             else:
                 for related in await Relation(self.target, database, membership=(self.link, batch)):
                     groups[field_value(related, self.link)].append(related)
+        return groups
 
+    async def load(self, records, database, *, strict=False):
+        if self.source is not None:
+            keys = [field_value(record, self.source) for record in records]
+        else:
+            keys = [record._record_state.key for record in records]
+        groups = await self._load_groups(keys, database)
         for record, key in zip(records, keys, strict=False):
             matches = groups.get(key, ())
             if strict:

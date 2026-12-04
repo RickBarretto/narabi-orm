@@ -24,10 +24,9 @@ def relationship_field(model, related):
         singular = table[:-1]
     else:
         singular = table
-    for prefix in (singular, table):
-        name = f"{prefix}_{model._record_key}"
-        if name in related._record_fields:
-            return name
+    candidates = (f"{prefix}_{model._record_key}" for prefix in (singular, table))
+    if name := next((name for name in candidates if name in related._record_fields), None):
+        return name
     raise ValueError(f"Could not find a field linking {related.__name__} to {model.__name__}")
 
 
@@ -87,9 +86,7 @@ class HasMany:
             raise TypeError("Await this relationship property directly")
         state = getattr(instance, "_record_state", None)
         link = self._link(owner, target)
-        if link is not None and state is None:
-            return []
-        value = state.key if link is not None else getattr(instance, owner._record_key)
+        value = getattr(state, "key", None) if link is not None else getattr(instance, owner._record_key)
         if value is None:
             return []
         database = database_for(state, db)
@@ -119,19 +116,28 @@ class HasMany:
         return relation.where(**{field: key})
 
 
+def _through_link(through, via, source, target):
+    """Validate the link model before building a through collection.
+
+    >>> _through_link(object, None, "left", "right")
+    Traceback (most recent call last):
+    ...
+    TypeError: through must be a persistent model
+    """
+    if not isinstance(through, type) or "_record_key" not in vars(through):
+        raise TypeError("through must be a persistent model")
+    if via is not None or not all(isinstance(name, str) and name for name in (source, target)):
+        raise TypeError("through requires source and target reference names")
+    if source == target:
+        raise ValueError("source and target must name distinct references")
+    return _Through(through, source, target)
+
+
 def has_many(method=None, *, via=None, through=None, source=None, target=None):
     """Declare a collection, optionally through a persistent link model."""
-    link = None
-    if through is not None:
-        if not isinstance(through, type) or "_record_key" not in vars(through):
-            raise TypeError("through must be a persistent model")
-        if via is not None or not all(isinstance(name, str) and name for name in (source, target)):
-            raise TypeError("through requires source and target reference names")
-        if source == target:
-            raise ValueError("source and target must name distinct references")
-        link = _Through(through, source, target)
-    elif source is not None or target is not None:
+    if through is None and (source is not None or target is not None):
         raise TypeError("source and target require through")
+    link = _through_link(through, via, source, target) if through is not None else None
 
     def decorate(function):
         return HasMany(function, via, link)
@@ -139,30 +145,55 @@ def has_many(method=None, *, via=None, through=None, source=None, target=None):
     return decorate if method is None else decorate(method)
 
 
+def _belongs_to_target(method, owner):
+    """Read the model class from a single-record relationship annotation.
+
+    >>> from narabi import Primary, table
+    >>> @table
+    ... class Team:
+    ...     id: Primary[int]
+    >>> def team(member) -> Team: ...
+    >>> _belongs_to_target(team, Team) is Team
+    True
+    """
+    hint = get_type_hints(method, localns=model_namespace(owner))["return"]
+    targets = [target for target in get_args(hint) if target is not type(None)]
+    target = targets[0] if len(targets) == 1 else hint
+    if not hasattr(target, "_record_key"):
+        raise TypeError("A belongs_to method must return a record type")
+    return target
+
+
+async def _fetch_parent(instance, db, relationship, name, edge):
+    """Read an optional parent through a cached or database result.
+
+    >>> from asyncio import run
+    >>> from types import SimpleNamespace
+    >>> assert run(_fetch_parent(SimpleNamespace(team=None), None, None, "team", (None, "team"))) is None
+    """
+    target, field = edge
+    value = field_value(instance, field)
+    if value is None:
+        return None
+    database = database_for(getattr(instance, "_record_state", None), db)
+    cached = cached_relationship(instance, relationship, value, database)
+    if cached is not None:
+        return cached.value
+    require_lazy_loading(instance, name)
+    return await target.find(value, db=database)
+
+
 def belongs_to(method=None, *, via=None):
     """Fill in an empty method annotated with its related record."""
 
     def decorate(method):
         def resolve(owner):
-            hint = get_type_hints(method, localns=model_namespace(owner))["return"]
-            targets = [target for target in get_args(hint) if target is not type(None)]
-            target = targets[0] if len(targets) == 1 else hint
-            if not hasattr(target, "_record_key"):
-                raise TypeError("A belongs_to method must return a record type")
+            target = _belongs_to_target(method, owner)
             return target, via or relationship_field(target, owner)
 
         @wraps(method)
         async def fetch(self, *, db=None):
-            target, field = resolve(type(self))
-            value = field_value(self, field)
-            if value is None:
-                return None
-            database = database_for(getattr(self, "_record_state", None), db)
-            cached = cached_relationship(self, fetch, value, database)
-            if cached is not None:
-                return cached.value
-            require_lazy_loading(self, method.__name__)
-            return await target.find(value, db=database)
+            return await _fetch_parent(self, db, fetch, method.__name__, resolve(type(self)))
 
         fetch._record_relationship = True
         fetch._record_join = resolve
