@@ -10,7 +10,7 @@ from asyncio import (
     get_running_loop,
     shield,
 )
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 from pathlib import Path
 
 
@@ -40,17 +40,7 @@ class _Sandbox:
                 ready.set_result(None)
                 while True:
                     coroutine, response = await self.commands.get()
-                    try:
-                        async with self.database.transaction():
-                            result = await coroutine
-                            if getattr(result, "success", True) is False:
-                                raise _RollbackSandbox
-                    except _RollbackSandbox:
-                        response.set_result(result)
-                    except Exception as error:
-                        response.set_exception(error)
-                    else:
-                        response.set_result(result)
+                    await self._run_cell(coroutine, response)
         except BaseException as error:
             if not ready.done():
                 ready.set_exception(error)
@@ -58,16 +48,38 @@ class _Sandbox:
         finally:
             self.database._sandbox_owner = None
 
+    async def _run_cell(self, coroutine, response):
+        """Run one cell inside a savepoint and deliver its result to the console.
+
+        >>> from asyncio import get_running_loop, run, sleep
+        >>> from types import SimpleNamespace
+        >>> async def example():
+        ...     database = SimpleNamespace(transaction=nullcontext)
+        ...     response = get_running_loop().create_future()
+        ...     await _Sandbox(None, database)._run_cell(sleep(0, result=42), response)
+        ...     assert response.result() == 42
+        >>> run(example())
+        """
+        try:
+            async with self.database.transaction():
+                result = await coroutine
+                if getattr(result, "success", True) is False:
+                    raise _RollbackSandbox
+        except _RollbackSandbox:
+            pass
+        except Exception as error:  # noqa: BLE001 - report exceptions from arbitrary user cells.
+            response.set_exception(error)
+            return
+        response.set_result(result)
+
     def __enter__(self):
         self.runner.run(self._start())
         return self
 
     async def _stop(self):
         self.task.cancel()
-        try:
+        with suppress(CancelledError):
             await self.task
-        except CancelledError:
-            pass
 
     def __exit__(self, *_):
         self.runner.run(self._stop())
