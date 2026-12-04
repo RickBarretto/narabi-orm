@@ -89,9 +89,8 @@ class Reference(Generic[T, K]):
                 raise LookupError(f"No {target.__name__} record found")
             return cached.value
         require_lazy_loading(self._instance, self._field.name)
-        if self._field.info.nullable:
-            return await target.find(key, db=database)
-        return await target.require(key, db=database)
+        fetch = target.find if self._field.info.nullable else target.require
+        return await fetch(key, db=database)
 
     def __await__(self) -> Generator[Any, None, T]:
         return self._fetch().__await__()
@@ -114,8 +113,7 @@ class ReferenceField:
         if self._target is not None:
             return self._target
         target = self.info.type
-        if isinstance(target, ForwardRef):
-            target = target.__forward_arg__
+        target = target.__forward_arg__ if isinstance(target, ForwardRef) else target
         if isinstance(target, str):
             try:
                 target = eval(target, vars(sys.modules[self.owner.__module__]), model_namespace(self.owner))
@@ -131,14 +129,27 @@ class ReferenceField:
             if value._field.target() is not self.target():
                 raise TypeError(f"Invalid reference for {self.name}")
             return value.id
-        if hasattr(type(value), "_record_key"):
-            target = self.target()
-            if not isinstance(value, target):
-                raise TypeError(f"{self.name} expects a {target.__name__} reference")
-            if not value.persisted:
-                raise ValueError(f"{self.name} expects a saved {target.__name__}")
-            return value._record_state.key
-        return value
+        if not hasattr(type(value), "_record_key"):
+            return value
+        return self._persistent_key(value)
+
+    def _persistent_key(self, value):
+        """Read the saved key of a compatible record without querying.
+
+        >>> from types import SimpleNamespace
+        >>> from unittest.mock import patch
+        >>> field = ReferenceField(None, "team", None)
+        >>> record = SimpleNamespace(persisted=True, _record_state=SimpleNamespace(key=4))
+        >>> with patch.object(field, "target", return_value=type(record)):
+        ...     field._persistent_key(record)
+        4
+        """
+        target = self.target()
+        if not isinstance(value, target):
+            raise TypeError(f"{self.name} expects a {target.__name__} reference")
+        if not value.persisted:
+            raise ValueError(f"{self.name} expects a saved {target.__name__}")
+        return value._record_state.key
 
     def read(self, instance):
         return vars(instance)[self.name]
