@@ -33,7 +33,7 @@ class Database:
     >>> db.backend, db.placeholder
     ('sqlite', '?')
     """
-    def __init__(self, backend, database, *, pool=False, journal_mode=None,
+    def __init__(self, backend, database, *, pool=False, journal_mode=None,  # noqa: PLR0913
                  synchronous=None, busy_timeout_ms=None):
         """Validate backend options and initialize a database handle.
 

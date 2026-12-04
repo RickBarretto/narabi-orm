@@ -49,7 +49,7 @@ class _DriverOperation:
             except CancelledError as error:
                 if not operation.cancelled():
                     self.cancelled = error
-            except Exception:
+            except (Exception, KeyboardInterrupt, SystemExit):  # noqa: BLE001
                 break
         return operation.result()
 
@@ -97,18 +97,79 @@ class _Transaction:
         ...     assert rollback.await_count == 0
         >>> run(example())
         """
-        errors = []
-        for commit, rollback in self.completion.values():
-            callback = commit if committed else rollback
-            if callback is not None:
-                try:
-                    await callback()
-                except Exception as error:
-                    errors.append(error)
+        errors = await _completion_errors(self.completion.values(), committed)
         if len(errors) == 1:
             raise errors[0]
         if errors:
             raise ExceptionGroup("Transaction completion hooks failed", errors)
+
+
+@dataclass
+class _OuterRecovery:
+    database: "Database"
+    connection: Any
+    transaction: _Transaction
+    operation: _DriverOperation
+    committing: bool
+
+    async def rollback(self, failure):
+        if self.committing and self.database._connection.commit_outcome_unknown(self.connection):
+            failure.add_note("The database commit outcome is unknown")
+            return None
+        await _rollback_connection(self.connection, self.operation, failure)
+        for restore in reversed(self.transaction.undo):
+            restore()
+        self.operation.check()
+        return False
+
+
+@dataclass
+class _SavepointRecovery:
+    database: "Database"
+    parent: _Transaction
+    child: _Transaction
+    operation: _DriverOperation
+    name: str
+
+    async def rollback(self, failure):
+        try:
+            await self.operation.wait(
+                self.database._execute(self.parent.connection, f"ROLLBACK TO SAVEPOINT {self.name}")
+            )
+            await self.operation.wait(
+                self.database._execute(self.parent.connection, f"RELEASE SAVEPOINT {self.name}")
+            )
+        except (Exception, CancelledError, KeyboardInterrupt, SystemExit) as cleanup_error:  # noqa: BLE001
+            self.parent.rollback_only = True
+            failure.add_note(f"Savepoint cleanup failed: {cleanup_error!r}")
+            _merge_savepoint(self.parent, self.child)
+            raise failure from cleanup_error
+        for restore in reversed(self.child.undo):
+            restore()
+        try:
+            await self.child.finish(committed=False)
+        except Exception as callback_error:  # noqa: BLE001
+            failure.add_note(f"Transaction completion hook failed: {callback_error!r}")
+        self.operation.check()
+
+
+async def _completion_error(callback):
+    try:
+        await callback()
+    except Exception as error:  # noqa: BLE001
+        return error
+    return None
+
+
+async def _completion_errors(callbacks, committed):
+    errors = []
+    for commit, rollback in callbacks:
+        callback = commit if committed else rollback
+        if callback is not None:
+            error = await _completion_error(callback)
+            if error is not None:
+                errors.append(error)
+    return errors
 
 
 _contextual_transaction = ContextVar("record_transaction", default=None)
@@ -170,27 +231,40 @@ async def run_transaction(database, *, write=False, migration=False):
     ...         assert active is db
     >>> run(example())
     """
+    _validate_transaction_request(database, write)
+    parent = _owned_transaction(database._active)
+    if parent is not None:
+        async with _nested_transaction(database, parent, write, migration):
+            yield database
+        return
+    connection_context = _connection_context(database, write, migration)
+    async with _outer_transaction(database, connection_context):
+        yield database
+
+
+def _validate_transaction_request(database, write):
     if type(write) is not bool or (write and not database._connection.allows_write_lock):
         raise ValueError("write must be a boolean and requires SQLite when enabled")
     if database._sandbox_owner is not None and database._sandbox_owner is not current_task():
         raise RuntimeError("Run sandbox database operations in the console task")
-    parent = _owned_transaction(database._active)
-    if parent is not None:
-        if migration:
-            raise RuntimeError("Migration transactions must be outermost")
-        if write:
-            raise ValueError("Write intent must be declared on the outermost transaction")
-        async with database._savepoint(parent):
-            yield database
-        return
+
+
+@asynccontextmanager
+async def _nested_transaction(database, parent, write, migration):
     if migration:
-        connection_context = database._connect(migration=True)
-    elif write:
-        connection_context = database._connect(write=True)
-    else:
-        connection_context = database._connect()
-    async with _outer_transaction(database, connection_context):
+        raise RuntimeError("Migration transactions must be outermost")
+    if write:
+        raise ValueError("Write intent must be declared on the outermost transaction")
+    async with database._savepoint(parent):
         yield database
+
+
+def _connection_context(database, write, migration):
+    if migration:
+        return database._connect(migration=True)
+    if write:
+        return database._connect(write=True)
+    return database._connect()
 
 
 @asynccontextmanager
@@ -221,30 +295,29 @@ async def _outer_transaction(database, connection_context):
                 committing = True
                 await operation.wait(connection.commit())
                 committed = True
-            except BaseException as failure:
-                unknown = committing and database._connection.commit_outcome_unknown(connection)
-                if unknown:
-                    failure.add_note("The database commit outcome is unknown")
-                else:
-                    await _rollback_connection(connection, operation, failure)
-                    committed = False
-                    for restore in reversed(transaction.undo):
-                        restore()
-                    operation.check()
+            except (Exception, CancelledError, KeyboardInterrupt, SystemExit) as failure:
+                recovery = _OuterRecovery(database, connection, transaction, operation, committing)
+                committed = await recovery.rollback(failure)
                 raise
             finally:
                 _contextual_transaction.reset(contextual_token)
                 database._active.reset(token)
             operation.check()
-    except BaseException as failure:
-        if committed is not None:
-            try:
-                await transaction.finish(committed=committed)
-            except Exception as callback_error:
-                failure.add_note(f"Transaction completion hook failed: {callback_error!r}")
+    except (Exception, CancelledError, KeyboardInterrupt, SystemExit) as failure:
+        await _finish_failed_transaction(transaction, committed, failure)
         raise
     else:
         await transaction.finish(committed=True)
+
+
+async def _finish_failed_transaction(transaction, committed, failure):
+    if committed is None:
+        return
+    try:
+        await transaction.finish(committed=committed)
+    except Exception as callback_error:  # noqa: BLE001
+        failure.add_note(f"Transaction completion hook failed: {callback_error!r}")
+
 
 async def _rollback_connection(connection, operation, failure):
     """Roll back failed work and discard a connection if cleanup fails.
@@ -260,11 +333,11 @@ async def _rollback_connection(connection, operation, failure):
     """
     try:
         await operation.wait(connection.rollback())
-    except BaseException as cleanup_error:
+    except (Exception, CancelledError, KeyboardInterrupt, SystemExit) as cleanup_error:  # noqa: BLE001
         failure.add_note(f"Transaction rollback failed: {cleanup_error!r}")
         try:
             await operation.wait(connection.close())
-        except BaseException as close_error:
+        except (Exception, CancelledError, KeyboardInterrupt, SystemExit) as close_error:  # noqa: BLE001
             failure.add_note(f"Connection close failed: {close_error!r}")
             raise failure from close_error
 
@@ -288,7 +361,7 @@ async def run_savepoint(database, parent):
     operation = _DriverOperation()
     try:
         await operation.wait(database._execute(parent.connection, f"SAVEPOINT {name}"))
-    except BaseException:
+    except (Exception, CancelledError, KeyboardInterrupt, SystemExit):
         parent.rollback_only = True
         raise
     token = database._active.set(child)
@@ -297,34 +370,30 @@ async def run_savepoint(database, parent):
         try:
             operation.check()
             yield
-            if child.rollback_only:
-                raise RuntimeError("Transaction is marked rollback-only")
+            _ensure_savepoint_active(child)
             await operation.wait(database._execute(parent.connection, f"RELEASE SAVEPOINT {name}"))
         finally:
             _contextual_transaction.reset(contextual_token)
             database._active.reset(token)
-    except BaseException as failure:
-        try:
-            await operation.wait(database._execute(parent.connection, f"ROLLBACK TO SAVEPOINT {name}"))
-            await operation.wait(database._execute(parent.connection, f"RELEASE SAVEPOINT {name}"))
-        except BaseException as cleanup_error:
-            parent.rollback_only = True
-            failure.add_note(f"Savepoint cleanup failed: {cleanup_error!r}")
-            _merge_savepoint(parent, child)
-            raise failure from cleanup_error
-        for restore in reversed(child.undo):
-            restore()
-        try:
-            await child.finish(committed=False)
-        except Exception as callback_error:
-            failure.add_note(f"Transaction completion hook failed: {callback_error!r}")
-        operation.check()
+    except (Exception, CancelledError, KeyboardInterrupt, SystemExit) as failure:
+        recovery = _SavepointRecovery(database, parent, child, operation, name)
+        await recovery.rollback(failure)
         raise
     else:
         _merge_savepoint(parent, child)
-        if operation.cancelled is not None:
-            parent.rollback_only = True
-            operation.check()
+        _check_savepoint_cancellation(parent, operation)
+
+
+def _ensure_savepoint_active(child):
+    if child.rollback_only:
+        raise RuntimeError("Transaction is marked rollback-only")
+
+
+def _check_savepoint_cancellation(parent, operation):
+    if operation.cancelled is not None:
+        parent.rollback_only = True
+        operation.check()
+
 
 def _merge_savepoint(parent, child):
     """Transfer rollback and completion callbacks to the parent.
