@@ -6,6 +6,8 @@ model discovery and migration settings. Paths use the project as their
 reference point.
 """
 
+from __future__ import annotations
+
 import os
 import sys
 import tomllib
@@ -13,22 +15,23 @@ from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from importlib import import_module
 from pathlib import Path
+from typing import Any, Self
 
 from .._driver import resolve_driver
 from ..database import Database
 
-_model_project = ContextVar("narabi_model_project", default=None)
+_model_project: ContextVar[Project | None] = ContextVar("narabi_model_project", default=None)
 
 
 @dataclass(frozen=True)
 class Project:
     root: Path
-    settings: dict
+    settings: dict[str, Any]
     default_sqlite_path: str = "narabi.sqlite3"
     profile: str | None = None
 
     @classmethod
-    def load(cls, path=None):
+    def load(cls, path: str | Path | None = None) -> Self:
         root = Path.cwd()
         paths = (
             (Path(path).resolve(),) if path is not None
@@ -45,7 +48,7 @@ class Project:
                     return cls(candidate.parent, settings)
         raise FileNotFoundError("No Narabi configuration found. Run narabi init from your project root.")
 
-    def database_config(self, profile=None):
+    def database_config(self, profile: str | None = None) -> dict[str, Any]:
         profile = profile or self.profile
         base = self.settings.get("database", {})
         profiles = self.settings.get("profiles", {})
@@ -58,10 +61,10 @@ class Project:
         return {**base, **profiles[selected]} if selected and (profiles or profile) else base
 
     @property
-    def backend(self):
+    def backend(self) -> str:
         return self.database_config().get("backend", "sqlite")
 
-    def database(self, *, profile=None, allow_pool=False, database_class=Database):
+    def database(self, *, profile: str | None = None, allow_pool: bool = False, database_class: type[Database] = Database) -> Database:
         settings = self.database_config(profile)
         pool = settings.get("pool", False)
         backend, target = self.database_settings(profile)
@@ -73,7 +76,7 @@ class Project:
         }
         return database_class(backend, target, pool=pool and allow_pool, **sqlite_options)
 
-    def database_settings(self, profile=None):
+    def database_settings(self, profile: str | None = None) -> tuple[str, str | Path]:
         settings = self.database_config(profile)
         backend = settings.get("backend", "sqlite")
         if variable := settings.get("url_env", settings.get("database_env")):
@@ -87,17 +90,17 @@ class Project:
         return backend, resolve_driver(backend).configured_target(self.root, target)
 
     @property
-    def migration_dir(self):
+    def migration_dir(self) -> Path:
         return self.root / self.settings.get("migrations", "migrations")
 
-    def migrations(self):
+    def migrations(self) -> tuple[Path, ...]:
         baseline = tuple(self.root / path for path in self.settings.get("migration_baseline", []))
         return baseline + tuple(sorted(
             path for path in self.migration_dir.glob("*.py")
             if path.is_file() and not path.name.startswith("_")
         ))
 
-    def models(self):
+    def models(self) -> tuple[type, ...]:
         token = _model_project.set(self)
         sys.path.insert(0, str(self.root))
         try:
@@ -116,7 +119,7 @@ class Project:
             _model_project.reset(token)
 
 
-def _selected_project(database_config, profile):
+def _selected_project(database_config: str | Path | None, profile: str | None) -> Project:
     r"""Load the requested project and select its database profile.
 
     Examples
@@ -134,7 +137,7 @@ def _selected_project(database_config, profile):
     return replace(project, profile=profile)
 
 
-def _read_database(project):
+def _read_database(project: Project) -> Database:
     """Inspect a fresh SQLite project without creating its database file.
 
     Examples

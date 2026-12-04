@@ -18,7 +18,7 @@ from ..stubs import generate_stub
 from .config import Project, _selected_project
 
 
-def init(*, config: Path | None = None):
+def init(*, config: Path | None = None) -> None:
     """Configure Narabi and scaffold a model package.
 
     Creates missing configuration, model scaffolding, and a migrations directory.
@@ -58,7 +58,7 @@ def init(*, config: Path | None = None):
     print(f"Narabi configuration is ready in {path}.")
 
 
-def stubs(module: str):
+def stubs(module: str) -> None:
     """Print a typing stub for an importable model module.
 
     Writes the typing stub to standard output. Redirect it to save a stub file.
@@ -78,7 +78,7 @@ def stubs(module: str):
     print(stub, end="")
 
 
-def seed(*, database_config: Path | None = None, profile: str | None = None):
+def seed(*, database_config: Path | None = None, profile: str | None = None) -> None:
     """Run the configured async project seeder in a transaction.
 
     Runs the configured seeder inside a transaction.
@@ -97,7 +97,7 @@ def seed(*, database_config: Path | None = None, profile: str | None = None):
         function = getattr(import_module(module), name)
         db = project.database()
 
-        async def execute():
+        async def execute() -> None:
             r"""Run the seed callback with the project's active transaction.
 
             Examples
@@ -124,7 +124,7 @@ def seed(*, database_config: Path | None = None, profile: str | None = None):
     print("Seeding complete.")
 
 
-def doctor(*, database_config: Path | None = None, profile: str | None = None):
+def doctor(*, database_config: Path | None = None, profile: str | None = None) -> None:
     """Check configuration, model discovery and database connectivity.
 
     Reports the configured backend, connection check, and discovered models.
@@ -161,7 +161,7 @@ def doctor(*, database_config: Path | None = None, profile: str | None = None):
     print(f"Discovered models: {len(models)}")
 
 
-def inventory():
+def inventory() -> None:
     """List classified model fields without reading their values.
 
     Reports model field classifications without querying stored values.
@@ -172,13 +172,13 @@ def inventory():
         narabi privacy inventory
     """
     for model in Project.load().models():
-        for name, field in model._record_metadata.items():
+        for name, field in vars(model)["_record_metadata"].items():
             labels = classifications(field)
             if labels:
                 print(f"{model.__module__}.{model.__qualname__}.{name}: {', '.join(labels)}")
 
 
-def console(*, database_config: Path | None = None, profile: str | None = None, sandbox: bool = False):
+def console(*, database_config: Path | None = None, profile: str | None = None, sandbox: bool = False) -> None:
     """Open a Python console with models, db and top-level await.
 
     Requires the console extra. Use `--sandbox` to roll back changes on exit.
