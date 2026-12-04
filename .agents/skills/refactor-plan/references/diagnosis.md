@@ -5,7 +5,7 @@ Use the worktree's locked development environment and the commands in CONTRIBUTI
 | Command | What to investigate |
 | --- | --- |
 | `uv run --no-sync ruff check` | Structural warnings, branch count, and simplifications. |
-| `uv run --no-sync ty check narabi --baseline ty-baseline.json` | New type diagnostics, including the effects of model decorators and optional imports. |
+| `uv run --no-sync ty check narabi` | New type diagnostics, including the effects of model decorators and optional imports. |
 | `uv run --no-sync complexipy narabi --max-complexity-allowed 15 --ignore-complexity` | Nested control flow that makes an operation hard to follow. |
 | `uv run --no-sync unref --exit-zero` | Definitions with no apparent callers. Check public exports, CLI registrations, decorators, and runtime lookup before proposing a deletion. |
 | `uv run --no-sync tach check` | Import edges that would couple core to a bundled driver. |
