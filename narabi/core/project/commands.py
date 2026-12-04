@@ -168,15 +168,15 @@ def doctor(*, database_config: Path | None = None, profile: str | None = None):
         sqlite = run(db._connection.diagnostics(db, missing=missing))
     except (MissingDriverError, SQLiteWALRuntimeError):
         raise
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - redact errors from project code and database drivers.
         print(f"Diagnostic failed ({type(error).__name__}). Configuration values and SQL parameters are redacted.",
               file=sys.stderr)
         raise SystemExit(1) from None
     print(f"Database backend: {db.backend}")
-    if missing:
-        print("SQLite database has not been created. In-memory connection check passed.")
-    else:
-        print("Database connection check passed.")
+    print(
+        "SQLite database has not been created. In-memory connection check passed."
+        if missing else "Database connection check passed."
+    )
     if sqlite is not None:
         version, wal_fixed, configured, effective = sqlite
         print(f"SQLite runtime: {version}")
