@@ -1,12 +1,17 @@
-from dataclasses import dataclass, replace
 from types import UnionType
-from typing import Generic, TypeVar, Union, get_args, get_origin
+from typing import TypeVar, Union, get_args, get_origin
 
+from attrs import evolve, frozen
+
+# Compatibility exports from narabi.fields.markers.
 T = TypeVar("T")
+Minimum = TypeVar("Minimum")
+Maximum = TypeVar("Maximum")
+
 _NULLABLE_UNION_SIZE = 2
 
 
-class Primary(Generic[T]):
+class Primary[T]:
     """Mark the field used to find a record."""
 
 
@@ -17,46 +22,42 @@ class Increment:
 AutoIncrement = Increment
 
 
-class Ref(Generic[T]):
+class Ref[T]:
     """Reference a persistent model by its primary key."""
 
 
-class Unique(Generic[T]):
+class Unique[T]:
     """Mark a unique field for schema tooling."""
 
 
-class Indexed(Generic[T]):
+class Indexed[T]:
     """Mark an indexed field for schema tooling."""
 
 
-class Personal(Generic[T]):
+class Personal[T]:
     """Mark identifying information."""
 
 
-class Sensitive(Generic[T]):
+class Sensitive[T]:
     """Mark sensitive information."""
 
 
-class Private(Generic[T]):
+class Private[T]:
     """Omit this field from default serialization."""
 
 
 CLASSIFICATIONS = (Personal, Sensitive, Private)
 
 
-Minimum = TypeVar("Minimum")
-Maximum = TypeVar("Maximum")
-
-
-class Length(Generic[T, Minimum, Maximum]):
+class Length[T, Minimum, Maximum]:
     """Describe minimum and maximum lengths."""
 
 
-class Range(Generic[T, Minimum, Maximum]):
+class Range[T, Minimum, Maximum]:
     """Describe minimum and maximum values."""
 
 
-@dataclass(frozen=True)
+@frozen(slots=False)
 class Field:
     type: object
     markers: tuple[tuple[object, ...], ...] = ()
@@ -68,8 +69,8 @@ def describe(hint):
     args = get_args(hint)
     if origin in (Union, UnionType) and len(args) == _NULLABLE_UNION_SIZE and type(None) in args:
         inner = next(arg for arg in args if arg is not type(None))
-        return replace(describe(inner), nullable=True)
+        return evolve(describe(inner), nullable=True)
     if origin in (Primary, Unique, Indexed, Length, Range, Ref, *CLASSIFICATIONS):
         inner = describe(args[0])
-        return replace(inner, markers=((origin, *args[1:]), *inner.markers))
+        return evolve(inner, markers=((origin, *args[1:]), *inner.markers))
     return Field(hint)
