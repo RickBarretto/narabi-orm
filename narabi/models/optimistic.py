@@ -1,54 +1,11 @@
-"""Shared version checks for writes through loaded records."""
+"""Compatibility imports for `narabi.models.optimistic`.
 
-import attrs
+>>> from narabi.core.models.optimistic import VERSION as original
+>>> assert VERSION is original
+"""
 
-from ..database import identifier
-from ..fields import Field
-
-VERSION = "version"
-
-
-class StaleRecordError(LookupError):
-    """The loaded record changed or disappeared before the write."""
-
-    def __init__(self, model):
-        super().__init__(f"{model.__name__} changed or was deleted since it was loaded")
-
-
-def version_column(model):
-    return identifier(model._record_columns[VERSION]) if model._record_optimistic_lock else None
-
-
-def write_target(model, state, database):
-    primary = identifier(model._record_columns[model._record_key])
-    placeholder = database.placeholder
-    condition = f"{primary} = {placeholder}"
-    if (version := version_column(model)) is not None:
-        return f"{condition} AND {version} = {placeholder}", (state.key, state.original[VERSION])
-    return condition, (state.key,)
-
-
-def configure_version(cls, metadata, enabled):
-    """Install the managed version field when optimistic locking is enabled.
-
-    >>> class Book:
-    ...     pass
-    >>> metadata = {}
-    >>> configure_version(Book, metadata, enabled=True)
-    ('version',)
-    >>> assert metadata["version"].nullable
-    >>> attrs.define(Book)().version is None
-    True
-    """
-    inherited = getattr(cls, "_record_optimistic_lock", False)
-    if not (enabled or inherited):
-        return ()
-    annotations = dict(vars(cls).get("__annotations__", {}))
-    if VERSION in annotations or VERSION in vars(cls) or (not inherited and hasattr(cls, VERSION)):
-        raise TypeError(f"{cls.__qualname__}.version is managed by Narabi")
-    if not inherited:
-        annotations[VERSION] = int | None
-        cls.__annotations__ = annotations
-        setattr(cls, VERSION, attrs.field(init=False, default=None))
-    metadata[VERSION] = Field(int, nullable=True)
-    return (VERSION,)
+from narabi.core.models.optimistic import VERSION as VERSION
+from narabi.core.models.optimistic import StaleRecordError as StaleRecordError
+from narabi.core.models.optimistic import configure_version as configure_version
+from narabi.core.models.optimistic import version_column as version_column
+from narabi.core.models.optimistic import write_target as write_target

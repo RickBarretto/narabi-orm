@@ -12,47 +12,22 @@ import re
 from asyncio import run
 from pathlib import Path
 
-from ...migrations import (
+from ..models.values import VALUE_CHECK_PREFIX
+from ..project.config import Project, _read_database, _selected_project
+from . import (
     MigrationError,
     apply_pending,
     generate_migration,
     migration_history,
     preview_sql,
-    replay,
     rollback_migrations,
     schema_from_models,
 )
-from ...migrations import (
+from . import (
     diff as schema_diff,
 )
-from ...migrations.executor import _DataStep
-from ...migrations.history import _load, _sources, pending_plan
-from ...models.values import VALUE_CHECK_PREFIX
-from ...project import Project
-from ..project.commands import _read_database, _selected_project
-
-
-async def _replay(project):
-    r"""Reconstruct the schema from the configured migration sources.
-
-    >>> from tempfile import TemporaryDirectory
-    >>> with TemporaryDirectory() as directory:
-    ...     migrations = Path(directory, "migrations")
-    ...     migrations.mkdir()
-    ...     path = migrations / "000001_initial.py"
-    ...     _ = path.write_text(
-    ...         "from narabi import Primary\n"
-    ...         "from narabi.migrations import migrate\n"
-    ...         "@migrate\n"
-    ...         "async def initial(query):\n"
-    ...         "    async with query.create('notes') as notes:\n"
-    ...         "        notes.add('id', Primary[int])\n"
-    ...     )
-    ...     project = Project(Path(directory), {})
-    ...     assert run(_replay(project)).table("notes").name == "notes"
-    """
-    with _load(_sources(project.migrations())) as modules:
-        return await replay(*modules)
+from .executor import _DataStep
+from .history import _replay, pending_plan
 
 
 def _changes(project, rename, allow_drop_add):
@@ -81,7 +56,7 @@ def _changes(project, rename, allow_drop_add):
     models = tuple(model for model in project.models() if "_record_key" in vars(model))
     if not models:
         raise ValueError("Configure at least one table model in tool.narabi.models.")
-    previous = run(_replay(project))
+    previous = run(_replay(project.migrations()))
     changes = schema_diff(
         previous, schema_from_models(*models, previous=previous),
         renames=renames, allow_drop_add=allow_drop_add,

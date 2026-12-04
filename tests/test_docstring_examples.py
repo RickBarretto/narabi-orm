@@ -31,6 +31,7 @@ class DocstringInventory(ast.NodeVisitor):
         self.module = module
         self.path = path
         self.scope = ""
+        self.protocols = set()
         self.counts = Counter()
         self.docstrings = []
 
@@ -41,7 +42,19 @@ class DocstringInventory(ast.NodeVisitor):
 
         scope = self.scope
         qualified_name = f"{scope}{node.name}"
-        self.record(node, f"{self.module}:{qualified_name}")
+        if isinstance(node, ast.ClassDef) and any(
+            isinstance(base, ast.Name) and base.id == "Protocol" for base in node.bases
+        ):
+            self.protocols.add(qualified_name)
+        abstract_signature = (
+            self.scope.removesuffix(".") in self.protocols
+            and len(node.body) == 1
+            and isinstance(node.body[0], ast.Expr)
+            and isinstance(node.body[0].value, ast.Constant)
+            and node.body[0].value.value is Ellipsis
+        )
+        if not abstract_signature:
+            self.record(node, f"{self.module}:{qualified_name}")
         self.scope = f"{qualified_name}."
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             self.scope += "<locals>."

@@ -15,19 +15,15 @@ import sys
 import tomllib
 from asyncio import run
 from contextlib import redirect_stdout
-from dataclasses import replace
 from importlib import import_module
 from pathlib import Path
 
-from ...database import (
-    Database,
-    MissingDriverError,
-    SQLiteWALRuntimeError,
-    use_database,
-)
-from ...models.privacy import classifications
-from ...project import Project
-from ...stubs import generate_stub
+from ...driver._optional import MissingDriverError
+from ...driver.sqlite.connection import SQLiteWALRuntimeError
+from ..database import use_database
+from ..models.privacy import classifications
+from ..stubs import generate_stub
+from .config import Project, _selected_project
 
 
 def init(*, config: Path | None = None):
@@ -98,37 +94,6 @@ def stubs(module: str):
     print(stub, end="")
 
 
-def _selected_project(database_config, profile):
-    r"""Load the requested project and select its database profile.
-
-    >>> from tempfile import TemporaryDirectory
-    >>> from unittest.mock import patch
-    >>> with TemporaryDirectory() as directory:
-    ...     config = Path(directory, "narabi.toml")
-    ...     _ = config.write_text('[profiles.test]\npath = ":memory:"\n')
-    ...     project = _selected_project(config, "test")
-    ...     assert project.database_settings() == ("sqlite", ":memory:")
-    """
-    project = Project.load(database_config)
-    return replace(project, profile=profile)
-
-
-def _read_database(project):
-    """Inspect a fresh SQLite project without creating its database file.
-
-    >>> from tempfile import TemporaryDirectory
-    >>> from unittest.mock import patch
-    >>> with TemporaryDirectory() as directory:
-    ...     project = Project(Path(directory), {})
-    ...     assert str(_read_database(project).database) == ":memory:"
-    ...     assert not project.database().database.exists()
-    """
-    db = project.database()
-    if db.backend == "sqlite" and str(db.database) != ":memory:" and not db.database.exists():
-        return Database("sqlite", ":memory:")
-    return db
-
-
 def seed(*, database_config: Path | None = None, profile: str | None = None):
     r"""Run the configured async project seeder in a transaction.
 
@@ -196,12 +161,8 @@ def doctor(*, database_config: Path | None = None, profile: str | None = None):
         project = _selected_project(database_config, profile)
         db = project.database()
         models = project.models()
-        missing = db.backend == "sqlite" and str(db.database) != ":memory:" and not db.database.exists()
-        sqlite = None
-        if db.backend == "sqlite":
-            sqlite = run(db._sqlite_diagnostics(missing=missing))
-        else:
-            run(db.execute("SELECT 1"))
+        missing = db._connection.missing_file
+        sqlite = run(db._connection.diagnostics(db, missing=missing))
     except (MissingDriverError, SQLiteWALRuntimeError):
         raise
     except Exception as error:
@@ -256,7 +217,7 @@ def console(*, database_config: Path | None = None, profile: str | None = None, 
     >>> with TemporaryDirectory() as directory:
     ...     config = Path(directory, "narabi.toml")
     ...     _ = config.write_text('[database]\npath = "notes.sqlite3"\n')
-    ...     with patch("narabi.console.interact") as interact, patch("narabi.database._default", None):
+    ...     with patch("narabi.console.interact") as interact, patch("narabi.core.database._default", None):
     ...         console(database_config=config, sandbox=True)
     ...         assert interact.call_args.args[1].backend == "sqlite"
     ...         assert interact.call_args.kwargs == {"sandbox": True}

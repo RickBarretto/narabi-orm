@@ -1,27 +1,23 @@
-"""Field annotations and generated defaults for Narabi models."""
+"""Compatibility imports for `narabi.fields`.
 
-from .defaults import UUID4, UUID7, Factory, Now
-from .markers import (
-    CLASSIFICATIONS as CLASSIFICATIONS,
-)
-from .markers import (
-    AutoIncrement,
-    Field,
-    Increment,
-    Indexed,
-    Length,
-    Personal,
-    Primary,
-    Private,
-    Range,
-    Ref,
-    Sensitive,
-    Unique,
-    describe,
-)
+>>> from narabi.core.fields import UUID4 as original
+>>> assert UUID4 is original
+"""
 
-__all__ = [
-    "AutoIncrement", "Factory", "Field", "Increment", "Indexed", "Length", "Now",
-    "Personal", "Primary", "Private", "Range", "Ref", "Sensitive", "UUID4",
-    "UUID7", "Unique", "describe",
-]
+from narabi.core.fields import UUID4 as UUID4
+from narabi.core.fields import UUID7 as UUID7
+from narabi.core.fields import AutoIncrement as AutoIncrement
+from narabi.core.fields import Factory as Factory
+from narabi.core.fields import Field as Field
+from narabi.core.fields import Increment as Increment
+from narabi.core.fields import Indexed as Indexed
+from narabi.core.fields import Length as Length
+from narabi.core.fields import Now as Now
+from narabi.core.fields import Personal as Personal
+from narabi.core.fields import Primary as Primary
+from narabi.core.fields import Private as Private
+from narabi.core.fields import Range as Range
+from narabi.core.fields import Ref as Ref
+from narabi.core.fields import Sensitive as Sensitive
+from narabi.core.fields import Unique as Unique
+from narabi.core.fields import describe as describe

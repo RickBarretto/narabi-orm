@@ -1,1 +1,5 @@
-"""Model declaration and persistence behavior."""
+"""Compatibility package for model declarations.
+
+>>> import narabi.models
+>>> assert narabi.models.__doc__
+"""

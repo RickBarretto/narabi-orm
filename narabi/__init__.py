@@ -1,7 +1,7 @@
 """The public API for Narabi records, queries, and migrations."""
 
-from .database import Database, use_database
-from .fields import (
+from .core.database import Database, use_database
+from .core.fields import (
     UUID4,
     UUID7,
     AutoIncrement,
@@ -18,12 +18,12 @@ from .fields import (
     Sensitive,
     Unique,
 )
-from .migrations import migrate, rollback, seed, transform, verify
-from .models.core import record, table
-from .models.enums import EnumMappingError
-from .models.lifecycle import after, before, on
-from .models.optimistic import StaleRecordError
-from .models.validation import (
+from .core.migrations import migrate, rollback, seed, transform, verify
+from .core.models.core import record, table
+from .core.models.enums import EnumMappingError
+from .core.models.lifecycle import after, before, on
+from .core.models.optimistic import StaleRecordError
+from .core.models.validation import (
     FieldError,
     ValidationError,
     ValidationResult,
@@ -31,10 +31,10 @@ from .models.validation import (
     normalize,
     validate,
 )
-from .models.values import value
-from .query import Relation, it, scope
-from .relations import StrictLoadingError
-from .relations.relationships import belongs_to, has_many
+from .core.models.values import value
+from .core.query import Relation, it, scope
+from .core.relations import StrictLoadingError
+from .core.relations.relationships import belongs_to, has_many
 
 __all__ = [
     "AutoIncrement", "Database", "Factory", "Increment", "Indexed", "Length", "Now",

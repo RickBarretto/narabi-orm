@@ -64,7 +64,7 @@ class PostgreSQLExecutorTests(unittest.IsolatedAsyncioTestCase):
             SimpleNamespace(kind="u", fields=("capacity",), name="custom unique", check=None),
             SimpleNamespace(kind="c", fields=("capacity",), name="custom check", check="(capacity <> '')"),
         )
-        with patch("narabi.migrations.postgres_executor.constraints", return_value=catalog_rows):
+        with patch("narabi.driver.postgresql.edits.constraints", return_value=catalog_rows):
             await apply_postgresql_edit(self.database, edit)
         self.assertEqual(self.statements()[1:], [
             'ALTER TABLE "shelves" DROP CONSTRAINT "custom unique"',

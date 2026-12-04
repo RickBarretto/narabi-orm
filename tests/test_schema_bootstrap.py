@@ -75,4 +75,4 @@ class SchemaBootstrapTests(unittest.IsolatedAsyncioTestCase):
                 path.write_text(f'[{section}]\nbackend = "postgresql"\nurl_env = "DATABASE_URL"\npool = true\n')
                 database = Database.from_config(path, profile="prod")
                 self.assertEqual(database.backend, "postgresql")
-                self.assertTrue(database._pool_enabled)
+                self.assertTrue(database._connection._pool_enabled)

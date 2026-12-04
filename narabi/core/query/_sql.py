@@ -109,8 +109,8 @@ def _pagination_sql(relation, database, bind):
     sql = ""
     if relation.maximum is not None:
         sql += f" LIMIT {bind(relation.maximum)}"
-    elif relation.offset and database.backend == "sqlite":
-        sql += " LIMIT -1"
+    elif relation.offset:
+        sql += database._driver.offset_without_limit
     if relation.offset:
         sql += f" OFFSET {bind(relation.offset)}"
     return sql

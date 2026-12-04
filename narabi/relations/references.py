@@ -1,195 +1,24 @@
-"""Store reference keys and resolve models when a relationship is used."""
+"""Compatibility imports for `narabi.relations.references`.
 
-import sys
-from collections.abc import Generator
-from dataclasses import dataclass
-from typing import Any, ForwardRef, Generic, TypeVar, get_type_hints
-from weakref import WeakValueDictionary
+>>> from narabi.core.relations.references import K as original
+>>> assert K is original
+"""
 
-from ..database import Database, database_for
-from ..fields import Ref, describe
-
-T = TypeVar("T")
-K = TypeVar("K")
-_models = WeakValueDictionary()
-
-
-def register_model(model):
-    _models[model.__module__, model.__qualname__] = model
-
-
-def model_namespace(model):
-    prefix, _, name = model.__qualname__.rpartition(".")
-    namespace = {
-        qualified.rpartition(".")[2]: target
-        for (module, qualified), target in _models.items()
-        if module == model.__module__ and qualified.rpartition(".")[0] == prefix
-    }
-    namespace.update(vars(model))
-    namespace[name] = model
-    return namespace
-
-
-def model_fields(model):
-    namespace = model_namespace(model)
-    pending = set()
-    while True:
-        try:
-            hints = get_type_hints(model, localns=namespace)
-            break
-        except NameError as error:
-            if error.name is None or error.name in pending:
-                raise
-            pending.add(error.name)
-            namespace[error.name] = ForwardRef(error.name)
-    metadata = {name: describe(hint) for name, hint in hints.items()}
-    for name, annotation in vars(model).get("__annotations__", {}).items():
-        declared = describe(annotation)
-        if (Ref,) in declared.markers and isinstance(declared.type, ForwardRef):
-            # Keep quoted targets deferred even if get_type_hints found a
-            # same-named model left over from an earlier factory invocation.
-            metadata[name] = declared
-    for name, field in metadata.items():
-        if (Ref,) not in field.markers and isinstance(field.type, ForwardRef):
-            raise TypeError(f"Unresolved type for {model.__qualname__}.{name}: {field.type.__forward_arg__}")
-    return metadata
-
-
-class Reference(Generic[T, K]):
-    """An awaitable reference whose key is available without a query."""
-
-    def __init__(self, instance, field):
-        self._instance = instance
-        self._field = field
-
-    @property
-    def id(self) -> K:
-        return self._field.read(self._instance)
-
-    async def _fetch(self) -> T:
-        key = self.id
-        if key is None:
-            if self._field.info.nullable:
-                return None
-            raise LookupError(f"Missing reference: {self._field.name}")
-        database = database_for(getattr(self._instance, "_record_state", None), None)
-        target = self._field.target()
-        cached = cached_relationship(self._instance, self._field, key, database)
-        if cached is not None:
-            if cached.value is None and not self._field.info.nullable:
-                raise LookupError(f"No {target.__name__} record found")
-            return cached.value
-        require_lazy_loading(self._instance, self._field.name)
-        if self._field.info.nullable:
-            return await target.find(key, db=database)
-        return await target.require(key, db=database)
-
-    def __await__(self) -> Generator[Any, None, T]:
-        return self._fetch().__await__()
-
-    def __repr__(self) -> str:
-        return repr(self.id)
-
-    def __eq__(self, other: object) -> bool:
-        return isinstance(other, Reference) and self._field is other._field and self.id == other.id
-
-
-class ReferenceField:
-    def __init__(self, owner, name, info):
-        self.owner = owner
-        self.name = name
-        self.info = info
-        self._target = None
-
-    def target(self):
-        if self._target is not None:
-            return self._target
-        target = self.info.type
-        if isinstance(target, ForwardRef):
-            target = target.__forward_arg__
-        if isinstance(target, str):
-            try:
-                target = eval(target, vars(sys.modules[self.owner.__module__]), model_namespace(self.owner))
-            except NameError as error:
-                raise TypeError(f"Unresolved reference {self.owner.__qualname__}.{self.name}: {target}") from error
-        if not isinstance(target, type) or not hasattr(target, "_record_key"):
-            raise TypeError(f"{self.owner.__qualname__}.{self.name} must reference a table model")
-        self._target = target
-        return target
-
-    def key(self, value):
-        if isinstance(value, Reference):
-            if value._field.target() is not self.target():
-                raise TypeError(f"Invalid reference for {self.name}")
-            return value.id
-        if hasattr(type(value), "_record_key"):
-            target = self.target()
-            if not isinstance(value, target):
-                raise TypeError(f"{self.name} expects a {target.__name__} reference")
-            if not value.persisted:
-                raise ValueError(f"{self.name} expects a saved {target.__name__}")
-            return value._record_state.key
-        return value
-
-    def read(self, instance):
-        return vars(instance)[self.name]
-
-    def __get__(self, instance, owner):
-        return self if instance is None else Reference(instance, self)
-
-    def __set__(self, instance, value):
-        vars(instance)[self.name] = self.key(value)
-
-
-def reference_for(model, name):
-    references = getattr(model, "_record_references", {})
-    if name in references:
-        return references[name]
-    if name.endswith("_id"):
-        return references.get(name[:-3])
-    return None
-
-
-def field_value(instance, name, *default):
-    reference = getattr(type(instance), "_record_references", {}).get(name)
-    return reference.read(instance) if reference is not None else getattr(instance, name, *default)
-
-
-@dataclass(frozen=True)
-class _LoadedRelationship:
-    key: object
-    database: Database
-    value: Any
-
-
-def cache_relationship(instance, relationship, key, database, value):
-    cache = vars(instance).setdefault("_record_loaded_relationships", {})
-    entry = _LoadedRelationship(key, database, value)
-    cache[relationship] = entry
-
-    def invalidate():
-        if cache.get(relationship) is entry:
-            del cache[relationship]
-
-    database._on_rollback(invalidate)
-
-
-def cached_relationship(instance, relationship, key, database):
-    cache = vars(instance).get("_record_loaded_relationships", {})
-    entry = cache.get(relationship)
-    if entry is not None and entry.key == key and entry.database is database:
-        return entry
-    return None
-
-
-def clear_relationship_cache(instance):
-    vars(instance).pop("_record_loaded_relationships", None)
-
-
-class StrictLoadingError(RuntimeError):
-    """An association would require a query on a strict-loaded record."""
-
-
-def require_lazy_loading(instance, name):
-    if getattr(instance, "_record_strict_loading", False):
-        raise StrictLoadingError(f"{type(instance).__qualname__}.{name} requires a relationship query")
+from narabi.core.relations.references import K as K
+from narabi.core.relations.references import Reference as Reference
+from narabi.core.relations.references import ReferenceField as ReferenceField
+from narabi.core.relations.references import StrictLoadingError as StrictLoadingError
+from narabi.core.relations.references import T as T
+from narabi.core.relations.references import cache_relationship as cache_relationship
+from narabi.core.relations.references import cached_relationship as cached_relationship
+from narabi.core.relations.references import (
+    clear_relationship_cache as clear_relationship_cache,
+)
+from narabi.core.relations.references import field_value as field_value
+from narabi.core.relations.references import model_fields as model_fields
+from narabi.core.relations.references import model_namespace as model_namespace
+from narabi.core.relations.references import reference_for as reference_for
+from narabi.core.relations.references import register_model as register_model
+from narabi.core.relations.references import (
+    require_lazy_loading as require_lazy_loading,
+)

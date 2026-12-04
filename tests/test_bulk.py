@@ -92,7 +92,7 @@ class BulkTests(unittest.IsolatedAsyncioTestCase):
         second_time = first_time + timedelta(seconds=1)
         sku = SKU("vendor", "first")
         created_sku = SKU("vendor", "new")
-        with patch("narabi.models.bulk.utc_now", return_value=first_time):
+        with patch("narabi.core.models.bulk.utc_now", return_value=first_time):
             count = await Stock.bulk_insert(iter([
                 {"sku": sku, "label": "  Original  "},
                 {"sku": SKU("vendor", "explicit"), "label": "Explicit", "id": 9999},
@@ -102,7 +102,7 @@ class BulkTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((original.label, original.quantity), ("Original", 1))
         self.assertEqual(await KeyOnly.bulk_insert([{}, {}], db=database), 2)
 
-        with patch("narabi.models.bulk.utc_now", return_value=second_time):
+        with patch("narabi.core.models.bulk.utc_now", return_value=second_time):
             count = await Stock.bulk_upsert([
                 {"sku": sku, "label": "unused on conflict", "quantity": 7},
                 {"sku": created_sku, "label": "  Added  "},

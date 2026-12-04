@@ -170,7 +170,7 @@ async def run_transaction(database, *, write=False, migration=False):
     ...         assert active is db
     >>> run(example())
     """
-    if type(write) is not bool or (write and database.backend != "sqlite"):
+    if type(write) is not bool or (write and not database._connection.allows_write_lock):
         raise ValueError("write must be a boolean and requires SQLite when enabled")
     if database._sandbox_owner is not None and database._sandbox_owner is not current_task():
         raise RuntimeError("Run sandbox database operations in the console task")
@@ -222,7 +222,7 @@ async def _outer_transaction(database, connection_context):
                 await operation.wait(connection.commit())
                 committed = True
             except BaseException as failure:
-                unknown = committing and database.backend == "postgresql" and connection.closed
+                unknown = committing and database._connection.commit_outcome_unknown(connection)
                 if unknown:
                     failure.add_note("The database commit outcome is unknown")
                 else:
