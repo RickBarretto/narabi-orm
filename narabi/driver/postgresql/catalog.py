@@ -133,7 +133,8 @@ def _postgres_constraints(constraints):
     unique = set()
     references = []
     notes = []
-    for constraint in constraints:
+    # PostgreSQL 18 stores not-null constraints in pg_constraint. Column rows carry nullability.
+    for constraint in (row for row in constraints if row[1] != "n"):
         _, key, fields, same_schema, target, targets, *_ = constraint
         if key == "p":
             primary = tuple(fields)
@@ -141,7 +142,7 @@ def _postgres_constraints(constraints):
             unique.add(fields[0])
         elif key == "f" and same_schema and len(fields) == len(targets) == 1:
             references.append((fields[0], target, targets[0]))
-        elif key != "n":
+        else:
             notes.append("CHECK constraint stays in the database" if key == "c"
                          else f"constraint {constraint[0]!r} stays in the database")
     return primary, unique, references, notes
@@ -157,28 +158,42 @@ async def _postgres_catalog(db):
             result.append(CatalogTable(name, (), (), frozenset(), (), (), unsupported=True))
             continue
 
-        primary, unique, references, notes = _postgres_constraints(await read(_CONSTRAINTS, (name,)))
-
-        columns = []
-        for column, declared, not_null, identity, default, generated, *_ in await read(_COLUMNS, (name,)):
-            sql_type = re.sub(r"\([0-9]+\)", "", declared)
-            python_type = _POSTGRES_KINDS.get(sql_type)
-            automatic = bool(identity)
-            if primary == (column,) and python_type == "int" and default and default.startswith("nextval("):
-                rows = await read(
-                    "SELECT pg_catalog.pg_get_serial_sequence("
-                    "pg_catalog.quote_ident(pg_catalog.current_schema()) || '.' || pg_catalog.quote_ident(%s), %s)",
-                    (name, column),
-                )
-                automatic = rows[0][0] is not None
-            columns.append(CatalogColumn(
-                column, python_type, not not_null, automatic, default is not None, bool(generated),
-            ))
-        for index in await read(_INDEXES, (name,)):
-            if not index[8]:
-                notes.append(f"index {index[0]!r} stays in the database")
-        result.append(CatalogTable(name, tuple(columns), primary, frozenset(unique), tuple(references), tuple(notes)))
+        result.append(await _catalog_table(read, name))
     return result
+
+
+async def _catalog_table(read, name):
+    """Collect the columns, constraints, and index notes for one table.
+
+    >>> from asyncio import run
+    >>> from unittest.mock import AsyncMock
+    >>> read = AsyncMock(side_effect=[[], [("title", "text", False, "", None, "")], []])
+    >>> table = run(_catalog_table(read, "books"))
+    >>> table.columns[0].name
+    'title'
+    """
+    primary, unique, references, notes = _postgres_constraints(await read(_CONSTRAINTS, (name,)))
+
+    columns = []
+    for column, declared, not_null, identity, default, generated, *_ in await read(_COLUMNS, (name,)):
+        sql_type = re.sub(r"\([0-9]+\)", "", declared)
+        python_type = _POSTGRES_KINDS.get(sql_type)
+        automatic = bool(identity)
+        if primary == (column,) and python_type == "int" and default and default.startswith("nextval("):
+            rows = await read(
+                "SELECT pg_catalog.pg_get_serial_sequence("
+                "pg_catalog.quote_ident(pg_catalog.current_schema()) || '.' || pg_catalog.quote_ident(%s), %s)",
+                (name, column),
+            )
+            automatic = rows[0][0] is not None
+        columns.append(CatalogColumn(
+            column, python_type, not not_null, automatic, default is not None, bool(generated),
+        ))
+    notes.extend(
+        f"index {index[0]!r} stays in the database"
+        for index in await read(_INDEXES, (name,)) if not index[8]
+    )
+    return CatalogTable(name, tuple(columns), primary, frozenset(unique), tuple(references), tuple(notes))
 
 
 async def inspect_catalog(database):

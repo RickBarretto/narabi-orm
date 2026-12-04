@@ -36,16 +36,23 @@ def _checks(sql, tokens):
         if token[0].upper() != "CHECK" or tokens[position + 1][0] != "(":
             continue
         start = tokens[position + 1].end()
-        depth = 1
-        for item in tokens[position + 2:]:
-            if item[0] == "(":
-                depth += 1
-            elif item[0] == ")":
-                depth -= 1
-                if depth == 0:
-                    checks.append(sql[start:item.start()].strip())
-                    break
+        if (end := _closing_parenthesis(tokens[position + 2:])) is not None:
+            checks.append(sql[start:end].strip())
     return tuple(checks)
+
+
+def _closing_parenthesis(tokens):
+    """Find the closing offset after an already consumed opening parenthesis.
+
+    >>> _closing_parenthesis(_sql_tokens("(n) )"))
+    4
+    """
+    depth = 1
+    for token in tokens:
+        depth += (token[0] == "(") - (token[0] == ")")
+        if not depth:
+            return token.start()
+    return None
 
 
 async def _foreign_keys(database, table):
@@ -69,9 +76,7 @@ async def _indexes(database, table):
     )
     uniques = set()
     indexes = []
-    for name, unique, origin, partial in rows:
-        if origin == "pk":
-            continue
+    for name, unique, origin, partial in (row for row in rows if row[2] != "pk"):
         index_fields = await database.execute(
             'SELECT name, "desc", coll FROM pragma_index_xinfo(?) WHERE "key" ORDER BY seqno',
             (name,), fetch=True,
@@ -82,12 +87,13 @@ async def _indexes(database, table):
         ):
             raise ValueError(f"{table}: unsupported SQLite index {name!r}")
         fields = tuple(field for field, _, _ in index_fields)
-        if origin == "u":
-            if len(fields) != 1:
-                raise ValueError(f"{table}: unsupported SQLite unique constraint {name!r}")
-            uniques.add(fields[0])
-        else:
+        if origin != "u":
             indexes.append(Index(fields, name=name, unique=bool(unique)))
+            continue
+        field, *remaining = fields or (None,)
+        if field is None or remaining:
+            raise ValueError(f"{table}: unsupported SQLite unique constraint {name!r}")
+        uniques.add(field)
     return uniques, tuple(indexes)
 
 

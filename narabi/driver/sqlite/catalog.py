@@ -61,37 +61,46 @@ async def _sqlite_catalog(read):
         if kind != "table":
             result.append(CatalogTable(name, (), (), frozenset(), (), (), unsupported=True))
             continue
-        fields = await read(
-            'SELECT name, type, "notnull", dflt_value, pk, hidden FROM pragma_table_xinfo(?) ORDER BY cid',
-            (name,),
-        )
-        indexes = await read('SELECT name, "unique", origin, partial FROM pragma_index_list(?) ORDER BY name', (name,))
-        primary = tuple(field[0] for field in sorted(fields, key=lambda field: field[4]) if field[4])
-        has_pk_index = any(origin == "pk" for _, _, origin, _ in indexes)
-        columns = []
-        for column, declared, not_null, default, key, hidden in fields:
-            automatic = bool(key and len(primary) == 1 and declared.upper() == "INTEGER"
-                             and not without_rowid and not has_pk_index)
-            columns.append(CatalogColumn(
-                column, _sqlite_kind(declared), not (not_null or automatic or (key and without_rowid)),
-                automatic, default is not None, bool(hidden),
-            ))
-        unique, notes = await _sqlite_indexes(read, indexes)
-        if _checks(sql, _sql_tokens(sql)):
-            notes.append("CHECK constraints stay in the database")
-
-        foreign = await read('SELECT id, "table", "from", "to" FROM pragma_foreign_key_list(?)', (name,))
-        groups = {}
-        for number, target, field, column in foreign:
-            groups.setdefault(number, []).append((field, target, column))
-        references = []
-        for group in groups.values():
-            if len(group) == 1:
-                references.extend(group)
-            else:
-                notes.append("composite foreign key stays as scalar fields")
-        result.append(CatalogTable(name, tuple(columns), primary, frozenset(unique), tuple(references), tuple(notes)))
+        result.append(await _catalog_table(read, name, without_rowid, sql))
     return result
+
+
+async def _catalog_table(read, name, without_rowid, sql):
+    """Inspect the columns and constraints of an ordinary SQLite table.
+
+    >>> from asyncio import run
+    >>> from unittest.mock import AsyncMock
+    >>> read = AsyncMock(side_effect=[[("id", "INTEGER", False, None, 1, 0)], [], []])
+    >>> table = run(_catalog_table(read, "items", False, "CREATE TABLE items (id INTEGER PRIMARY KEY)"))
+    >>> table.name, table.columns[0].automatic
+    ('items', True)
+    """
+    fields = await read(
+        'SELECT name, type, "notnull", dflt_value, pk, hidden FROM pragma_table_xinfo(?) ORDER BY cid',
+        (name,),
+    )
+    indexes = await read('SELECT name, "unique", origin, partial FROM pragma_index_list(?) ORDER BY name', (name,))
+    primary = tuple(field[0] for field in sorted(fields, key=lambda field: field[4]) if field[4])
+    has_pk_index = any(origin == "pk" for _, _, origin, _ in indexes)
+    columns = []
+    for column, declared, not_null, default, key, hidden in fields:
+        automatic = bool(key and len(primary) == 1 and declared.upper() == "INTEGER"
+                         and not without_rowid and not has_pk_index)
+        columns.append(CatalogColumn(
+            column, _sqlite_kind(declared), not (not_null or automatic or (key and without_rowid)),
+            automatic, default is not None, bool(hidden),
+        ))
+    unique, notes = await _sqlite_indexes(read, indexes)
+    if _checks(sql, _sql_tokens(sql)):
+        notes.append("CHECK constraints stay in the database")
+
+    foreign = await read('SELECT id, "table", "from", "to" FROM pragma_foreign_key_list(?)', (name,))
+    groups = {}
+    for number, target, field, column in foreign:
+        groups.setdefault(number, []).append((field, target, column))
+    references = [group[0] for group in groups.values() if len(group) == 1]
+    notes.extend("composite foreign key stays as scalar fields" for group in groups.values() if len(group) != 1)
+    return CatalogTable(name, tuple(columns), primary, frozenset(unique), tuple(references), tuple(notes))
 
 
 async def inspect_catalog(database):
