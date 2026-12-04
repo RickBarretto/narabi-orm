@@ -74,17 +74,32 @@ def _assignments(relation, database, bind, name, value):
     if name not in model._record_fields or name == model._record_key or name in model._record_managed_fields:
         raise ValueError(f"Invalid update field: {name!r}")
     if isinstance(value, (Field, _Arithmetic)):
-        if name in model._record_enum_fields:
-            raise ValueError("Enum assignments require an enum member")
-        if name in model._record_value_fields:
-            raise ValueError("Expression assignments require a scalar target field")
-        column = relation._field(name)
-        expression = compile_assignment(value, relation._field, bind)
-        return [f"{column} = {expression}"]
+        return [_expression_assignment(relation, bind, name, value)]
     if isinstance(value, (Predicate, Descending)):
         raise TypeError("Expected a literal or an assignment expression")
     fields = physical_values(model, {name: relation._field_value(name, value)}, database)
     return [f"{relation._field(path)} = {bind(bound)}" for path, bound in fields.items()]
+
+
+def _expression_assignment(relation, bind, name, value):
+    """Render an assignment whose value is a field or arithmetic expression.
+
+    >>> from narabi import Primary, it, table
+    >>> @table
+    ... class Entry:
+    ...     id: Primary[int]
+    ...     quantity: int
+    >>> _expression_assignment(Entry.all, lambda _: "?", "quantity", it.quantity + 1)
+    '"quantity" = ("quantity" + ?)'
+    """
+    model = relation.model
+    if name in model._record_enum_fields:
+        raise ValueError("Enum assignments require an enum member")
+    if name in model._record_value_fields:
+        raise ValueError("Expression assignments require a scalar target field")
+    column = relation._field(name)
+    expression = compile_assignment(value, relation._field, bind)
+    return f"{column} = {expression}"
 
 
 async def update_relation(relation, database, values, *, now):

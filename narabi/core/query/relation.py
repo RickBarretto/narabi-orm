@@ -157,9 +157,8 @@ class Relation(Generic[T]):
             raise TypeError("Relations support slicing with start and stop")
         if selection.step is not None and (type(selection.step) is not int or selection.step != 1):
             raise ValueError("Relation slice step must be 1")
-        for bound in (selection.start, selection.stop):
-            if bound is not None and (type(bound) is not int or bound < 0):
-                raise ValueError("Relation slice bounds must be nonnegative integers")
+        if any(bound is not None and (type(bound) is not int or bound < 0) for bound in (selection.start, selection.stop)):
+            raise ValueError("Relation slice bounds must be nonnegative integers")
         start = selection.start if selection.start is not None else 0
         stop = selection.stop
         if self.maximum is not None:
@@ -191,7 +190,6 @@ class Relation(Generic[T]):
     def _group_value_comparison(self, path, operator, value):
         if self._value_columns(path) is not None:
             raise ValueError("Use component predicates in having()")
-        return None
 
     def _query_database(self) -> Database:
         """Use the bound database or resolve the current default at execution time.

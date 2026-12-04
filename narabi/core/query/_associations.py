@@ -237,21 +237,33 @@ def join_relations(relation, *names, kind):
     >>> query._joins[0].target is Member
     True
     """
-    from ..relations.relationships import describe_join
-
     if kind not in ("inner", "left"):
         raise ValueError("Join kind must be 'inner' or 'left'")
     joins = {join.name: join for join in relation._joins}
     for name in names:
-        if not isinstance(name, str):
-            raise TypeError("join() expects relationship names")
-        if name in joins:
-            if joins[name].kind != kind:
-                raise ValueError(f"Conflicting join kinds for {name!r}")
-            continue
-        target, source_field, target_field, through = describe_join(relation.model, name)
-        joins[name] = _Join(name, target, source_field, target_field, kind, through)
+        _add_join(joins, relation.model, name, kind)
     return attrs.evolve(relation, joins=tuple(joins.values()))
+
+
+def _add_join(joins, model, name, kind):
+    """Add a named join, preserving the order of previously requested joins.
+
+    >>> _add_join({}, None, 1, "inner")
+    Traceback (most recent call last):
+    ...
+    TypeError: join() expects relationship names
+    """
+    from ..relations.relationships import describe_join
+
+    if not isinstance(name, str):
+        raise TypeError("join() expects relationship names")
+    existing = joins.get(name)
+    if existing is not None:
+        if existing.kind != kind:
+            raise ValueError(f"Conflicting join kinds for {name!r}")
+        return
+    target, source_field, target_field, through = describe_join(model, name)
+    joins[name] = _Join(name, target, source_field, target_field, kind, through)
 
 
 async def through_records(relation, link, keys, database):
