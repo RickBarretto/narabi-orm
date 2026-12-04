@@ -1,5 +1,7 @@
 """Compatibility imports for `narabi.migrations.schema`.
 
+Implementation lives in `narabi.core.migrations.schema`.
+
 >>> from narabi.core.migrations.schema import COLUMN_KINDS as original
 >>> assert COLUMN_KINDS is original
 """

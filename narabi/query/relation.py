@@ -1,5 +1,7 @@
 """Compatibility imports for `narabi.query.relation`.
 
+Implementation lives in `narabi.core.query.relation`.
+
 >>> from narabi.core.query.relation import P as original
 >>> assert P is original
 """

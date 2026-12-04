@@ -1,5 +1,7 @@
 """Compatibility imports for `narabi.models.state`.
 
+Implementation lives in `narabi.core.models.state`.
+
 >>> from narabi.core.models.state import PersistenceState as original
 >>> assert PersistenceState is original
 """

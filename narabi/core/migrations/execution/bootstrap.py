@@ -1,7 +1,7 @@
 """Create an initial schema atomically in an empty database."""
 
-from ..schema import schema_statements
-from .errors import MigrationError
+from ...schema import schema_statements
+from ..errors import MigrationError
 from .executor import _migration_transaction, _validate_edits
 
 

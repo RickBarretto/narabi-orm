@@ -1,5 +1,7 @@
 """Compatibility imports for `narabi.models.timestamps`.
 
+Implementation lives in `narabi.core.models.timestamps`.
+
 >>> from narabi.core.models.timestamps import PERSISTENCE_TIMESTAMPS as original
 >>> assert PERSISTENCE_TIMESTAMPS is original
 """

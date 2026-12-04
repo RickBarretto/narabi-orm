@@ -1,5 +1,7 @@
 """Compatibility imports for `narabi.migrations.postgresql`.
 
+Implementation lives in `narabi.driver.postgresql.drift`.
+
 >>> from narabi.driver.postgresql.drift import constraints as original
 >>> assert constraints is original
 """

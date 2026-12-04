@@ -3,7 +3,7 @@
 >>> from asyncio import run
 >>> from narabi import Primary
 >>> from types import ModuleType
->>> from . import migrate
+>>> from .. import migrate
 >>> module = ModuleType("initial")
 >>> @migrate
 ... async def initial(query):
@@ -21,15 +21,15 @@ from collections.abc import Iterable
 from contextlib import asynccontextmanager
 from types import ModuleType
 
-from ..database import Database
-from .errors import MigrationError
-from .lookup import apply_lookup
-from .planning import _DataStep as _DataStep
-from .planning import _Edit as _Edit
-from .planning import _prepare as _prepare
-from .planning import _RecordingQuery as _RecordingQuery
-from .planning import _validate_edits as _validate_edits
-from .schema import Schema
+from ...database import Database
+from ..errors import MigrationError
+from ..lookup import apply_lookup
+from ..planning import _DataStep as _DataStep
+from ..planning import _Edit as _Edit
+from ..planning import _prepare as _prepare
+from ..planning import _RecordingQuery as _RecordingQuery
+from ..planning import _validate_edits as _validate_edits
+from ..schema import Schema
 
 
 def _require_backend(database):
@@ -104,7 +104,10 @@ async def _run_data_step(database, step):
 
 
 async def _execute(database, existing, desired, actions, *, before_edit=None):
-    """Apply a checked batch and verify the resulting database schema.
+    """Apply planned edits and data steps in order inside the caller’s transaction.
+
+    Check drift before applying edits. Finish driver work such as deferred
+    constraints before checking the final schema.
 
     >>> from asyncio import run
     >>> db = Database("sqlite", ":memory:")
@@ -139,7 +142,7 @@ async def apply_migrations(
     >>> from asyncio import run
     >>> from narabi import Primary
     >>> from types import ModuleType
-    >>> from . import migrate
+    >>> from .. import migrate
     >>> module = ModuleType("initial")
     >>> @migrate
     ... async def initial(query):

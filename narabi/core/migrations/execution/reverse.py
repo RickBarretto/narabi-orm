@@ -3,9 +3,11 @@
 from inspect import iscoroutinefunction
 from pathlib import Path
 
-from ..database import Database, identifier
-from .diff import diff
-from .errors import MigrationError
+from ...database import Database, identifier
+from ..diff import diff
+from ..errors import MigrationError
+from ..replay import migration_steps, replay_steps
+from ..schema import Schema
 from .executor import (
     _DataStep,
     _Edit,
@@ -16,8 +18,6 @@ from .executor import (
     _validate_edits,
 )
 from .history import _TABLE, _load, _read, _sources, _verify
-from .replay import migration_steps, replay_steps
-from .schema import Schema
 
 
 def _inverse(edits, name):

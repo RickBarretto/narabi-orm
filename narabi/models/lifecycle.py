@@ -1,5 +1,7 @@
 """Compatibility imports for `narabi.models.lifecycle`.
 
+Implementation lives in `narabi.core.models.lifecycle`.
+
 >>> from narabi.core.models.lifecycle import Lifecycle as original
 >>> assert Lifecycle is original
 """

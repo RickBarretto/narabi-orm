@@ -1,5 +1,7 @@
 """Compatibility imports for `narabi.models.inflection`.
 
+Implementation lives in `narabi.core.models.inflection`.
+
 >>> from narabi.core.models.inflection import singular_model_name as original
 >>> assert singular_model_name is original
 """

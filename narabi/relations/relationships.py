@@ -1,5 +1,7 @@
 """Compatibility imports for `narabi.relations.relationships`.
 
+Implementation lives in `narabi.core.relations.relationships`.
+
 >>> from narabi.core.relations.relationships import HasMany as original
 >>> assert HasMany is original
 """
