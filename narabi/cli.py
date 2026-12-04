@@ -25,7 +25,7 @@ app.command(privacy)
 app.command(schema_app)
 
 
-def _register_commands():
+def _register_commands() -> None:
     """Expose the command summaries in the CLI help.
 
     Examples
@@ -52,7 +52,7 @@ def _register_commands():
 _register_commands()
 
 
-def main():
+def main() -> None:
     """Run the CLI and report expected failures with an error exit status.
 
     Examples

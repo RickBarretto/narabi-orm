@@ -1,8 +1,11 @@
 """Optional IPython console and task-owned rollback sandbox."""
 
+from __future__ import annotations
+
 import sys
 from asyncio import (
     CancelledError,
+    Future,
     Queue,
     Runner,
     create_task,
@@ -10,8 +13,14 @@ from asyncio import (
     get_running_loop,
     shield,
 )
+from collections.abc import Coroutine
 from contextlib import nullcontext, suppress
 from pathlib import Path
+from typing import TYPE_CHECKING, Any, Self
+
+if TYPE_CHECKING:
+    from .core.database import Database
+    from .core.project.config import Project
 
 
 class _RollbackSandbox(Exception):
@@ -19,11 +28,11 @@ class _RollbackSandbox(Exception):
 
 
 class _Sandbox:
-    def __init__(self, runner, database):
+    def __init__(self, runner: Runner, database: Database) -> None:
         self.runner = runner
         self.database = database
 
-    async def _start(self):
+    async def _start(self) -> None:
         self.commands = Queue()
         ready = get_running_loop().create_future()
         self.task = create_task(self._serve(ready))
@@ -33,7 +42,7 @@ class _Sandbox:
             await self.task
             raise
 
-    async def _serve(self, ready):
+    async def _serve(self, ready: Future[None]) -> None:
         self.database._sandbox_owner = current_task()
         try:
             async with self.database.transaction():
@@ -48,7 +57,7 @@ class _Sandbox:
         finally:
             self.database._sandbox_owner = None
 
-    async def _run_cell(self, coroutine, response):
+    async def _run_cell[T](self, coroutine: Coroutine[Any, Any, T], response: Future[T]) -> None:
         """Run one cell inside a savepoint and deliver its result to the console.
 
         Examples
@@ -75,28 +84,28 @@ class _Sandbox:
             return
         response.set_result(result)
 
-    def __enter__(self):
+    def __enter__(self) -> Self:
         self.runner.run(self._start())
         return self
 
-    async def _stop(self):
+    async def _stop(self) -> None:
         self.task.cancel()
         with suppress(CancelledError):
             await self.task
 
-    def __exit__(self, *_):
+    def __exit__(self, *_: object) -> None:
         self.runner.run(self._stop())
 
-    async def _submit(self, coroutine):
+    async def _submit[T](self, coroutine: Coroutine[Any, Any, T]) -> T:
         response = get_running_loop().create_future()
         self.commands.put_nowait((coroutine, response))
         return await shield(response)
 
-    def __call__(self, coroutine):
+    def __call__[T](self, coroutine: Coroutine[Any, Any, T]) -> T:
         return self.runner.run(self._submit(coroutine))
 
 
-def interact(project, database, *, sandbox=False):
+def interact(project: Project, database: Database, *, sandbox: bool = False) -> None:
     try:
         from IPython.terminal.embed import InteractiveShellEmbed
     except ModuleNotFoundError as error:
