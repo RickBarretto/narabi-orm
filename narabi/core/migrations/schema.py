@@ -53,13 +53,22 @@ class Column:
         _validate_name(self.name)
         if self.kind not in _TYPES:
             raise ValueError(f"{self.name}: unsupported column type {self.kind!r}")
-        for name in ("primary", "nullable", "unique", "auto_increment"):
-            if type(getattr(self, name)) is not bool:
-                raise ValueError(f"{self.name}: {name} must be a boolean")
+        flags = ("primary", "nullable", "unique", "auto_increment")
+        invalid = next((name for name in flags if type(getattr(self, name)) is not bool), None)
+        if invalid is not None:
+            raise ValueError(f"{self.name}: {invalid} must be a boolean")
         if self.primary and self.nullable:
             raise ValueError(f"{self.name}: primary columns cannot be nullable")
         if self.auto_increment and (self.kind != "integer" or not self.primary):
             raise ValueError(f"{self.name}: generated IDs require an integer primary column")
+        self._validate_default()
+
+    def _validate_default(self) -> None:
+        """Validate defaults supported by schema migrations.
+
+        >>> Column("quantity", "integer", default=3).default
+        3
+        """
         if self.default is not None and (
             self.kind != "integer" or type(self.default) is not int or self.auto_increment
             or not -(2**31) <= self.default < 2**31
@@ -134,17 +143,25 @@ class Table:
                     or any(key in self.retired for key, _, _ in rows)):
                 raise ValueError(f"{self.name}: invalid enum lookup definition")
             object.__setattr__(self, "lookup", rows)
+        self._validate_members()
+
+    def _validate_members(self) -> None:
+        """Check that a table's columns, indexes, and constraints agree.
+
+        >>> Table("items", ())
+        Traceback (most recent call last):
+        ...
+        ValueError: items: columns must be nonempty and unique
+        """
         names = {column.name for column in self.columns}
         if not names or len(names) != len(self.columns):
             raise ValueError(f"{self.name}: columns must be nonempty and unique")
         if sum(column.primary for column in self.columns) > 1:
             raise ValueError(f"{self.name}: only one primary column is supported")
-        for index in self.indexes:
-            if not names.issuperset(index.fields):
-                raise ValueError(f"{self.name}: index must name existing columns")
-        for check in self.checks:
-            if not isinstance(check, str) or not check.strip() or "\0" in check:
-                raise ValueError(f"{self.name}: check must be a nonempty SQL expression")
+        if any(not names.issuperset(index.fields) for index in self.indexes):
+            raise ValueError(f"{self.name}: index must name existing columns")
+        if any(not isinstance(check, str) or not check.strip() or "\0" in check for check in self.checks):
+            raise ValueError(f"{self.name}: check must be a nonempty SQL expression")
 
     def _definition(self) -> dict:
         result = {
@@ -157,6 +174,25 @@ class Table:
             result["lookup"] = self.lookup
             result["retired"] = self.retired
         return result
+
+
+def _validate_reference(columns, table, column):
+    """Check that a foreign key points to a compatible unique column.
+
+    >>> target = Column("id", "integer", primary=True)
+    >>> member = Column("team_id", "integer", references=Reference("team", "id"))
+    >>> _validate_reference({("team", "id"): target}, Table("member", (member,)), member) is None
+    True
+    """
+    reference = column.references
+    target = columns.get((reference.table, reference.field))
+    location = f"{table.name}.{column.name}"
+    if target is None:
+        raise ValueError(f"{location}: unknown reference {reference.table}.{reference.field}")
+    if target.kind != column.kind:
+        raise ValueError(f"{location}: referenced column must have the same type")
+    if not (target.primary or target.unique):
+        raise ValueError(f"{location}: referenced column must be primary or unique")
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,18 +230,8 @@ class Schema:
                 if index_name in indexes:
                     raise ValueError(f"Duplicate index: {index_name}")
                 indexes.add(index_name)
-            for column in table.columns:
-                reference = column.references
-                if reference is None:
-                    continue
-                target = columns.get((reference.table, reference.field))
-                location = f"{table.name}.{column.name}"
-                if target is None:
-                    raise ValueError(f"{location}: unknown reference {reference.table}.{reference.field}")
-                if target.kind != column.kind:
-                    raise ValueError(f"{location}: referenced column must have the same type")
-                if not (target.primary or target.unique):
-                    raise ValueError(f"{location}: referenced column must be primary or unique")
+            for column in (column for column in table.columns if column.references is not None):
+                _validate_reference(columns, table, column)
 
     def to_sql(self, dialect: str) -> str:
         self.validate()

@@ -58,6 +58,31 @@ def _validate_renames(before, after, renames):
         rename_targets.add((table, new))
 
 
+def _column_changes(before, after, renames, allow_drop_add):
+    """Compare columns after applying explicit renames to the old names.
+
+    >>> before = Table("items", (Column("code", "text"),))
+    >>> after = Table("items", (Column("sku", "text"),))
+    >>> [change.kind for change in _column_changes(before, after, {("items", "code"): "sku"}, False)]
+    ['rename_column']
+    """
+    name = before.name
+    old_columns = {}
+    for column in before.columns:
+        new_name = renames.get((name, column.name), column.name)
+        link = column.references
+        if link is not None:
+            link = replace(link, field=renames.get((link.table, link.field), link.field))
+        normalized = replace(column, name=new_name, references=link)
+        old_columns[new_name] = normalized
+        if new_name != column.name:
+            yield Change("rename_column", name, column, normalized)
+    new_columns = {column.name: column for column in after.columns}
+    if old_columns.keys() - new_columns.keys() and new_columns.keys() - old_columns.keys() and not allow_drop_add:
+        raise ValueError(f"{name}: confirm column renames or pass allow_drop_add=True for intentional drops")
+    yield from _compare("column", name, old_columns, new_columns)
+
+
 def diff(
     previous: Schema,
     desired: Schema,
@@ -82,20 +107,7 @@ def diff(
     changes.extend(Change("add_table", name, after=after[name]) for name in sorted(added_tables))
 
     for name in sorted(common):
-        old_columns = {}
-        for column in before[name].columns:
-            new_name = renames.get((name, column.name), column.name)
-            link = column.references
-            if link is not None:
-                link = replace(link, field=renames.get((link.table, link.field), link.field))
-            normalized = replace(column, name=new_name, references=link)
-            old_columns[new_name] = normalized
-            if new_name != column.name:
-                changes.append(Change("rename_column", name, column, normalized))
-        new_columns = {column.name: column for column in after[name].columns}
-        if old_columns.keys() - new_columns.keys() and new_columns.keys() - old_columns.keys() and not allow_drop_add:
-            raise ValueError(f"{name}: confirm column renames or pass allow_drop_add=True for intentional drops")
-        changes.extend(_compare("column", name, old_columns, new_columns))
+        changes.extend(_column_changes(before[name], after[name], renames, allow_drop_add))
 
         old_indexes = {
             key: replace(index, fields=tuple(renames.get((name, field), field) for field in index.fields))

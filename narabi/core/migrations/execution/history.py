@@ -115,11 +115,22 @@ def _verify(history, sources):
             raise MigrationError("Migration history has a gap in its applied positions")
         if entry.name not in source_names:
             raise MigrationError(f"Missing applied migration {entry.name!r}")
-        source = sources[position - 1]
-        if entry.name != source.name:
-            raise MigrationError(f"Migration history is out of order at {entry.name!r}")
-        if entry.checksum != source.checksum:
-            raise MigrationError(f"Checksum mismatch for applied migration {entry.name!r}")
+        _verify_source(entry, sources[position - 1])
+
+
+def _verify_source(entry, source):
+    """Require an applied migration to match its configured source.
+
+    >>> from types import SimpleNamespace
+    >>> _verify_source(SimpleNamespace(name="first"), SimpleNamespace(name="second"))
+    Traceback (most recent call last):
+    ...
+    narabi.core.migrations.errors.MigrationError: Migration history is out of order at 'first'
+    """
+    if entry.name != source.name:
+        raise MigrationError(f"Migration history is out of order at {entry.name!r}")
+    if entry.checksum != source.checksum:
+        raise MigrationError(f"Checksum mismatch for applied migration {entry.name!r}")
 
 
 async def migration_history(database: Database) -> tuple[AppliedMigration, ...]:

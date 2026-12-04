@@ -84,17 +84,27 @@ def _column_sql(change: Change, driver: Driver, table: str):
         case "rename_column":
             return (f"{table} RENAME COLUMN {identifier(old.name)} TO {identifier(new.name)};",), None
         case "add_column":
-            if (reason := driver.preview_add_column(new)) is not None:
-                return (), reason
-            return (f"{table} ADD COLUMN {_field_sql(new._definition(), driver)};",), None
+            return _add_column_sql(new, driver, table)
         case "drop_column":
             return driver.preview_drop_column(table, old)
         case "change_column":
             return driver.preview_change_column(table, old, new)
 
 
+def _add_column_sql(column, driver, table):
+    """Render ADD COLUMN if the driver can execute it directly.
+
+    >>> from .schema import Column
+    >>> _add_column_sql(Column("code", "text", nullable=True), resolve_driver("postgresql"), 'ALTER TABLE "items"')
+    (('ALTER TABLE "items" ADD COLUMN "code" TEXT;',), None)
+    """
+    if (reason := driver.preview_add_column(column)) is not None:
+        return (), reason
+    return (f"{table} ADD COLUMN {_field_sql(column._definition(), driver)};",), None
+
+
 def _sql(change: Change, driver: Driver):
-    old, new = change.before, change.after
+    new = change.after
     name = identifier(change.table)
     table = f"ALTER TABLE {name}"
     match change.kind:
@@ -104,6 +114,17 @@ def _sql(change: Change, driver: Driver):
             return (f"DROP TABLE {name};",), None
         case "rename_column" | "add_column" | "drop_column" | "change_column":
             return _column_sql(change, driver, table)
+    return _auxiliary_sql(change, driver, table)
+
+
+def _auxiliary_sql(change, driver, table):
+    """Render native index and check operations when a dialect permits it.
+
+    >>> _auxiliary_sql(Change("drop_check", "items"), None, 'ALTER TABLE "items"')
+    ((), 'requires finding or rebuilding the existing check constraint')
+    """
+    old, new = change.before, change.after
+    match change.kind:
         case "drop_index" | "change_index":
             return (f"DROP INDEX {identifier(old.name)};",), None
         case "add_index":
@@ -115,6 +136,30 @@ def _sql(change: Change, driver: Driver):
     raise ValueError(f"Unsupported migration change {change.kind!r}")
 
 
+def _phase_changes(phase, changes):
+    """Order table additions and removals by their references.
+
+    >>> _phase_changes(_PHASES["add_column"], [])
+    []
+    """
+    if phase in (_PHASES["add_table"], _PHASES["drop_table"]):
+        return _order_tables(changes, adding=phase == _PHASES["add_table"])
+    return changes
+
+
+def _review_change(change, reviews):
+    """Flag required columns that may need to be backfilled.
+
+    >>> from .schema import Column
+    >>> reviews = []
+    >>> _review_change(Change("add_column", "items", after=Column("code", "text")), reviews)
+    >>> reviews
+    ["Required column 'items'.'code' may need a backfill."]
+    """
+    if change.kind == "add_column" and not change.after.nullable and change.after.default is None:
+        reviews.append(f"Required column {change.table!r}.{change.after.name!r} may need a backfill.")
+
+
 def preview_sql(changes: Iterable[Change], dialect: str) -> SQLPreview:
     """Preview native statements and identify changes still requiring planning."""
     driver = resolve_driver(dialect, kind="dialect")
@@ -122,19 +167,17 @@ def preview_sql(changes: Iterable[Change], dialect: str) -> SQLPreview:
     statements, blocked, reviews = [], [], []
     for phase, group in groupby(steps, key=lambda change: _PHASES[change.kind]):
         changes_in_phase = list(group)
-        if phase in (_PHASES["add_table"], _PHASES["drop_table"]):
-            try:
-                changes_in_phase = _order_tables(changes_in_phase, adding=phase == _PHASES["add_table"])
-            except CycleError:
-                blocked.extend((change, "cyclic table references require separate planning") for change in changes_in_phase)
-                continue
+        try:
+            changes_in_phase = _phase_changes(phase, changes_in_phase)
+        except CycleError:
+            blocked.extend((change, "cyclic table references require separate planning") for change in changes_in_phase)
+            continue
         for change in changes_in_phase:
             sql, reason = _sql(change, driver)
             statements.extend(sql)
             if reason is not None:
                 blocked.append((change, reason))
-            if change.kind == "add_column" and not change.after.nullable and change.after.default is None:
-                reviews.append(f"Required column {change.table!r}.{change.after.name!r} may need a backfill.")
+            _review_change(change, reviews)
     return SQLPreview(
         tuple(statements), tuple(change for change in steps if destructive(change)),
         tuple(blocked), tuple(reviews),
