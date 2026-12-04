@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 from typing import Any, TypeVar, get_args
@@ -20,6 +21,15 @@ _converter = make_converter()
 _missing = object()
 _include_private = ContextVar("record_include_private", default=False)
 T = TypeVar("T")
+
+
+@dataclass(frozen=True)
+class _StructureContext:
+    fields: object
+    managed_fields: tuple
+    metadata: object
+    automatic_key: str | None
+    value_object: bool
 
 
 def from_values(target: type[T], values: Mapping[str, object]) -> T:
@@ -49,7 +59,7 @@ def _validate_mapping(data, target, fields, value_object):
         raise ValueError(f"Unexpected fields for {target.__name__}")
 
 
-def _structure_field(target, name, field, value, *, value_object, automatic_key):
+def _structure_field(target, name, field, value, context):
     """Convert one input field, resolving related primary-key types when needed.
 
     >>> from types import SimpleNamespace
@@ -57,20 +67,28 @@ def _structure_field(target, name, field, value, *, value_object, automatic_key)
     >>> _structure_field(object, "pages", field, "240", value_object=False, automatic_key=None)
     240
     """
-    if value_object:
-        if field.type is datetime and isinstance(value, str):
-            return _converter.structure(value, field.type)
-        return value
+    if context.value_object:
+        return _structure_component(field, value)
     if value is None:
-        return _nullable_value(name, field, automatic_key)
-    reference = getattr(target, "_record_references", {}).get(name)
-    value_type = field.type
-    if reference is not None:
-        related = reference.target()
-        value_type = related._record_metadata[related._record_key].type
+        return _nullable_value(name, field, context.automatic_key)
+    value_type = _reference_type(target, name, field.type)
     if hasattr(value_type, "_value_components") and isinstance(value, value_type):
         return value
     return _converter.structure(value, value_type)
+
+
+def _structure_component(field, value):
+    if field.type is datetime and isinstance(value, str):
+        return _converter.structure(value, field.type)
+    return value
+
+
+def _reference_type(target, name, value_type):
+    reference = getattr(target, "_record_references", {}).get(name)
+    if reference is None:
+        return value_type
+    related = reference.target()
+    return related._record_metadata[related._record_key].type
 
 
 def _nullable_value(name, field, automatic_key):
@@ -134,7 +152,7 @@ def from_dict(cls, data):
     """
     return _converter.structure(data, cls)
 
-def _structure_record(data, target, *, fields, managed_fields, metadata, automatic_key, value_object):
+def _structure_record(data, target, context):
     """Load a record with its declared aliases and managed fields.
 
     >>> from narabi import record
@@ -142,43 +160,61 @@ def _structure_record(data, target, *, fields, managed_fields, metadata, automat
     ... class Book:
     ...     title: str
     >>> fields = {field.name: field for field in attrs.fields(Book)}
-    >>> book = _structure_record({"title": "Earthsea"}, Book, fields=fields, managed_fields=(),
-    ...                          metadata=Book._record_metadata, automatic_key=None, value_object=False)
+    >>> context = _StructureContext(fields, (), Book._record_metadata, None, False)
+    >>> book = _structure_record({"title": "Earthsea"}, Book, context)
     >>> book.title
     'Earthsea'
     """
+    fields = context.fields
+    value_object = context.value_object
     _validate_mapping(data, target, fields, value_object)
 
     values = {}
     managed = {}
     for name, attribute in fields.items():
-        value = data.get(name, _missing)
-        if value is _missing:
-            if attribute.default is attrs.NOTHING:
-                if value_object:
-                    raise ValidationError((FieldError(name, "required", "Component is required"),))
-                raise ValueError(f"Missing field {target.__name__}.{name}")
+        result = _record_field(data, target, name, attribute, context)
+        if result is None:
             continue
-        field = metadata[name]
-        try:
-            if name == VERSION and name in managed_fields:
-                # A detached record has no loaded version to use for writes.
-                continue
-            if name in managed_fields:
-                managed[name] = decode_datetime(value)
-            else:
-                values[attribute.alias] = _structure_field(
-                    target, name, field, value, value_object=value_object, automatic_key=automatic_key,
-                )
-        except ValidationError as error:
-            raise prefix_errors(name, error) from error
-        except (TypeError, ValueError, KeyError, OverflowError, ExceptionGroup) as error:
-            if value_object:
-                raise ValidationError((FieldError(name, "type", "Invalid value component"),)) from error
-            raise ValueError(f"Invalid field {target.__name__}.{name}") from error
+        is_managed, field_value = result
+        (managed if is_managed else values)[name if is_managed else attribute.alias] = field_value
     instance = target(**values)
     assign_fields(instance, managed)
     return instance
+
+
+def _record_field(data, target, name, attribute, context):
+    value = data.get(name, _missing)
+    if value is _missing:
+        return _missing_record_field(target, name, attribute, context)
+    if name == VERSION and name in context.managed_fields:
+        return None
+    try:
+        return _convert_record_field(data, target, name, value, context)
+    except ValidationError as error:
+        raise prefix_errors(name, error) from error
+    except (TypeError, ValueError, KeyError, OverflowError, ExceptionGroup) as error:
+        _raise_field_error(target, name, context, error)
+
+
+def _missing_record_field(target, name, attribute, context):
+    if attribute.default is not attrs.NOTHING:
+        return None
+    if context.value_object:
+        raise ValidationError((FieldError(name, "required", "Component is required"),))
+    raise ValueError(f"Missing field {target.__name__}.{name}")
+
+
+def _convert_record_field(data, target, name, value, context):
+    if name in context.managed_fields:
+        return True, decode_datetime(value)
+    field = context.metadata[name]
+    return False, _structure_field(target, name, field, value, context)
+
+
+def _raise_field_error(target, name, context, error):
+    if context.value_object:
+        raise ValidationError((FieldError(name, "type", "Invalid value component"),)) from error
+    raise ValueError(f"Invalid field {target.__name__}.{name}") from error
 
 def configure_serialization(cls, metadata, *, automatic_key=None, value_object=False):
     managed_fields = getattr(cls, "_record_managed_fields", ())
@@ -187,7 +223,15 @@ def configure_serialization(cls, metadata, *, automatic_key=None, value_object=F
     }
 
     private = {name for name in fields if (Private,) in metadata[name].markers}
+    context = _StructureContext(fields, managed_fields, metadata, automatic_key, value_object)
+    _register_conversion_hooks(cls, fields, private, context)
+    cls.to_dict = to_dict
+    cls.to_json = to_json
+    cls.from_dict = classmethod(from_dict)
+    cls.from_record = _from_record(fields)
 
+
+def _register_conversion_hooks(cls, fields, private, context):
     def unstructure(instance):
         include_private = _include_private.get()
         return {
@@ -195,10 +239,7 @@ def configure_serialization(cls, metadata, *, automatic_key=None, value_object=F
             for name in fields if include_private or name not in private
         }
 
-    structure = partial(
-        _structure_record, fields=fields, managed_fields=managed_fields, metadata=metadata,
-        automatic_key=automatic_key, value_object=value_object,
-    )
+    structure = partial(_structure_record, context=context)
 
     # Dispatch explicitly so cattrs does not resolve model annotations at import time.
     def matches(target):
@@ -207,6 +248,8 @@ def configure_serialization(cls, metadata, *, automatic_key=None, value_object=F
     _converter.register_unstructure_hook_func(matches, unstructure)
     _converter.register_structure_hook_func(matches, structure)
 
+
+def _from_record(fields):
     @classmethod
     def from_record(cls, source):
         data = {}
@@ -215,8 +258,4 @@ def configure_serialization(cls, metadata, *, automatic_key=None, value_object=F
             if value is not _missing:
                 data[name] = value
         return from_values(cls, data)
-
-    cls.to_dict = to_dict
-    cls.to_json = to_json
-    cls.from_dict = classmethod(from_dict)
-    cls.from_record = from_record
+    return from_record

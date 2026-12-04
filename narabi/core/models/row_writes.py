@@ -18,6 +18,7 @@
 """
 
 from copy import deepcopy
+from dataclasses import dataclass
 
 from ..database import identifier
 from .bulk import physical_values
@@ -27,7 +28,17 @@ from .soft_delete import DELETED_AT
 from .state import PersistenceState, restore_on_rollback
 
 
-async def write_row(model, instance, state, values, database, *, clock):
+@dataclass(frozen=True)
+class _RowWrite:
+    model: type
+    instance: object
+    state: object
+    values: dict
+    database: object
+    clock: object
+
+
+async def write_row(request):
     """Write a row and synchronize the instance with the new saved snapshot.
 
     >>> from narabi import Primary, table
@@ -48,6 +59,9 @@ async def write_row(model, instance, state, values, database, *, clock):
     ...         assert not book.changed and (await Book.find(1, db=db)).name == "Tehanu"
     >>> run(example())
     """
+    model, instance, state, values, database, clock = (
+        request.model, request.instance, request.state, request.values, request.database, request.clock,
+    )
     key = model._record_key
     current_key = values[key]
     previous_managed = {name: getattr(instance, name) for name in model._record_managed_fields}
@@ -57,7 +71,7 @@ async def write_row(model, instance, state, values, database, *, clock):
 
     if state is None:
         row = await _insert_row(model, values, database)
-        restore_on_rollback(instance, database, state, key, getattr(instance, key), previous_managed)
+        restore_on_rollback(instance, database, state, (key, getattr(instance, key)), previous_managed)
         assign_fields(instance, {key: row[0]})
         if model._record_optimistic_lock:
             values[VERSION] = original[VERSION] = row[1]
@@ -68,7 +82,7 @@ async def write_row(model, instance, state, values, database, *, clock):
         version = await _update_row(model, state, values, database)
         if model._record_optimistic_lock:
             values[VERSION] = original[VERSION] = version
-        restore_on_rollback(instance, database, state, key, getattr(instance, key), previous_managed)
+        restore_on_rollback(instance, database, state, (key, getattr(instance, key)), previous_managed)
 
     values.pop(key, None)
     assign_fields(instance, values)
@@ -99,18 +113,25 @@ def _prepare_managed_values(model, state, values, clock):
     ...         assert book.created_at == created
     >>> run(example())
     """
-    timestamps = "updated_at" in model._record_managed_fields
-    if timestamps:
-        now = clock()
-        if state is None:
-            values["created_at"] = now
-        values["updated_at"] = now
-
+    _set_write_timestamps(model, state, values, clock)
     if state is None:
         if model._record_soft_delete:
             values[DELETED_AT] = None
         return {}
+    return _preserved_managed_values(model, state)
 
+
+def _set_write_timestamps(model, state, values, clock):
+    if "updated_at" not in model._record_managed_fields:
+        return
+    now = clock()
+    if state is None:
+        values["created_at"] = now
+    values["updated_at"] = now
+
+
+def _preserved_managed_values(model, state):
+    timestamps = "updated_at" in model._record_managed_fields
     preserved = {}
     if timestamps:
         preserved["created_at"] = state.original["created_at"]
@@ -180,13 +201,29 @@ async def _update_row(model, state, values, database):
     >>> run(example())
     """
     managed_fields = model._record_managed_fields
-    updates = {
+    updates = _changed_values(values, state, managed_fields)
+    condition, target = write_target(model, state, database)
+    version = version_column(model)
+    affected = await _write_updates(model, updates, database, (condition, target), version)
+    if not affected:
+        if version is not None:
+            raise StaleRecordError(model)
+        raise LookupError("The saved record no longer exists")
+    if version is not None:
+        return affected[0][0] if updates else state.original[VERSION]
+    return None
+
+
+def _changed_values(values, state, managed_fields):
+    return {
         name: value for name, value in values.items()
         if name == "updated_at" and "updated_at" in managed_fields
         or (name not in managed_fields and value != state.original[name])
     }
-    condition, target = write_target(model, state, database)
-    version = version_column(model)
+
+
+async def _write_updates(model, updates, database, match, version):
+    condition, target = match
     if updates:
         bound = physical_values(model, updates, database)
         assignments = ", ".join(
@@ -204,10 +241,4 @@ async def _update_row(model, state, values, database):
         affected = await database.execute(
             f"SELECT 1 FROM {model._record_table} WHERE {condition}", target, fetch=True,
         )
-    if not affected:
-        if version is not None:
-            raise StaleRecordError(model)
-        raise LookupError("The saved record no longer exists")
-    if version is not None:
-        return affected[0][0] if updates else state.original[VERSION]
-    return None
+    return affected

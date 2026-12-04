@@ -106,7 +106,7 @@ class _Table:
         """
         return attrs.evolve(self, soft_delete=True)
 
-    def __call__(self, model=None, *, name=None, timestamps=None, soft_delete=None, columns=None, optimistic_lock=False):
+    def __call__(self, model=None, **options):
         """Declare a persistent model.
 
         >>> from narabi import Primary, table
@@ -117,6 +117,13 @@ class _Table:
         >>> Book._record_table_name
         'catalogue'
         """
+        allowed = {"name", "timestamps", "soft_delete", "columns", "optimistic_lock"}
+        unknown = options.keys() - allowed
+        if unknown:
+            raise TypeError(f"Unexpected table options: {', '.join(sorted(unknown))}")
+        name = options.get("name")
+        timestamps = options.get("timestamps")
+        soft_delete = options.get("soft_delete")
         timestamped = self._timestamps if timestamps is None else timestamps
         logical_deletion = self._soft_delete if soft_delete is None else soft_delete
 
@@ -132,10 +139,10 @@ class _Table:
             """
             if issubclass(cls, Enum):
                 return declare_enum(cls, name or table_name(cls.__name__))
-            return _persistent(
-                cls, name, model_fields(cls), timestamps=timestamped, soft_delete=logical_deletion,
-                column_overrides=columns, optimistic_lock=optimistic_lock,
+            model_options = _PersistentOptions(
+                timestamped, logical_deletion, options.get("columns"), options.get("optimistic_lock", False),
             )
+            return _persistent(cls, name, model_fields(cls), model_options)
 
         return decorate if model is None else decorate(model)
 
@@ -143,8 +150,15 @@ class _Table:
 table = _Table()
 
 
-def _persistent(cls, name, metadata, *, timestamps=False, soft_delete=False,
-                column_overrides=None, optimistic_lock=False):
+@attrs.frozen
+class _PersistentOptions:
+    timestamps: bool = False
+    soft_delete: bool = False
+    column_overrides: object = None
+    optimistic_lock: bool = False
+
+
+def _persistent(cls, name, metadata, options=None):
     """Prepare a table model and attach its public record operations.
 
     >>> class Book:
@@ -153,11 +167,12 @@ def _persistent(cls, name, metadata, *, timestamps=False, soft_delete=False,
     >>> Book(id=1).persisted, Book._record_table_name
     (False, 'catalogue')
     """
-    timestamps = timestamps or "created_at" in getattr(cls, "_record_managed_fields", ())
-    soft_delete = soft_delete or getattr(cls, "_record_soft_delete", False)
+    options = options or _PersistentOptions()
+    timestamps = options.timestamps or "created_at" in getattr(cls, "_record_managed_fields", ())
+    soft_delete = options.soft_delete or getattr(cls, "_record_soft_delete", False)
     date_fields = (PERSISTENCE_TIMESTAMPS if timestamps else ()) + ((DELETED_AT,) if soft_delete else ())
     add_managed_datetimes(cls, metadata, date_fields)
-    version_fields = configure_version(cls, metadata, optimistic_lock)
+    version_fields = configure_version(cls, metadata, options.optimistic_lock)
     managed_fields = date_fields + version_fields
 
     key = _primary_key(cls, metadata)
@@ -175,7 +190,7 @@ def _persistent(cls, name, metadata, *, timestamps=False, soft_delete=False,
     names = tuple(field.name for field in attrs.fields(cls) if field.init or field.name in managed_fields)
     aliases = {field.name: field.alias for field in attrs.fields(cls) if field.init}
     cls._record_fields = names
-    _configure_storage(cls, name, metadata, key, column_overrides)
+    _configure_storage(cls, name, metadata, key, options.column_overrides)
     hooks = configure_lifecycle(cls, names)
     configure_reads(cls, aliases, date_fields)
     configure_state(cls)

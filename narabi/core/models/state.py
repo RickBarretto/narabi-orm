@@ -55,7 +55,7 @@ def field_values(instance, names):
     return {name: field_value(instance, name) for name in names}
 
 
-def restore_on_rollback(instance, database, state, key, value, managed=None):
+def restore_on_rollback(instance, database, state, key_value, managed=None):
     """Restore the saved snapshot, key, and managed fields on rollback.
 
     >>> from narabi import Increment
@@ -81,6 +81,8 @@ def restore_on_rollback(instance, database, state, key, value, managed=None):
     ...         assert not book.persisted and book.id is None
     >>> run(example())
     """
+    key, value = key_value
+
     def restore():
         """Restore the in-memory values on rollback.
 
@@ -136,110 +138,37 @@ def configure_state(cls):
     """
     names = cls._record_fields
 
-    @property
-    def persisted(self):
-        """Report whether the instance represents a saved row.
-
-        >>> from narabi import Primary, table
-        >>> @table(name="books")
-        ... class Book:
-        ...     id: Primary[int]
-        ...     name: str
-        >>> from asyncio import run
-        >>> from narabi import Database
-        >>> async def example():
-        ...     db = Database("sqlite", ":memory:")
-        ...     async with db.transaction():
-        ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
-        ...         book = await Book.create(id=1, name="Earthsea", db=db)
-        ...         assert book.persisted
-        ...         assert not Book(id=2, name="Tehanu").persisted
-        >>> run(example())
-        """
-        return getattr(self, "_record_state", None) is not None
-
-    @property
-    def changes(self):
-        """Return saved and current values for each changed field.
-
-        >>> from narabi import Primary, table
-        >>> @table(name="books")
-        ... class Book:
-        ...     id: Primary[int]
-        ...     name: str
-        >>> from asyncio import run
-        >>> from narabi import Database
-        >>> async def example():
-        ...     db = Database("sqlite", ":memory:")
-        ...     async with db.transaction():
-        ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
-        ...         book = await Book.create(id=1, name="Earthsea", db=db)
-        ...         book.name = "Tehanu"
-        ...         assert book.changes == {"name": ("Earthsea", "Tehanu")}
-        >>> run(example())
-        """
-        state = getattr(self, "_record_state", None)
-        if state is None:
-            return {}
-        return {
-            name: (deepcopy(state.original[name]), deepcopy(value))
-            for name, value in field_values(self, names).items()
-            if value != state.original[name]
-        }
-
-    @property
-    def changed(self):
-        """Report whether field values differ from the saved snapshot.
-
-        >>> from narabi import Primary, table
-        >>> @table(name="books")
-        ... class Book:
-        ...     id: Primary[int]
-        ...     name: str
-        >>> from asyncio import run
-        >>> from narabi import Database
-        >>> async def example():
-        ...     db = Database("sqlite", ":memory:")
-        ...     async with db.transaction():
-        ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
-        ...         book = await Book.create(id=1, name="Earthsea", db=db)
-        ...         assert not book.changed
-        ...         book.name = "Tehanu"
-        ...         assert book.changed
-        >>> run(example())
-        """
-        state = getattr(self, "_record_state", None)
-        return state is not None and field_values(self, names) != state.original
-
-    def discard_changes(self):
-        """Restore the saved field values in memory.
-
-        >>> from narabi import Primary, table
-        >>> @table(name="books")
-        ... class Book:
-        ...     id: Primary[int]
-        ...     name: str
-        >>> from asyncio import run
-        >>> from narabi import Database
-        >>> async def example():
-        ...     db = Database("sqlite", ":memory:")
-        ...     async with db.transaction():
-        ...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
-        ...         book = await Book.create(id=1, name="Earthsea", db=db)
-        ...         book.name = "Tehanu"
-        ...         book.discard_changes()
-        ...         assert book.name == "Earthsea" and not book.changed
-        >>> run(example())
-        """
-        state = getattr(self, "_record_state", None)
-        if state is not None:
-            assign_fields(self, deepcopy(state.original))
-
-    cls.persisted = persisted
-    cls.changed = changed
-    cls.changes = changes
-    cls.discard_changes = discard_changes
+    cls.persisted = property(_is_persisted)
+    cls.changed = property(lambda instance: _is_changed(instance, names))
+    cls.changes = property(lambda instance: _changes(instance, names))
+    cls.discard_changes = _discard_changes
     _configure_refresh(cls)
+
+
+def _is_persisted(instance):
+    return getattr(instance, "_record_state", None) is not None
+
+
+def _is_changed(instance, names):
+    state = getattr(instance, "_record_state", None)
+    return state is not None and field_values(instance, names) != state.original
+
+
+def _changes(instance, names):
+    state = getattr(instance, "_record_state", None)
+    if state is None:
+        return {}
+    return {
+        name: (deepcopy(state.original[name]), deepcopy(value))
+        for name, value in field_values(instance, names).items()
+        if value != state.original[name]
+    }
+
+
+def _discard_changes(instance):
+    state = getattr(instance, "_record_state", None)
+    if state is not None:
+        assign_fields(instance, deepcopy(state.original))
 
 
 def _configure_refresh(cls):
@@ -296,10 +225,7 @@ def _configure_refresh(cls):
         if state is None:
             raise LookupError("Cannot refresh an unsaved record")
         database = database_for(state, db)
-        if soft_delete:
-            fresh = await type(self).where(db=database, **{key: state.key}).with_deleted.first()
-        else:
-            fresh = await type(self).find(state.key, db=database)
+        fresh = await _fresh_record(self, key, state, database, soft_delete)
         if fresh is None:
             raise LookupError("The saved record no longer exists")
         previous = field_values(self, names)
@@ -339,3 +265,9 @@ def _configure_refresh(cls):
         clear_relationship_cache(self)
 
     cls.refresh = refresh
+
+
+async def _fresh_record(instance, key, state, database, soft_delete):
+    if soft_delete:
+        return await type(instance).where(db=database, **{key: state.key}).with_deleted.first()
+    return await type(instance).find(state.key, db=database)
