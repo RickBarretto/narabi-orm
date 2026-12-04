@@ -28,13 +28,24 @@ async def dump_snapshot(path, paths):
     path.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-async def load_snapshot(database, path, paths):
+def _read_snapshot(path):
+    """Read the version and migration list of a snapshot.
+
+    >>> from types import SimpleNamespace
+    >>> _read_snapshot(SimpleNamespace(read_text=lambda **_: '{"version": 1, "migrations": []}'))[1]
+    []
+    """
     document = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(document, dict) or document.get("version") != 1:
         raise MigrationError("Unsupported schema snapshot version")
     migrations = document.get("migrations")
     if not isinstance(migrations, list):
         raise MigrationError("Invalid snapshot migration list")
+    return document, migrations
+
+
+async def load_snapshot(database, path, paths):
+    document, migrations = _read_snapshot(path)
     sources = _sources(paths)[:len(migrations)]
     schema, expected = await _snapshot(sources)
     if json.dumps(document, sort_keys=True) != json.dumps(expected, sort_keys=True):

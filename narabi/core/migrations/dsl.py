@@ -163,7 +163,8 @@ class TableEditor(TableBuilder):
             return replace(column, references=replace(reference, field=new))
         return column
 
-    def change(
+    # Each keyword independently overrides one existing property of the column.
+    def change(  # noqa: PLR0913
         self, name: str, annotation: object, *,
         primary: bool | None = None, unique: bool | None = None,
         auto_increment: bool | None = None, references: object = _UNCHANGED,

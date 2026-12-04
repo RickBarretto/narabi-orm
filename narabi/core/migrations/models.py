@@ -17,21 +17,12 @@ def _enum_lookups(models, known):
     ids = {}
     for model in models:
         for enum in getattr(model, "_record_enum_fields", {}).values():
-            lookup = enum._record_enum
             if enum in ids:
                 continue
+            lookup = enum._record_enum
             if lookup.table in lookups:
                 raise ValueError(f"Multiple enums use lookup table {lookup.table!r}")
-            old = known.get(lookup.table)
-            rows = tuple((number, name, value) for number, (name, value) in enumerate(lookup.members))
-            retired = ()
-            if old is not None:
-                if old.lookup is None or {row[1:] for row in old.lookup} != set(lookup.members):
-                    raise ValueError(
-                        f"{enum.__name__}: declaration differs from migration history. "
-                        "Write an explicit table.enum_values() migration."
-                    )
-                rows, retired = old.lookup, old.retired
+            rows, retired = _lookup_rows(enum, known.get(lookup.table))
             ids[enum] = {name: number for number, name, _ in rows}
             lookups[lookup.table] = Table(
                 lookup.table,
@@ -42,17 +33,37 @@ def _enum_lookups(models, known):
     return lookups, ids
 
 
-def _scalar_column(model, name, field, enum, ids, known):
+def _lookup_rows(enum, previous):
+    """Preserve IDs and retired members from migration history.
+
+    >>> from types import SimpleNamespace
+    >>> enum = SimpleNamespace(_record_enum=SimpleNamespace(members=(("READY", "ready"),)))
+    >>> _lookup_rows(enum, None)
+    (((0, 'READY', 'ready'),), ())
+    """
+    members = enum._record_enum.members
+    if previous is None:
+        return tuple((number, name, value) for number, (name, value) in enumerate(members)), ()
+    if previous.lookup is None or {row[1:] for row in previous.lookup} != set(members):
+        raise ValueError(
+            f"{enum.__name__}: declaration differs from migration history. "
+            "Write an explicit table.enum_values() migration."
+        )
+    return previous.lookup, previous.retired
+
+
+def _scalar_column(model, name, enum, ids, known):
     """Read the storage type, constraints, and default of a scalar field.
 
     >>> from narabi import Primary, table
     >>> @table
     ... class Note:
     ...     id: Primary[int]
-    >>> column = _scalar_column(Note, "id", Note._record_metadata["id"], None, {}, {})
+    >>> column = _scalar_column(Note, "id", None, {}, {})
     >>> column.kind, column.primary
     ('integer', True)
     """
+    field = model._record_metadata[name]
     column = model._record_columns[name]
     reference = model._record_references.get(name)
     annotation = field.type
@@ -66,14 +77,7 @@ def _scalar_column(model, name, field, enum, ids, known):
     if enum is not None:
         link = Reference(enum._record_enum.table, "id", "restrict")
         annotation = int
-        declared = attrs.fields_dict(model)[name].default
-        if type(declared) is enum:
-            default = ids[enum][declared.name]
-        if model._record_table_name in known:
-            prior = known[model._record_table_name]
-            old_field = next((item for item in prior.columns if item.name == column), None)
-            if old_field is not None and old_field.references != link:
-                raise ValueError(f"{model.__name__}.{name}: explicitly migrate existing values to {link.table}")
+        default = _enum_default(model, name, enum, ids, link, known)
     kind = COLUMN_KINDS.get(annotation)
     if kind is None:
         raise TypeError(f"{model.__qualname__}.{name}: unsupported schema type {annotation!r}")
@@ -84,6 +88,32 @@ def _scalar_column(model, name, field, enum, ids, known):
         auto_increment=name == model._record_automatic_key, references=link,
         default=1 if name == VERSION and model._record_optimistic_lock else default,
     )
+
+
+# Default assignment and validation need the existing schema and enum ID map.
+def _enum_default(model, name, enum, ids, link, known):  # noqa: PLR0913, PLR0917
+    """Read a scalar enum default and reject implicit conversions of existing fields.
+
+    >>> from enum import Enum
+    >>> from narabi import Primary, table
+    >>> class Status(Enum):
+    ...     READY = "ready"
+    >>> @table
+    ... class Note:
+    ...     id: Primary[int]
+    ...     status: str = "ready"
+    >>> _enum_default(Note, "status", Status, {}, None, {}) is None
+    True
+    """
+    declared = attrs.fields_dict(model)[name].default
+    default = ids[enum][declared.name] if type(declared) is enum else None
+    prior = known.get(model._record_table_name)
+    if prior is not None:
+        column = model._record_columns[name]
+        old_field = next((item for item in prior.columns if item.name == column), None)
+        if old_field is not None and old_field.references != link:
+            raise ValueError(f"{model.__name__}.{name}: explicitly migrate existing values to {link.table}")
+    return default
 
 
 def _model_tables(models, ids, known):
@@ -101,32 +131,68 @@ def _model_tables(models, ids, known):
     for model in models:
         if not isinstance(model, type) or "_record_key" not in vars(model):
             raise TypeError("schema_from_models() expects @table models")
-        columns = []
-        indexes = []
-        checks = []
-        for name in model._record_fields:
-            field = model._record_metadata[name]
-            mapping = model._record_value_fields.get(name)
-            if mapping is not None:
-                physical = tuple(model._record_columns[path] for path in mapping.paths)
-                unique = (Unique,) in field.markers
-                for column, component in zip(physical, mapping.type._value_components.values(), strict=False):
-                    columns.append(Column(
-                        column, COLUMN_KINDS[component.type], nullable=mapping.nullable,
-                        unique=unique and len(physical) == 1,
-                    ))
-                if len(physical) > 1 and mapping.nullable:
-                    checks.append(mapping.null_check(model._record_columns))
-                if (Indexed,) in field.markers or (unique and len(physical) > 1):
-                    indexes.append(Index(physical, unique=unique and len(physical) > 1))
-                continue
-            enum = model._record_enum_fields.get(name)
-            column = _scalar_column(model, name, field, enum, ids, known)
-            columns.append(column)
-            if enum is not None or (Indexed,) in field.markers:
-                indexes.append(Index((column.name,)))
-        tables.append(Table(model._record_table_name, tuple(columns), tuple(indexes), tuple(checks)))
+        tables.append(_model_table(model, ids, known))
     return tables
+
+
+def _model_table(model, ids, known):
+    """Render a single table including its indexes and checks.
+
+    >>> from narabi import Primary, table
+    >>> @table(name="notes")
+    ... class Note:
+    ...     id: Primary[int]
+    >>> _model_table(Note, {}, {}).name
+    'notes'
+    """
+    columns = []
+    indexes = []
+    checks = []
+    for name in model._record_fields:
+        field = model._record_metadata[name]
+        mapping = model._record_value_fields.get(name)
+        if mapping is not None:
+            mapped_columns, mapped_indexes, mapped_checks = _mapped_field(model._record_columns, mapping, field)
+            columns.extend(mapped_columns)
+            indexes.extend(mapped_indexes)
+            checks.extend(mapped_checks)
+            continue
+        enum = model._record_enum_fields.get(name)
+        column = _scalar_column(model, name, enum, ids, known)
+        columns.append(column)
+        if enum is not None or (Indexed,) in field.markers:
+            indexes.append(Index((column.name,)))
+    return Table(model._record_table_name, tuple(columns), tuple(indexes), tuple(checks))
+
+
+def _mapped_field(names, mapping, field):
+    """Render a composite value as physical columns and constraints.
+
+    >>> from narabi import Primary, table, value
+    >>> @value
+    ... class Tag:
+    ...     label: str
+    >>> @table
+    ... class Note:
+    ...     id: Primary[int]
+    ...     tag: Tag
+    >>> mapping = Note._record_value_fields["tag"]
+    >>> _mapped_field(Note._record_columns, mapping, Note._record_metadata["tag"])[0][0].kind
+    'text'
+    """
+    columns, indexes, checks = [], [], []
+    physical = tuple(names[path] for path in mapping.paths)
+    unique = (Unique,) in field.markers
+    for column, component in zip(physical, mapping.type._value_components.values(), strict=False):
+        columns.append(Column(
+            column, COLUMN_KINDS[component.type], nullable=mapping.nullable,
+            unique=unique and len(physical) == 1,
+        ))
+    if len(physical) > 1 and mapping.nullable:
+        checks.append(mapping.null_check(names))
+    if (Indexed,) in field.markers or (unique and len(physical) > 1):
+        indexes.append(Index(physical, unique=unique and len(physical) > 1))
+    return columns, indexes, checks
 
 
 def schema_from_models(*models: type, previous: Schema | None = None) -> Schema:

@@ -45,10 +45,18 @@ async def _protect_data(database, edit, name):
         if rows:
             raise MigrationError(f"{name}: rollback would drop populated table {edit.name!r}; define @rollback")
         return
+    await _protect_columns(database, edit, name, table)
+
+
+async def _protect_columns(database, edit, name, table):
+    """Reject dropping populated columns during automatic rollback.
+
+    >>> from asyncio import run
+    >>> from types import SimpleNamespace
+    >>> assert run(_protect_columns(None, SimpleNamespace(origins=(), before=SimpleNamespace(columns=())), "initial", "notes")) is None
+    """
     retained = {source for _, source in edit.origins}
-    for column in edit.before.columns:
-        if column.name in retained:
-            continue
+    for column in (column for column in edit.before.columns if column.name not in retained):
         field = identifier(column.name)
         rows = await database.execute(f"SELECT 1 FROM {table} WHERE {field} IS NOT NULL LIMIT 1", fetch=True)
         if rows:
@@ -79,6 +87,56 @@ class _RollbackQuery(_RecordingQuery):
         yield from self.edits[boundary:]
 
 
+# The rollback needs both schemas, the recorded declarations, and the forward edits.
+async def _reverse_file(database, schemas, name, declarations, forward_edits, *, allow_destructive):  # noqa: PLR0913
+    """Apply the explicit rollback or derive a data-preserving inverse.
+
+    >>> from asyncio import run
+    >>> assert run(_reverse_file(None, (Schema(), Schema()), "first", [(None, None, "seed")], [],
+    ...                       allow_destructive=False))
+    Traceback (most recent call last):
+    ...
+    narabi.core.migrations.errors.MigrationError: first: data migrations require an explicit @rollback
+    """
+    existing, desired = schemas
+    rollback_steps = tuple(step for step in declarations if step[2] == "rollback")
+    if rollback_steps:
+        query = _RollbackQuery(existing, name)
+        result = await replay_steps(query, reversed(rollback_steps), phase="rollback")
+        if diff(desired, result, allow_drop_add=True) or any(
+            (table.lookup, table.retired) != (result.table(table.name).lookup, result.table(table.name).retired)
+            for table in desired.tables
+        ):
+            raise MigrationError(f"{name}: explicit rollback did not restore the previous schema")
+        _validate_edits(existing, query.edits, allow_destructive=allow_destructive)
+        await _execute(database, existing, desired, query.actions())
+    else:
+        if any(kind in ("transform", "seed") for _, _, kind in declarations):
+            raise MigrationError(f"{name}: data migrations require an explicit @rollback")
+        edits = _inverse(forward_edits, name)
+        await _execute(
+            database, existing, desired, edits,
+            before_edit=lambda edit, name=name: _protect_data(database, edit, name),
+        )
+
+
+async def _replay_boundaries(modules):
+    """Record the schema and edit boundary after every applied file.
+
+    >>> from asyncio import run
+    >>> _, states, steps = run(_replay_boundaries([]))
+    >>> states, steps
+    ([(Schema(tables=()), 0)], [])
+    """
+    recorded = _RecordingQuery(Schema())
+    states = [(recorded.schema, 0)]
+    file_steps = [tuple(migration_steps((module,))) for module in modules]
+    for declaration in file_steps:
+        await replay_steps(recorded, declaration, validate=False)
+        states.append((recorded.schema, len(recorded.edits)))
+    return recorded, states, file_steps
+
+
 async def rollback_migrations(
     database: Database, *paths: str | Path, steps: int = 1,
     allow_destructive: bool = False,
@@ -101,37 +159,15 @@ async def rollback_migrations(
         if marker and boundary < int(marker[0][0]):
             raise MigrationError("Cannot roll back across a loaded snapshot baseline")
         with _load(sources[:len(applied)]) as modules:
-            recorded = _RecordingQuery(Schema())
-            states = [(recorded.schema, 0)]
-            file_steps = [tuple(migration_steps((module,))) for module in modules]
-            for declaration in file_steps:
-                await replay_steps(recorded, declaration, validate=False)
-                states.append((recorded.schema, len(recorded.edits)))
+            recorded, states, file_steps = await _replay_boundaries(modules)
 
             for index in range(len(modules) - 1, boundary - 1, -1):
                 existing, stop = states[index + 1]
                 desired, start = states[index]
                 name = applied[index].name
                 declarations = file_steps[index]
-                rollback_steps = tuple(step for step in declarations if step[2] == "rollback")
-                if rollback_steps:
-                    query = _RollbackQuery(existing, name)
-                    result = await replay_steps(query, reversed(rollback_steps), phase="rollback")
-                    if diff(desired, result, allow_drop_add=True) or any(
-                        (table.lookup, table.retired) != (result.table(table.name).lookup, result.table(table.name).retired)
-                        for table in desired.tables
-                    ):
-                        raise MigrationError(f"{name}: explicit rollback did not restore the previous schema")
-                    _validate_edits(existing, query.edits, allow_destructive=allow_destructive)
-                    await _execute(database, existing, desired, query.actions())
-                else:
-                    if any(kind in ("transform", "seed") for _, _, kind in declarations):
-                        raise MigrationError(f"{name}: data migrations require an explicit @rollback")
-                    edits = _inverse(recorded.edits[start:stop], name)
-                    await _execute(
-                        database, existing, desired, edits,
-                        before_edit=lambda edit, name=name: _protect_data(database, edit, name),
-                    )
+                await _reverse_file(database, (existing, desired), name, declarations, recorded.edits[start:stop],
+                                    allow_destructive=allow_destructive)
 
                 await database.execute(
                     f"DELETE FROM {_TABLE} WHERE position = {database.placeholder}", (applied[index].position,),
