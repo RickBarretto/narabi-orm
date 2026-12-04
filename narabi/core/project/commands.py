@@ -19,10 +19,15 @@ from dataclasses import replace
 from importlib import import_module
 from pathlib import Path
 
-from .database import Database, MissingDriverError, SQLiteWALRuntimeError, use_database
-from .models.privacy import classifications
-from .project import Project
-from .stubs import generate_stub
+from ...database import (
+    Database,
+    MissingDriverError,
+    SQLiteWALRuntimeError,
+    use_database,
+)
+from ...models.privacy import classifications
+from ...project import Project
+from ...stubs import generate_stub
 
 
 def init(*, config: Path | None = None):
@@ -135,7 +140,7 @@ def seed(*, database_config: Path | None = None, profile: str | None = None):
     ...     _ = config.write_text('seed = "seed_data:populate"\n')
     ...     async def populate(db):
     ...         await db.execute("CREATE TABLE notes (id INTEGER PRIMARY KEY)")
-    ...     with patch("narabi._project_commands.import_module", return_value=SimpleNamespace(populate=populate)):
+    ...     with patch("narabi.core.project.commands.import_module", return_value=SimpleNamespace(populate=populate)):
     ...         seed(database_config=config)
     ...     db = Project.load(config).database()
     ...     assert run(db.execute("PRAGMA table_info(notes)", fetch=True))[0][1] == "id"
@@ -161,7 +166,7 @@ def seed(*, database_config: Path | None = None, profile: str | None = None):
             ...     _ = config.write_text('seed = "seed_data:populate"\n')
             ...     async def populate(db):
             ...         assert db._active.get() is not None
-            ...     with patch("narabi._project_commands.import_module", return_value=SimpleNamespace(populate=populate)):
+            ...     with patch("narabi.core.project.commands.import_module", return_value=SimpleNamespace(populate=populate)):
             ...         seed(database_config=config)
             Seeding complete.
             """
@@ -256,7 +261,7 @@ def console(*, database_config: Path | None = None, profile: str | None = None, 
     ...         assert interact.call_args.args[1].backend == "sqlite"
     ...         assert interact.call_args.kwargs == {"sandbox": True}
     """
-    from .console import interact
+    from ...console import interact
 
     project = _selected_project(database_config, profile)
     db = project.database()

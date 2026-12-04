@@ -7,9 +7,9 @@ import sys
 
 from cyclopts import App
 
-from ._migration_commands import create, diff, history, migrate, rollback, status
-from ._project_commands import console, doctor, init, inventory, seed, stubs
-from ._schema_commands import dump_schema, infer, load_models, load_schema, schema
+from .core.migrations.commands import create, diff, history, migrate, rollback, status
+from .core.project.commands import console, doctor, init, inventory, seed, stubs
+from .core.schema.commands import dump_schema, infer, load_models, load_schema, schema
 from .database import MissingDriverError
 from .migrations import MigrationError
 

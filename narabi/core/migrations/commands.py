@@ -12,8 +12,7 @@ import re
 from asyncio import run
 from pathlib import Path
 
-from ._project_commands import _read_database, _selected_project
-from .migrations import (
+from ...migrations import (
     MigrationError,
     apply_pending,
     generate_migration,
@@ -23,13 +22,14 @@ from .migrations import (
     rollback_migrations,
     schema_from_models,
 )
-from .migrations import (
+from ...migrations import (
     diff as schema_diff,
 )
-from .migrations.executor import _DataStep
-from .migrations.history import _load, _sources, pending_plan
-from .models.values import VALUE_CHECK_PREFIX
-from .project import Project
+from ...migrations.executor import _DataStep
+from ...migrations.history import _load, _sources, pending_plan
+from ...models.values import VALUE_CHECK_PREFIX
+from ...project import Project
+from ..project.commands import _read_database, _selected_project
 
 
 async def _replay(project):
