@@ -22,8 +22,11 @@ def _snake_case(name):
 def _plural_noun(noun, irregular, uncountable):
     """Pluralize a conventional table name's final word.
 
-    >>> _plural_noun("category", {}, set())
-    'categories'
+    Examples
+    --------
+
+        >>> _plural_noun("category", {}, set())
+        'categories'
     """
     if noun in irregular:
         return irregular[noun]
@@ -57,8 +60,11 @@ def table_name(name):
 def _singular_noun(noun, irregular, uncountable, reverse):
     """Singularize a table name's final word for model inference.
 
-    >>> _singular_noun("categories", {}, set(), {})
-    'category'
+    Examples
+    --------
+
+        >>> _singular_noun("categories", {}, set(), {})
+        'category'
     """
     if noun in reverse:
         return reverse[noun]

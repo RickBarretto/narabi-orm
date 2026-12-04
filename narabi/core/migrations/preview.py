@@ -72,12 +72,15 @@ def _order_tables(changes: list[Change], *, adding: bool) -> list[Change]:
 def _column_sql(change: Change, driver: Driver, table: str):
     """Render a column change or report why it needs further planning.
 
-    >>> from narabi.migrations.schema import Column
-    >>> change = Change("drop_column", "items", before=Column("code", "text"))
-    >>> _column_sql(change, resolve_driver("sqlite"), 'ALTER TABLE "items"')
-    ((), 'requires SQLite table rebuild planning')
-    >>> _column_sql(change, resolve_driver("postgresql"), 'ALTER TABLE "items"')
-    (('ALTER TABLE "items" DROP COLUMN "code";',), None)
+    Examples
+    --------
+
+        >>> from narabi.migrations.schema import Column
+        >>> change = Change("drop_column", "items", before=Column("code", "text"))
+        >>> _column_sql(change, resolve_driver("sqlite"), 'ALTER TABLE "items"')
+        ((), 'requires SQLite table rebuild planning')
+        >>> _column_sql(change, resolve_driver("postgresql"), 'ALTER TABLE "items"')
+        (('ALTER TABLE "items" DROP COLUMN "code";',), None)
     """
     old, new = change.before, change.after
     match change.kind:
@@ -94,9 +97,12 @@ def _column_sql(change: Change, driver: Driver, table: str):
 def _add_column_sql(column, driver, table):
     """Render ADD COLUMN if the driver can execute it directly.
 
-    >>> from .schema import Column
-    >>> _add_column_sql(Column("code", "text", nullable=True), resolve_driver("postgresql"), 'ALTER TABLE "items"')
-    (('ALTER TABLE "items" ADD COLUMN "code" TEXT;',), None)
+    Examples
+    --------
+
+        >>> from .schema import Column
+        >>> _add_column_sql(Column("code", "text", nullable=True), resolve_driver("postgresql"), 'ALTER TABLE "items"')
+        (('ALTER TABLE "items" ADD COLUMN "code" TEXT;',), None)
     """
     if (reason := driver.preview_add_column(column)) is not None:
         return (), reason
@@ -120,8 +126,11 @@ def _sql(change: Change, driver: Driver):
 def _auxiliary_sql(change, driver, table):
     """Render native index and check operations when a dialect permits it.
 
-    >>> _auxiliary_sql(Change("drop_check", "items"), None, 'ALTER TABLE "items"')
-    ((), 'requires finding or rebuilding the existing check constraint')
+    Examples
+    --------
+
+        >>> _auxiliary_sql(Change("drop_check", "items"), None, 'ALTER TABLE "items"')
+        ((), 'requires finding or rebuilding the existing check constraint')
     """
     old, new = change.before, change.after
     match change.kind:
@@ -139,8 +148,11 @@ def _auxiliary_sql(change, driver, table):
 def _phase_changes(phase, changes):
     """Order table additions and removals by their references.
 
-    >>> _phase_changes(_PHASES["add_column"], [])
-    []
+    Examples
+    --------
+
+        >>> _phase_changes(_PHASES["add_column"], [])
+        []
     """
     if phase in (_PHASES["add_table"], _PHASES["drop_table"]):
         return _order_tables(changes, adding=phase == _PHASES["add_table"])
@@ -150,11 +162,14 @@ def _phase_changes(phase, changes):
 def _review_change(change, reviews):
     """Flag required columns that may need to be backfilled.
 
-    >>> from .schema import Column
-    >>> reviews = []
-    >>> _review_change(Change("add_column", "items", after=Column("code", "text")), reviews)
-    >>> reviews
-    ["Required column 'items'.'code' may need a backfill."]
+    Examples
+    --------
+
+        >>> from .schema import Column
+        >>> reviews = []
+        >>> _review_change(Change("add_column", "items", after=Column("code", "text")), reviews)
+        >>> reviews
+        ["Required column 'items'.'code' may need a backfill."]
     """
     if change.kind == "add_column" and not change.after.nullable and change.after.default is None:
         reviews.append(f"Required column {change.table!r}.{change.after.name!r} may need a backfill.")

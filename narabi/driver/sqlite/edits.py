@@ -14,12 +14,15 @@ from . import driver
 def _renamed_table(edit):
     """Describe the previous table after applying its physical column renames.
 
-    >>> from ...core.migrations.planning import _Edit
-    >>> from ...core.migrations.schema import Column, Table
-    >>> notes = Table("notes", (Column("id", "integer", primary=True),))
-    >>> edit = _Edit(notes, None, renames=(("id", "note_id"),))
-    >>> _renamed_table(edit).columns[0].name
-    'note_id'
+    Examples
+    --------
+
+        >>> from ...core.migrations.planning import _Edit
+        >>> from ...core.migrations.schema import Column, Table
+        >>> notes = Table("notes", (Column("id", "integer", primary=True),))
+        >>> edit = _Edit(notes, None, renames=(("id", "note_id"),))
+        >>> _renamed_table(edit).columns[0].name
+        'note_id'
     """
     previous = edit.before
     names = {column.name: column.name for column in previous.columns}
@@ -41,17 +44,20 @@ def _renamed_table(edit):
 async def _native_alter(database, before, after, edit):
     """Apply compatible additions and index changes using native SQLite DDL.
 
-    >>> from asyncio import run
-    >>> from ...core.database import Database
-    >>> from ...core.migrations.planning import _Edit
-    >>> from ...core.migrations.schema import Column, Table
-    >>> db = Database("sqlite", ":memory:")
-    >>> notes = Table("notes", (Column("id", "integer", primary=True),))
+    Examples
+    --------
 
-    >>> with_title = replace(notes, columns=notes.columns + (Column("title", "text"),))
-    >>> edit = _Edit(notes, with_title, (("id", "id"),))
-    >>> run(_native_alter(db, notes, with_title, edit))
-    False
+        >>> from asyncio import run
+        >>> from ...core.database import Database
+        >>> from ...core.migrations.planning import _Edit
+        >>> from ...core.migrations.schema import Column, Table
+        >>> db = Database("sqlite", ":memory:")
+        >>> notes = Table("notes", (Column("id", "integer", primary=True),))
+
+        >>> with_title = replace(notes, columns=notes.columns + (Column("title", "text"),))
+        >>> edit = _Edit(notes, with_title, (("id", "id"),))
+        >>> run(_native_alter(db, notes, with_title, edit))
+        False
     """
     if before.checks != after.checks or len(edit.origins) != len(before.columns):
         return False
@@ -74,14 +80,17 @@ async def _native_alter(database, before, after, edit):
 async def _apply_native_changes(database, before, after, new_columns):
     """Apply native column additions between index drops and creates.
 
-    >>> from asyncio import run
-    >>> from unittest.mock import AsyncMock
-    >>> from ...core.migrations.schema import Column, Table
-    >>> database = AsyncMock()
-    >>> table = Table("notes", (Column("id", "integer"),))
-    >>> run(_apply_native_changes(database, table, table, (Column("title", "text", nullable=True),)))
-    >>> database.execute.await_args.args
-    ('ALTER TABLE "notes" ADD COLUMN "title" TEXT',)
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from unittest.mock import AsyncMock
+        >>> from ...core.migrations.schema import Column, Table
+        >>> database = AsyncMock()
+        >>> table = Table("notes", (Column("id", "integer"),))
+        >>> run(_apply_native_changes(database, table, table, (Column("title", "text", nullable=True),)))
+        >>> database.execute.await_args.args
+        ('ALTER TABLE "notes" ADD COLUMN "title" TEXT',)
     """
     existing_indexes, desired_indexes = _indexes(before), _indexes(after)
     for name in (name for name, index in existing_indexes.items() if desired_indexes.get(name) != index):
@@ -97,14 +106,17 @@ async def _apply_native_changes(database, before, after, new_columns):
 async def _copy_rebuilt_rows(database, after, table, temporary, origins):
     """Copy rows to the replacement SQLite table without filling new columns.
 
-    >>> from asyncio import run
-    >>> from unittest.mock import AsyncMock
-    >>> from ...core.migrations.schema import Column, Table
-    >>> database = AsyncMock()
-    >>> notes = Table("notes", (Column("id", "integer"),))
-    >>> run(_copy_rebuilt_rows(database, notes, '"notes"', '"temp"', {"id": "id"}))
-    >>> database.execute.await_args.args
-    ('INSERT INTO "temp" ("id") SELECT "id" FROM "notes"',)
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from unittest.mock import AsyncMock
+        >>> from ...core.migrations.schema import Column, Table
+        >>> database = AsyncMock()
+        >>> notes = Table("notes", (Column("id", "integer"),))
+        >>> run(_copy_rebuilt_rows(database, notes, '"notes"', '"temp"', {"id": "id"}))
+        >>> database.execute.await_args.args
+        ('INSERT INTO "temp" ("id") SELECT "id" FROM "notes"',)
     """
     retained = [identifier(column.name) for column in after.columns if column.name in origins]
     if retained:
@@ -118,14 +130,17 @@ async def _copy_rebuilt_rows(database, after, table, temporary, origins):
 async def _validate_rebuilt_values(database, before, after, origins, temporary):
     """Check only retained columns whose declared storage kind changed.
 
-    >>> from asyncio import run
-    >>> from unittest.mock import AsyncMock
-    >>> from ...core.migrations.schema import Column, Table
-    >>> database = AsyncMock()
-    >>> notes = Table("notes", (Column("id", "integer"),))
-    >>> run(_validate_rebuilt_values(database, notes, notes, {"id": "id"}, '"temp"'))
-    >>> database.execute.await_count
-    0
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from unittest.mock import AsyncMock
+        >>> from ...core.migrations.schema import Column, Table
+        >>> database = AsyncMock()
+        >>> notes = Table("notes", (Column("id", "integer"),))
+        >>> run(_validate_rebuilt_values(database, notes, notes, {"id": "id"}, '"temp"'))
+        >>> database.execute.await_count
+        0
     """
     kinds = {"boolean": "integer", "integer": "integer", "real": "real", "text": "text", "datetime": "text"}
     former_kinds = {column.name: column.kind for column in before.columns}
@@ -145,12 +160,15 @@ async def _validate_rebuilt_values(database, before, after, origins, temporary):
 async def _restore_sequence(database, name, sequence):
     """Keep the former sequence when the same identity column was retained.
 
-    >>> from asyncio import run
-    >>> from unittest.mock import AsyncMock
-    >>> database = AsyncMock()
-    >>> run(_restore_sequence(database, "notes", []))
-    >>> database.execute.await_count
-    0
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from unittest.mock import AsyncMock
+        >>> database = AsyncMock()
+        >>> run(_restore_sequence(database, "notes", []))
+        >>> database.execute.await_count
+        0
     """
     if sequence:
         updated = await database.execute(
@@ -165,22 +183,25 @@ async def _restore_sequence(database, name, sequence):
 async def _rebuild(database, edit):
     """Copy retained data through a temporary table before restoring the original name.
 
-    >>> from asyncio import run
-    >>> from ...core.database import Database
-    >>> from ...core.migrations.planning import _Edit
-    >>> from ...core.migrations.schema import Column, Table
-    >>> db = Database("sqlite", ":memory:")
-    >>> notes = Table("notes", (Column("id", "integer", primary=True),))
+    Examples
+    --------
 
-    >>> before = replace(notes, columns=notes.columns + (Column("title", "text"),))
-    >>> async def rebuild_notes():
-    ...     async with db.transaction():
-    ...         await apply_sqlite_edit(db, _Edit(None, before))
-    ...         await db.execute("INSERT INTO notes VALUES (1, 'draft')")
-    ...         await _rebuild(db, _Edit(before, notes, (("id", "id"),)))
-    ...         return await db.execute("SELECT * FROM notes", fetch=True)
-    >>> tuple(run(rebuild_notes())[0])
-    (1,)
+        >>> from asyncio import run
+        >>> from ...core.database import Database
+        >>> from ...core.migrations.planning import _Edit
+        >>> from ...core.migrations.schema import Column, Table
+        >>> db = Database("sqlite", ":memory:")
+        >>> notes = Table("notes", (Column("id", "integer", primary=True),))
+
+        >>> before = replace(notes, columns=notes.columns + (Column("title", "text"),))
+        >>> async def rebuild_notes():
+        ...     async with db.transaction():
+        ...         await apply_sqlite_edit(db, _Edit(None, before))
+        ...         await db.execute("INSERT INTO notes VALUES (1, 'draft')")
+        ...         await _rebuild(db, _Edit(before, notes, (("id", "id"),)))
+        ...         return await db.execute("SELECT * FROM notes", fetch=True)
+        >>> tuple(run(rebuild_notes())[0])
+        (1,)
     """
     before, after = edit.before, edit.after
     table = identifier(after.name)
@@ -218,13 +239,16 @@ async def _rebuild(database, edit):
 async def _create_table(database, table):
     """Create a table and its indexes in SQLite.
 
-    >>> from asyncio import run
-    >>> from unittest.mock import AsyncMock
-    >>> from ...core.migrations.schema import Column, Table
-    >>> database = AsyncMock()
-    >>> run(_create_table(database, Table("notes", (Column("id", "integer"),))))
-    >>> database.execute.await_count
-    1
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from unittest.mock import AsyncMock
+        >>> from ...core.migrations.schema import Column, Table
+        >>> database = AsyncMock()
+        >>> run(_create_table(database, Table("notes", (Column("id", "integer"),))))
+        >>> database.execute.await_count
+        1
     """
     for statement in _table_sql(table, driver):
         await database.execute(statement)
@@ -233,20 +257,23 @@ async def _create_table(database, table):
 async def apply_sqlite_edit(database, edit):
     """Apply a create, drop, or alteration to SQLite.
 
-    >>> from asyncio import run
-    >>> from ...core.database import Database
-    >>> from ...core.migrations.planning import _Edit
-    >>> from ...core.migrations.schema import Column, Table
-    >>> db = Database("sqlite", ":memory:")
-    >>> notes = Table("notes", (Column("id", "integer", primary=True),))
+    Examples
+    --------
 
-    >>> async def edit_notes():
-    ...     async with db.transaction():
-    ...         await apply_sqlite_edit(db, _Edit(None, notes))
-    ...         await apply_sqlite_edit(db, _Edit(notes, None))
-    ...         return await db.execute("PRAGMA table_info(notes)", fetch=True)
-    >>> run(edit_notes())
-    []
+        >>> from asyncio import run
+        >>> from ...core.database import Database
+        >>> from ...core.migrations.planning import _Edit
+        >>> from ...core.migrations.schema import Column, Table
+        >>> db = Database("sqlite", ":memory:")
+        >>> notes = Table("notes", (Column("id", "integer", primary=True),))
+
+        >>> async def edit_notes():
+        ...     async with db.transaction():
+        ...         await apply_sqlite_edit(db, _Edit(None, notes))
+        ...         await apply_sqlite_edit(db, _Edit(notes, None))
+        ...         return await db.execute("PRAGMA table_info(notes)", fetch=True)
+        >>> run(edit_notes())
+        []
     """
     if edit.before is None:
         await _create_table(database, edit.after)

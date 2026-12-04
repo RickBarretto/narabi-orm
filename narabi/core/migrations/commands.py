@@ -25,18 +25,21 @@ from .execution.history import _replay, pending_plan
 def _changes(project, rename, allow_drop_add):
     """Compare table declarations with replayed migrations.
 
-    >>> from tempfile import TemporaryDirectory
-    >>> from unittest.mock import patch
+    Examples
+    --------
 
-    >>> from narabi import Primary, table
-    >>> @table
-    ... class Note:
-    ...     id: Primary[int]
-    >>> with TemporaryDirectory() as directory:
-    ...     project = Project(Path(directory), {})
-    ...     with patch.object(Project, "models", return_value=(Note,)):
-    ...         changes = _changes(project, (), False)
-    ...     assert [change.kind for change in changes] == ["add_table"]
+        >>> from tempfile import TemporaryDirectory
+        >>> from unittest.mock import patch
+
+        >>> from narabi import Primary, table
+        >>> @table
+        ... class Note:
+        ...     id: Primary[int]
+        >>> with TemporaryDirectory() as directory:
+        ...     project = Project(Path(directory), {})
+        ...     with patch.object(Project, "models", return_value=(Note,)):
+        ...         changes = _changes(project, (), False)
+        ...     assert [change.kind for change in changes] == ["add_table"]
     """
     renames = {}
     for value in rename:
@@ -111,8 +114,11 @@ def create(name: str = "schema", *, rename: tuple[str, ...] = (), allow_drop_add
 def _preview_lines(pending_paths, actions):
     """Yield pending migration names followed by their planned actions.
 
-    >>> list(_preview_lines((), ()))
-    ['No pending migrations.']
+    Examples
+    --------
+
+        >>> list(_preview_lines((), ()))
+        ['No pending migrations.']
     """
     for path in pending_paths:
         yield f"Pending: {path.stem}"

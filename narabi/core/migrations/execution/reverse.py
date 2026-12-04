@@ -51,9 +51,12 @@ async def _protect_data(database, edit, name):
 async def _protect_columns(database, edit, name, table):
     """Reject dropping populated columns during automatic rollback.
 
-    >>> from asyncio import run
-    >>> from types import SimpleNamespace
-    >>> assert run(_protect_columns(None, SimpleNamespace(origins=(), before=SimpleNamespace(columns=())), "initial", "notes")) is None
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from types import SimpleNamespace
+        >>> assert run(_protect_columns(None, SimpleNamespace(origins=(), before=SimpleNamespace(columns=())), "initial", "notes")) is None
     """
     retained = {source for _, source in edit.origins}
     for column in (column for column in edit.before.columns if column.name not in retained):
@@ -91,12 +94,15 @@ class _RollbackQuery(_RecordingQuery):
 async def _reverse_file(database, schemas, name, declarations, forward_edits, *, allow_destructive):  # noqa: PLR0913
     """Apply the explicit rollback or derive a data-preserving inverse.
 
-    >>> from asyncio import run
-    >>> assert run(_reverse_file(None, (Schema(), Schema()), "first", [(None, None, "seed")], [],
-    ...                       allow_destructive=False))
-    Traceback (most recent call last):
-    ...
-    narabi.core.migrations.errors.MigrationError: first: data migrations require an explicit @rollback
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> assert run(_reverse_file(None, (Schema(), Schema()), "first", [(None, None, "seed")], [],
+        ...                       allow_destructive=False))
+        Traceback (most recent call last):
+        ...
+        narabi.core.migrations.errors.MigrationError: first: data migrations require an explicit @rollback
     """
     existing, desired = schemas
     rollback_steps = tuple(step for step in declarations if step[2] == "rollback")
@@ -123,10 +129,13 @@ async def _reverse_file(database, schemas, name, declarations, forward_edits, *,
 async def _replay_boundaries(modules):
     """Record the schema and edit boundary after every applied file.
 
-    >>> from asyncio import run
-    >>> _, states, steps = run(_replay_boundaries([]))
-    >>> states, steps
-    ([(Schema(tables=()), 0)], [])
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> _, states, steps = run(_replay_boundaries([]))
+        >>> states, steps
+        ([(Schema(tables=()), 0)], [])
     """
     recorded = _RecordingQuery(Schema())
     states = [(recorded.schema, 0)]

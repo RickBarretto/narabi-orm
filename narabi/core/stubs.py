@@ -114,12 +114,15 @@ def _scope_method(member, relation, *, receiver, decorator):
 def _field_declarations(cls, fields, render):
     """Render model fields and the annotations reused in its constructor.
 
-    >>> from narabi import record
-    >>> @record
-    ... class Label:
-    ...     text: str
-    >>> _field_declarations(Label, ("text",), lambda annotation: annotation.__name__)
-    (['text: str'], {'text': 'str'})
+    Examples
+    --------
+
+        >>> from narabi import record
+        >>> @record
+        ... class Label:
+        ...     text: str
+        >>> _field_declarations(Label, ("text",), lambda annotation: annotation.__name__)
+        (['text: str'], {'text': 'str'})
     """
     metadata = cls._record_metadata
     managed_fields = vars(cls).get("_record_managed_fields", ())
@@ -150,13 +153,16 @@ def _field_declarations(cls, fields, render):
 def _constructor(cls, fields, annotations):
     """Render constructor aliases, annotations and defaults in signature order.
 
-    >>> from narabi import record
-    >>> @record
-    ... class Label:
-    ...     text: str = "empty"
-    >>> fields = {field.name: field for field in attrs.fields(Label)}
-    >>> _constructor(Label, fields, {"text": "str"})
-    'def __init__(self, text: str = ...) -> None: ...'
+    Examples
+    --------
+
+        >>> from narabi import record
+        >>> @record
+        ... class Label:
+        ...     text: str = "empty"
+        >>> fields = {field.name: field for field in attrs.fields(Label)}
+        >>> _constructor(Label, fields, {"text": "str"})
+        'def __init__(self, text: str = ...) -> None: ...'
     """
     aliases = {field.alias: field.name for field in fields.values()}
     parameters = ["self"]
@@ -175,12 +181,15 @@ def _constructor(cls, fields, annotations):
 def _relationship_declaration(member, actual, cls, render):
     """Emit the declaration for a relationship property or async method.
 
-    >>> member = ast.parse("def entries(self): ...").body[0]
-    >>> from types import SimpleNamespace
-    >>> original = SimpleNamespace(_record_relationship=True)
-    >>> rewritten = _relationship_declaration(member, original, object, str)
-    >>> ast.unparse(rewritten).splitlines()[0]
-    'async def entries(self, *, db: _RecordDatabase | None=None):'
+    Examples
+    --------
+
+        >>> member = ast.parse("def entries(self): ...").body[0]
+        >>> from types import SimpleNamespace
+        >>> original = SimpleNamespace(_record_relationship=True)
+        >>> rewritten = _relationship_declaration(member, original, object, str)
+        >>> ast.unparse(rewritten).splitlines()[0]
+        'async def entries(self, *, db: _RecordDatabase | None=None):'
     """
     relation = _has_many_relation(member, actual, cls, render)
     if relation is not None:
@@ -199,9 +208,12 @@ def _relationship_declaration(member, actual, cls, render):
 def _has_many_relation(member, actual, cls, render):
     r"""Render a relation property when a member is a HasMany descriptor.
 
-    >>> member = ast.parse("def labels(self): ...").body[0]
-    >>> _has_many_relation(member, object(), object, str) is None
-    True
+    Examples
+    --------
+
+        >>> member = ast.parse("def labels(self): ...").body[0]
+        >>> _has_many_relation(member, object(), object, str) is None
+        True
     """
     if not isinstance(actual, HasMany):
         return None
@@ -218,10 +230,13 @@ def _has_many_relation(member, actual, cls, render):
 def _preserved_members(node, cls, render, replaced):
     r"""Keep declarations that the generated model API does not replace.
 
-    >>> model = ast.parse("class Label: \n    text: str\n    def display(self): ...").body[0]
-    >>> member, = _preserved_members(model, object, str, {"text"})
-    >>> member.name
-    'display'
+    Examples
+    --------
+
+        >>> model = ast.parse("class Label: \n    text: str\n    def display(self): ...").body[0]
+        >>> member, = _preserved_members(model, object, str, {"text"})
+        >>> member.name
+        'display'
     """
     for member in node.body:
         if isinstance(member, ast.AnnAssign) and isinstance(member.target, ast.Name) and member.target.id in replaced:
@@ -254,13 +269,16 @@ def _model_body(node, cls, render, scope_declarations, relation_name):
 def _table_declarations(cls, metadata, render, scope_declarations, relation_name):
     r"""Render persistence methods for a table.
 
-    >>> from narabi import Primary, table
-    >>> @table
-    ... class Label:
-    ...     id: Primary[int]
-    >>> methods = _table_declarations(Label, Label._record_metadata, lambda kind: kind.__name__, [], None)
-    >>> any(getattr(method, "name", None) == "save" for method in methods)
-    True
+    Examples
+    --------
+
+        >>> from narabi import Primary, table
+        >>> @table
+        ... class Label:
+        ...     id: Primary[int]
+        >>> methods = _table_declarations(Label, Label._record_metadata, lambda kind: kind.__name__, [], None)
+        >>> any(getattr(method, "name", None) == "save" for method in methods)
+        True
     """
     key_type = render(metadata[cls._record_key].type)
     class_relation = relation_name or f"_RecordRelation[{cls.__name__}]"
@@ -307,13 +325,16 @@ def generate_stub(module) -> str:
 def _render_annotation(annotation, module, imports, transformer):
     r"""Render an annotation while recording its import dependencies.
 
-    >>> from decimal import Decimal
-    >>> from types import SimpleNamespace
-    >>> imports = {}
-    >>> _render_annotation(list[Decimal], SimpleNamespace(__name__="example"), imports, ast.NodeTransformer)
-    'list[decimal.Decimal]'
-    >>> imports
-    {'decimal': '_RecordType0'}
+    Examples
+    --------
+
+        >>> from decimal import Decimal
+        >>> from types import SimpleNamespace
+        >>> imports = {}
+        >>> _render_annotation(list[Decimal], SimpleNamespace(__name__="example"), imports, ast.NodeTransformer)
+        'list[decimal.Decimal]'
+        >>> imports
+        {'decimal': '_RecordType0'}
     """
     _collect_annotation_imports(annotation, module.__name__, imports)
     expression = ast.parse(inspect.formatannotation(annotation, base_module=module.__name__), mode="eval")
@@ -323,11 +344,14 @@ def _render_annotation(annotation, module, imports, transformer):
 def _collect_annotation_imports(item, module_name, imports):
     """Record external modules referenced by a type and its arguments.
 
-    >>> from decimal import Decimal
-    >>> imports = {}
-    >>> _collect_annotation_imports(dict[str, Decimal], "example", imports)
-    >>> imports
-    {'decimal': '_RecordType0'}
+    Examples
+    --------
+
+        >>> from decimal import Decimal
+        >>> imports = {}
+        >>> _collect_annotation_imports(dict[str, Decimal], "example", imports)
+        >>> imports
+        {'decimal': '_RecordType0'}
     """
     owner = getattr(get_origin(item) or item, "__module__", None)
     if owner and owner not in ("builtins", "types", module_name) and owner not in imports:
@@ -339,16 +363,19 @@ def _collect_annotation_imports(item, module_name, imports):
 def _render_models(tree, module, render):
     r"""Replace record bodies and append relation subclasses for their scopes.
 
-    >>> from narabi import record
-    >>> from types import SimpleNamespace
-    >>> @record
-    ... class Label:
-    ...     text: str
-    >>> tree = ast.parse("@record\nclass Label: text: str")
-    >>> module = SimpleNamespace(Label=Label)
-    >>> _render_models(tree, module, lambda annotation: annotation.__name__)
-    >>> tree.body[0].decorator_list
-    []
+    Examples
+    --------
+
+        >>> from narabi import record
+        >>> from types import SimpleNamespace
+        >>> @record
+        ... class Label:
+        ...     text: str
+        >>> tree = ast.parse("@record\nclass Label: text: str")
+        >>> module = SimpleNamespace(Label=Label)
+        >>> _render_models(tree, module, lambda annotation: annotation.__name__)
+        >>> tree.body[0].decorator_list
+        []
     """
     scoped_relations = []
     found = False
@@ -363,9 +390,12 @@ def _render_models(tree, module, render):
 def _render_model(node, module, render, scoped_relations):
     r"""Rewrite a declared Narabi model, if present.
 
-    >>> from types import SimpleNamespace
-    >>> _render_model(ast.parse("class Plain: ...").body[0], SimpleNamespace(Plain=object), str, [])
-    False
+    Examples
+    --------
+
+        >>> from types import SimpleNamespace
+        >>> _render_model(ast.parse("class Plain: ...").body[0], SimpleNamespace(Plain=object), str, [])
+        False
     """
     if not isinstance(node, ast.ClassDef):
         return False
@@ -389,12 +419,15 @@ def _render_model(node, module, render, scoped_relations):
 def _scope_declarations(node, cls):
     r"""Read scopes declared by a persistent model.
 
-    >>> from narabi import Primary, table
-    >>> @table
-    ... class Book:
-    ...     id: Primary[int]
-    >>> _scope_declarations(ast.parse("class Book: pass").body[0], Book)
-    []
+    Examples
+    --------
+
+        >>> from narabi import Primary, table
+        >>> @table
+        ... class Book:
+        ...     id: Primary[int]
+        >>> _scope_declarations(ast.parse("class Book: pass").body[0], Book)
+        []
     """
     if "_record_key" not in vars(cls):
         return []
@@ -408,10 +441,13 @@ def _scope_declarations(node, cls):
 def _insert_prelude(tree, imports):
     r"""Insert Narabi's stub declarations after the docstring and future imports.
 
-    >>> tree = ast.parse('"Example"\nfrom __future__ import annotations\nclass Label: ...')
-    >>> _insert_prelude(tree, {"enum": "_RecordType0"})
-    >>> ast.unparse(tree.body[2])
-    'import enum as _RecordType0'
+    Examples
+    --------
+
+        >>> tree = ast.parse('"Example"\nfrom __future__ import annotations\nclass Label: ...')
+        >>> _insert_prelude(tree, {"enum": "_RecordType0"})
+        >>> ast.unparse(tree.body[2])
+        'import enum as _RecordType0'
     """
     index = 0
     if isinstance(tree.body[0], ast.Expr) and isinstance(tree.body[0].value, ast.Constant):

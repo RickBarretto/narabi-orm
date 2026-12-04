@@ -187,13 +187,16 @@ it = _Fields()
 def _compile_comparison(comparison, column, bind, field_value, compare_value):
     """Compile a comparison, giving mapped fields first chance to expand it.
 
-    >>> def expand(path, operator, value):
-    ...     assert (path, operator, value) == ("location", "=", "A")
-    ...     return '"aisle" = ?'
-    >>> def render(field):
-    ...     raise AssertionError("The mapped comparison already rendered SQL")
-    >>> _compile_comparison(it.location == "A", render, str, None, expand)
-    '"aisle" = ?'
+    Examples
+    --------
+
+        >>> def expand(path, operator, value):
+        ...     assert (path, operator, value) == ("location", "=", "A")
+        ...     return '"aisle" = ?'
+        >>> def render(field):
+        ...     raise AssertionError("The mapped comparison already rendered SQL")
+        >>> _compile_comparison(it.location == "A", render, str, None, expand)
+        '"aisle" = ?'
     """
     operand, operator, value = comparison.field, comparison.operator, comparison.value
     if isinstance(operand, Field):
@@ -212,8 +215,11 @@ def _compile_comparison(comparison, column, bind, field_value, compare_value):
 def _compile_null_comparison(column, operator):
     """Render a comparison against SQL NULL.
 
-    >>> _compile_null_comparison('"label"', "<>")
-    '"label" IS NOT NULL'
+    Examples
+    --------
+
+        >>> _compile_null_comparison('"label"', "<>")
+        '"label" IS NOT NULL'
     """
     if operator == "=":
         return f"{column} IS NULL"
@@ -225,8 +231,11 @@ def _compile_null_comparison(column, operator):
 def _compile_term(node, column, bind, backend, comparison):
     """Render a predicate term without descending into boolean operators.
 
-    >>> _compile_term(it.label, lambda field: field._path, str, "sqlite", None)
-    'label'
+    Examples
+    --------
+
+        >>> _compile_term(it.label, lambda field: field._path, str, "sqlite", None)
+        'label'
     """
     match node:
         case Operand():

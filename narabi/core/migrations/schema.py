@@ -66,8 +66,11 @@ class Column:
     def _validate_default(self) -> None:
         """Validate defaults supported by schema migrations.
 
-        >>> Column("quantity", "integer", default=3).default
-        3
+        Examples
+        --------
+
+            >>> Column("quantity", "integer", default=3).default
+            3
         """
         if self.default is not None and (
             self.kind != "integer" or type(self.default) is not int or self.auto_increment
@@ -148,10 +151,13 @@ class Table:
     def _validate_members(self) -> None:
         """Check that a table's columns, indexes, and constraints agree.
 
-        >>> Table("items", ())
-        Traceback (most recent call last):
-        ...
-        ValueError: items: columns must be nonempty and unique
+        Examples
+        --------
+
+            >>> Table("items", ())
+            Traceback (most recent call last):
+            ...
+            ValueError: items: columns must be nonempty and unique
         """
         names = {column.name for column in self.columns}
         if not names or len(names) != len(self.columns):
@@ -179,10 +185,13 @@ class Table:
 def _validate_reference(columns, table, column):
     """Check that a foreign key points to a compatible unique column.
 
-    >>> target = Column("id", "integer", primary=True)
-    >>> member = Column("team_id", "integer", references=Reference("team", "id"))
-    >>> _validate_reference({("team", "id"): target}, Table("member", (member,)), member) is None
-    True
+    Examples
+    --------
+
+        >>> target = Column("id", "integer", primary=True)
+        >>> member = Column("team_id", "integer", references=Reference("team", "id"))
+        >>> _validate_reference({("team", "id"): target}, Table("member", (member,)), member) is None
+        True
     """
     reference = column.references
     target = columns.get((reference.table, reference.field))

@@ -117,8 +117,11 @@ def _operation(change: Change) -> str:
 def _auxiliary_operation(change: Change) -> str:
     """Render an index or check operation in a migration.
 
-    >>> _auxiliary_operation(Change("add_check", "items", after="quantity >= 0"))
-    "table.check('quantity >= 0')"
+    Examples
+    --------
+
+        >>> _auxiliary_operation(Change("add_check", "items", after="quantity >= 0"))
+        "table.check('quantity >= 0')"
     """
     old, new = change.before, change.after
     match change.kind:
@@ -136,9 +139,12 @@ def _auxiliary_operation(change: Change) -> str:
 def _table_operations(edits):
     """Yield edits with a review comment before destructive operations.
 
-    >>> from .schema import Column
-    >>> list(_table_operations([Change("drop_column", "items", before=Column("code", "text"))]))
-    ['# Destructive: review data before applying this change.', "table.remove('code')"]
+    Examples
+    --------
+
+        >>> from .schema import Column
+        >>> list(_table_operations([Change("drop_column", "items", before=Column("code", "text"))]))
+        ['# Destructive: review data before applying this change.', "table.remove('code')"]
     """
     for change in edits:
         if destructive(change):

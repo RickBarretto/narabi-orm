@@ -100,15 +100,18 @@ def configure_lifecycle(cls, fields):
 def _install_change_tracking(cls, changes):
     """Wrap model assignment so observers only see actual field changes.
 
-    >>> class Book:
-    ...     def __init__(self):
-    ...         self.title = "Earthsea"
-    >>> observed = []
-    >>> _install_change_tracking(Book, {"title": [lambda book: observed.append(book.title)]})
-    >>> book = Book()
-    >>> book.title = "Tehanu"
-    >>> observed
-    ['Tehanu']
+    Examples
+    --------
+
+        >>> class Book:
+        ...     def __init__(self):
+        ...         self.title = "Earthsea"
+        >>> observed = []
+        >>> _install_change_tracking(Book, {"title": [lambda book: observed.append(book.title)]})
+        >>> book = Book()
+        >>> book.title = "Tehanu"
+        >>> observed
+        ['Tehanu']
     """
     if not changes and not any(getattr(base.__setattr__, "_record_lifecycle_setter", False) for base in cls.__mro__):
         return
@@ -119,10 +122,13 @@ def _install_change_tracking(cls, changes):
 def _notify_change(self, methods):
     """Run change observers synchronously after field assignment.
 
-    >>> observed = []
-    >>> _notify_change("Earthsea", [observed.append])
-    >>> observed
-    ['Earthsea']
+    Examples
+    --------
+
+        >>> observed = []
+        >>> _notify_change("Earthsea", [observed.append])
+        >>> observed
+        ['Earthsea']
     """
     for method in methods:
         result = method(self)
@@ -135,27 +141,33 @@ def _notify_change(self, methods):
 def _tracking_setter(original_setter, changes):
     """Build a setter that preserves quiet writes and invokes field observers.
 
-    >>> setter = _tracking_setter(object.__setattr__, {})
-    >>> setter._record_lifecycle_setter
-    True
+    Examples
+    --------
+
+        >>> setter = _tracking_setter(object.__setattr__, {})
+        >>> setter._record_lifecycle_setter
+        True
     """
 
     def tracked_setattr(self, name, value):
         """Notify observers after a watched field changes.
 
-        >>> from narabi import on, record
-        >>> observed = []
-        >>> @record
-        ... class Book:
-        ...     title: str
-        ...     @on.change("title")
-        ...     def changed_title(self):
-        ...         observed.append(self.title)
-        >>> book = Book("Earthsea")
-        >>> book.title = "Earthsea"
-        >>> book.title = "Tehanu"
-        >>> observed
-        ['Tehanu']
+        Examples
+        --------
+
+            >>> from narabi import on, record
+            >>> observed = []
+            >>> @record
+            ... class Book:
+            ...     title: str
+            ...     @on.change("title")
+            ...     def changed_title(self):
+            ...         observed.append(self.title)
+            >>> book = Book("Earthsea")
+            >>> book.title = "Earthsea"
+            >>> book.title = "Tehanu"
+            >>> observed
+            ['Tehanu']
         """
         if _quiet_receiver.get() is self:
             original_setter(self, name, value)

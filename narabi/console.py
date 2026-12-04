@@ -51,14 +51,17 @@ class _Sandbox:
     async def _run_cell(self, coroutine, response):
         """Run one cell inside a savepoint and deliver its result to the console.
 
-        >>> from asyncio import get_running_loop, run, sleep
-        >>> from types import SimpleNamespace
-        >>> async def example():
-        ...     database = SimpleNamespace(transaction=nullcontext)
-        ...     response = get_running_loop().create_future()
-        ...     await _Sandbox(None, database)._run_cell(sleep(0, result=42), response)
-        ...     assert response.result() == 42
-        >>> run(example())
+        Examples
+        --------
+
+            >>> from asyncio import get_running_loop, run, sleep
+            >>> from types import SimpleNamespace
+            >>> async def example():
+            ...     database = SimpleNamespace(transaction=nullcontext)
+            ...     response = get_running_loop().create_future()
+            ...     await _Sandbox(None, database)._run_cell(sleep(0, result=42), response)
+            ...     assert response.result() == 42
+            >>> run(example())
         """
         try:
             async with self.database.transaction():

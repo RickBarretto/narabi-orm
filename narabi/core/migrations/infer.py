@@ -45,9 +45,12 @@ def _unsupported(table):
 def _unsupported_column(table, column):
     """Describe a column that prevents inferring a model.
 
-    >>> from .catalog import CatalogColumn
-    >>> _unsupported_column(None, CatalogColumn("value", None, nullable=False))
-    "unsupported type for column 'value'"
+    Examples
+    --------
+
+        >>> from .catalog import CatalogColumn
+        >>> _unsupported_column(None, CatalogColumn("value", None, nullable=False))
+        "unsupported type for column 'value'"
     """
     if column.kind is None:
         return f"unsupported type for column {column.name!r}"
@@ -61,14 +64,17 @@ def _unsupported_column(table, column):
 def _format_annotation(annotation, column, table, imports, warnings):
     """Add model markers for a catalog column and warn about server defaults.
 
-    >>> from .catalog import CatalogColumn
-    >>> column = CatalogColumn("id", "int", nullable=False, automatic=True)
-    >>> table = CatalogTable("notes", (column,), ("id",), frozenset(), (), ())
-    >>> imports = set()
-    >>> _format_annotation("int", column, table, imports, [])
-    'Primary[int] = Increment()'
-    >>> imports
-    {'Increment'}
+    Examples
+    --------
+
+        >>> from .catalog import CatalogColumn
+        >>> column = CatalogColumn("id", "int", nullable=False, automatic=True)
+        >>> table = CatalogTable("notes", (column,), ("id",), frozenset(), (), ())
+        >>> imports = set()
+        >>> _format_annotation("int", column, table, imports, [])
+        'Primary[int] = Increment()'
+        >>> imports
+        {'Increment'}
     """
     annotation += " | None" if column.nullable else ""
     if column.name in table.unique and column.name not in table.primary:
@@ -87,9 +93,12 @@ def _format_annotation(annotation, column, table, imports, warnings):
 def _supported_tables(catalog):
     """Sort supported tables by name and collect reasons for exclusions.
 
-    >>> table = CatalogTable("notes", (), (), frozenset(), (), ())
-    >>> _supported_tables([table])
-    ({}, ["Skipped 'notes': requires a single-column primary key"])
+    Examples
+    --------
+
+        >>> table = CatalogTable("notes", (), (), frozenset(), (), ())
+        >>> _supported_tables([table])
+        ({}, ["Skipped 'notes': requires a single-column primary key"])
     """
     warnings = []
     tables: dict[str, CatalogTable] = {}
@@ -105,9 +114,12 @@ def _supported_tables(catalog):
 def _render_model(table, tables, class_names, primary_kinds, imports, warnings):  # noqa: PLR0913, PLR0917
     """Render one inferred model and report whether it needs datetime.
 
-    >>> table = CatalogTable("notes", (), (), frozenset(), (), ())
-    >>> _render_model(table, {}, {"notes": "Note"}, {}, set(), [])[0].splitlines()[-1]
-    'class Note:'
+    Examples
+    --------
+
+        >>> table = CatalogTable("notes", (), (), frozenset(), (), ())
+        >>> _render_model(table, {}, {"notes": "Note"}, {}, set(), [])[0].splitlines()[-1]
+        'class Note:'
     """
     name = table.name
     datetime_used = False

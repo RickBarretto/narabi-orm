@@ -100,17 +100,20 @@ def seed(*, database_config: Path | None = None, profile: str | None = None):
         async def execute():
             r"""Run the seed callback with the project's active transaction.
 
-            >>> from tempfile import TemporaryDirectory
-            >>> from unittest.mock import patch
-            >>> from types import SimpleNamespace
-            >>> with TemporaryDirectory() as directory:
-            ...     config = Path(directory, "narabi.toml")
-            ...     _ = config.write_text('seed = "seed_data:populate"\n')
-            ...     async def populate(db):
-            ...         assert db._active.get() is not None
-            ...     with patch("narabi.core.project.commands.import_module", return_value=SimpleNamespace(populate=populate)):
-            ...         seed(database_config=config)
-            Seeding complete.
+            Examples
+            --------
+
+                >>> from tempfile import TemporaryDirectory
+                >>> from unittest.mock import patch
+                >>> from types import SimpleNamespace
+                >>> with TemporaryDirectory() as directory:
+                ...     config = Path(directory, "narabi.toml")
+                ...     _ = config.write_text('seed = "seed_data:populate"\n')
+                ...     async def populate(db):
+                ...         assert db._active.get() is not None
+                ...     with patch("narabi.core.project.commands.import_module", return_value=SimpleNamespace(populate=populate)):
+                ...         seed(database_config=config)
+                Seeding complete.
             """
             async with db.transaction():
                 await function(db)

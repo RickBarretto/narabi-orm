@@ -33,10 +33,13 @@ def model_namespace(model):
 def _resolved_hints(model):
     """Resolve hints while deferring forward references to unavailable names.
 
-    >>> class Record:
-    ...     label: str
-    >>> _resolved_hints(Record)["label"] is str
-    True
+    Examples
+    --------
+
+        >>> class Record:
+        ...     label: str
+        >>> _resolved_hints(Record)["label"] is str
+        True
     """
     namespace = model_namespace(model)
     pending = set()
@@ -136,13 +139,16 @@ class ReferenceField:
     def _persistent_key(self, value):
         """Read the saved key of a compatible record without querying.
 
-        >>> from types import SimpleNamespace
-        >>> from unittest.mock import patch
-        >>> field = ReferenceField(None, "team", None)
-        >>> record = SimpleNamespace(persisted=True, _record_state=SimpleNamespace(key=4))
-        >>> with patch.object(field, "target", return_value=type(record)):
-        ...     field._persistent_key(record)
-        4
+        Examples
+        --------
+
+            >>> from types import SimpleNamespace
+            >>> from unittest.mock import patch
+            >>> field = ReferenceField(None, "team", None)
+            >>> record = SimpleNamespace(persisted=True, _record_state=SimpleNamespace(key=4))
+            >>> with patch.object(field, "target", return_value=type(record)):
+            ...     field._persistent_key(record)
+            4
         """
         target = self.target()
         if not isinstance(value, target):

@@ -74,15 +74,18 @@ async def _drop_constraints(database, table, keys, checks):
 async def _drop_discovered_constraints(database, table, discovered, keys, checks):
     r"""Drop discovered constraints selected by key or check expression.
 
-    >>> from asyncio import run
-    >>> from types import SimpleNamespace
-    >>> from unittest.mock import AsyncMock
-    >>> db = SimpleNamespace(execute=AsyncMock())
-    >>> key = ("u", ("title",))
-    >>> unique = SimpleNamespace(name="books_title_key", kind="u", fields=("title",))
-    >>> assert run(_drop_discovered_constraints(db, "books", [unique], {key}, Counter())) == {key}
-    >>> db.execute.await_args.args[0]
-    'ALTER TABLE "books" DROP CONSTRAINT "books_title_key"'
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from types import SimpleNamespace
+        >>> from unittest.mock import AsyncMock
+        >>> db = SimpleNamespace(execute=AsyncMock())
+        >>> key = ("u", ("title",))
+        >>> unique = SimpleNamespace(name="books_title_key", kind="u", fields=("title",))
+        >>> assert run(_drop_discovered_constraints(db, "books", [unique], {key}, Counter())) == {key}
+        >>> db.execute.await_args.args[0]
+        'ALTER TABLE "books" DROP CONSTRAINT "books_title_key"'
     """
     seen = set()
     for constraint in discovered:
@@ -100,11 +103,14 @@ async def _drop_discovered_constraints(database, table, discovered, keys, checks
 def _consume_check(constraint, checks):
     r"""Consume one occurrence of a matching catalog check.
 
-    >>> from types import SimpleNamespace
-    >>> check = SimpleNamespace(kind="c", check="pages > 0")
-    >>> remaining = Counter({normalize_check(check.check): 1})
-    >>> [_consume_check(check, remaining), _consume_check(check, remaining)]
-    [True, False]
+    Examples
+    --------
+
+        >>> from types import SimpleNamespace
+        >>> check = SimpleNamespace(kind="c", check="pages > 0")
+        >>> remaining = Counter({normalize_check(check.check): 1})
+        >>> [_consume_check(check, remaining), _consume_check(check, remaining)]
+        [True, False]
     """
     if constraint.kind != "c":
         return False
@@ -158,15 +164,18 @@ async def _alter_column(database, table, previous: Column, current: Column):
 async def _alter_column_type_and_nullability(database, alter, column, previous, current):
     r"""Apply changes to the column type and its null constraint.
 
-    >>> from asyncio import run
-    >>> from types import SimpleNamespace
-    >>> from unittest.mock import AsyncMock
-    >>> db = SimpleNamespace(execute=AsyncMock())
-    >>> old = Column("pages", "integer")
-    >>> new = replace(old, nullable=True)
-    >>> run(_alter_column_type_and_nullability(db, "ALTER COLUMN pages", "pages", old, new))
-    >>> db.execute.await_args.args[0]
-    'ALTER COLUMN pages DROP NOT NULL'
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from types import SimpleNamespace
+        >>> from unittest.mock import AsyncMock
+        >>> db = SimpleNamespace(execute=AsyncMock())
+        >>> old = Column("pages", "integer")
+        >>> new = replace(old, nullable=True)
+        >>> run(_alter_column_type_and_nullability(db, "ALTER COLUMN pages", "pages", old, new))
+        >>> db.execute.await_args.args[0]
+        'ALTER COLUMN pages DROP NOT NULL'
     """
     if previous.kind != current.kind:
         kind = driver.column_type(current.kind)
@@ -179,14 +188,17 @@ async def _alter_column_type_and_nullability(database, alter, column, previous, 
 async def _alter_column_defaults(database, alter, previous, current):
     r"""Update or drop a column default.
 
-    >>> from asyncio import run
-    >>> from types import SimpleNamespace
-    >>> from unittest.mock import AsyncMock
-    >>> db = SimpleNamespace(execute=AsyncMock())
-    >>> old = Column("pages", "integer", default=0)
-    >>> run(_alter_column_defaults(db, "ALTER COLUMN pages", old, replace(old, default=None)))
-    >>> db.execute.await_args.args[0]
-    'ALTER COLUMN pages DROP DEFAULT'
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from types import SimpleNamespace
+        >>> from unittest.mock import AsyncMock
+        >>> db = SimpleNamespace(execute=AsyncMock())
+        >>> old = Column("pages", "integer", default=0)
+        >>> run(_alter_column_defaults(db, "ALTER COLUMN pages", old, replace(old, default=None)))
+        >>> db.execute.await_args.args[0]
+        'ALTER COLUMN pages DROP DEFAULT'
     """
     if previous.default is not None and current.default is None:
         await database.execute(f"{alter} DROP DEFAULT")
@@ -197,14 +209,17 @@ async def _alter_column_defaults(database, alter, previous, current):
 async def _drop_identity(database, alter, previous, current):
     r"""Remove identity generation if the new column no longer needs it.
 
-    >>> from asyncio import run
-    >>> from types import SimpleNamespace
-    >>> from unittest.mock import AsyncMock
-    >>> db = SimpleNamespace(execute=AsyncMock())
-    >>> old = Column("id", "integer", primary=True, auto_increment=True)
-    >>> run(_drop_identity(db, "ALTER COLUMN id", old, replace(old, auto_increment=False)))
-    >>> db.execute.await_args.args[0]
-    'ALTER COLUMN id DROP IDENTITY'
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from types import SimpleNamespace
+        >>> from unittest.mock import AsyncMock
+        >>> db = SimpleNamespace(execute=AsyncMock())
+        >>> old = Column("id", "integer", primary=True, auto_increment=True)
+        >>> run(_drop_identity(db, "ALTER COLUMN id", old, replace(old, auto_increment=False)))
+        >>> db.execute.await_args.args[0]
+        'ALTER COLUMN id DROP IDENTITY'
     """
     if previous.auto_increment and not current.auto_increment:
         await database.execute(f"{alter} DROP IDENTITY")
@@ -213,15 +228,18 @@ async def _drop_identity(database, alter, previous, current):
 async def _add_identity(database, alter, table, column, columns):
     r"""Add identity generation and advance past existing values.
 
-    >>> from asyncio import run
-    >>> from types import SimpleNamespace
-    >>> from unittest.mock import AsyncMock
-    >>> db = SimpleNamespace(execute=AsyncMock(side_effect=[None, [(4,)], None]))
-    >>> old = Column("id", "integer", primary=True)
-    >>> new = replace(old, auto_increment=True)
-    >>> run(_add_identity(db, "ALTER COLUMN id", "books", "id", (old, new)))
-    >>> db.execute.await_args.args[0]
-    'ALTER COLUMN id RESTART WITH 5'
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from types import SimpleNamespace
+        >>> from unittest.mock import AsyncMock
+        >>> db = SimpleNamespace(execute=AsyncMock(side_effect=[None, [(4,)], None]))
+        >>> old = Column("id", "integer", primary=True)
+        >>> new = replace(old, auto_increment=True)
+        >>> run(_add_identity(db, "ALTER COLUMN id", "books", "id", (old, new)))
+        >>> db.execute.await_args.args[0]
+        'ALTER COLUMN id RESTART WITH 5'
     """
     previous, current = columns
     if current.auto_increment and not previous.auto_increment:
@@ -234,14 +252,17 @@ async def _add_identity(database, alter, table, column, columns):
 async def _add_column_constraints(database, table, column, previous, current):
     r"""Add primary or unique constraints newly requested for the column.
 
-    >>> from asyncio import run
-    >>> from types import SimpleNamespace
-    >>> from unittest.mock import AsyncMock
-    >>> db = SimpleNamespace(execute=AsyncMock())
-    >>> old = Column("title", "text")
-    >>> run(_add_column_constraints(db, "books", '"title"', old, replace(old, unique=True)))
-    >>> db.execute.await_args.args[0]
-    'ALTER TABLE "books" ADD UNIQUE ("title")'
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from types import SimpleNamespace
+        >>> from unittest.mock import AsyncMock
+        >>> db = SimpleNamespace(execute=AsyncMock())
+        >>> old = Column("title", "text")
+        >>> run(_add_column_constraints(db, "books", '"title"', old, replace(old, unique=True)))
+        >>> db.execute.await_args.args[0]
+        'ALTER TABLE "books" ADD UNIQUE ("title")'
     """
     if current.primary and not previous.primary:
         await database.execute(f"ALTER TABLE {identifier(table)} ADD PRIMARY KEY ({column})")
@@ -278,15 +299,18 @@ async def apply_postgresql_edit(database, edit, *, deferred=None):
 async def _obsolete_constraints(database, table, removed, changes, deferred):
     """Defer incoming links and identify constraints replaced by an edit.
 
-    >>> from asyncio import run
-    >>> from unittest.mock import AsyncMock, patch
-    >>> old = Column("id", "integer", primary=True)
-    >>> new = Column("id", "integer")
-    >>> with patch("narabi.driver.postgresql.edits._defer_incoming", new_callable=AsyncMock) as defer:
-    ...     drops, canceled = run(_obsolete_constraints(None, "notes", (), ((old, old, new),), []))
-    ...     assert defer.await_args.args[2] == {"id"}
-    >>> drops, canceled
-    ({('p', ('id',))}, set())
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from unittest.mock import AsyncMock, patch
+        >>> old = Column("id", "integer", primary=True)
+        >>> new = Column("id", "integer")
+        >>> with patch("narabi.driver.postgresql.edits._defer_incoming", new_callable=AsyncMock) as defer:
+        ...     drops, canceled = run(_obsolete_constraints(None, "notes", (), ((old, old, new),), []))
+        ...     assert defer.await_args.args[2] == {"id"}
+        >>> drops, canceled
+        ({('p', ('id',))}, set())
     """
     affected = _affected_columns(removed, changes)
     await _defer_incoming(database, table, affected, deferred)
@@ -306,10 +330,13 @@ async def _obsolete_constraints(database, table, removed, changes, deferred):
 def _affected_columns(removed, changes):
     r"""Identify columns whose incoming references need to be reconsidered.
 
-    >>> old = Column("id", "integer", primary=True)
-    >>> new = replace(old, primary=False)
-    >>> sorted(_affected_columns(["obsolete"], [(old, old, new)]))
-    ['id', 'obsolete']
+    Examples
+    --------
+
+        >>> old = Column("id", "integer", primary=True)
+        >>> new = replace(old, primary=False)
+        >>> sorted(_affected_columns(["obsolete"], [(old, old, new)]))
+        ['id', 'obsolete']
     """
     affected = set(removed)
     for old, previous, current in changes:
@@ -321,10 +348,13 @@ def _affected_columns(removed, changes):
 def _removed_key_constraints(changes):
     r"""Identify key constraints dropped by a column edit.
 
-    >>> old = Column("title", "text", unique=True)
-    >>> new = replace(old, unique=False)
-    >>> _removed_key_constraints([(old, old, new)])
-    {('u', ('title',))}
+    Examples
+    --------
+
+        >>> old = Column("title", "text", unique=True)
+        >>> new = replace(old, unique=False)
+        >>> _removed_key_constraints([(old, old, new)])
+        {('u', ('title',))}
     """
     drops = set()
     for old, _previous, current in changes:
@@ -338,17 +368,20 @@ def _removed_key_constraints(changes):
 async def _apply_columns(database, table, changes, additions, deferred):
     """Alter retained columns and add new columns before restoring their foreign keys.
 
-    >>> from asyncio import run
-    >>> from types import SimpleNamespace
-    >>> from unittest.mock import AsyncMock
-    >>> db = SimpleNamespace(execute=AsyncMock())
-    >>> reference = Reference("users", "id")
-    >>> author = Column("author_id", "integer", references=reference)
-    >>> deferred = []
-    >>> run(_apply_columns(db, "notes", (), (author,), deferred))
-    >>> db.execute.await_args.args[0]
-    'ALTER TABLE "notes" ADD COLUMN "author_id" INTEGER NOT NULL'
-    >>> assert deferred == [_ForeignKey("notes", "author_id", reference)]
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from types import SimpleNamespace
+        >>> from unittest.mock import AsyncMock
+        >>> db = SimpleNamespace(execute=AsyncMock())
+        >>> reference = Reference("users", "id")
+        >>> author = Column("author_id", "integer", references=reference)
+        >>> deferred = []
+        >>> run(_apply_columns(db, "notes", (), (author,), deferred))
+        >>> db.execute.await_args.args[0]
+        'ALTER TABLE "notes" ADD COLUMN "author_id" INTEGER NOT NULL'
+        >>> assert deferred == [_ForeignKey("notes", "author_id", reference)]
     """
     for _, previous, current in changes:
         await _alter_column(database, table, previous, current)
@@ -395,17 +428,20 @@ async def _edit_table(database, edit, deferred):
 async def _drop_obsolete_indexes(database, before, after, renamed, removed):
     r"""Drop indexes displaced by a table edit and return the retained names.
 
-    >>> from asyncio import run
-    >>> from types import SimpleNamespace
-    >>> from unittest.mock import AsyncMock
-    >>> from narabi.core.migrations.schema import Index, Table
-    >>> db = SimpleNamespace(execute=AsyncMock())
-    >>> column = Column("title", "text")
-    >>> before = Table("books", (column,), indexes=(Index(("title",), name="titles"),))
-    >>> run(_drop_obsolete_indexes(db, before, replace(before, indexes=()), {}, []))
-    set()
-    >>> db.execute.await_args.args[0]
-    'DROP INDEX "titles"'
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from types import SimpleNamespace
+        >>> from unittest.mock import AsyncMock
+        >>> from narabi.core.migrations.schema import Index, Table
+        >>> db = SimpleNamespace(execute=AsyncMock())
+        >>> column = Column("title", "text")
+        >>> before = Table("books", (column,), indexes=(Index(("title",), name="titles"),))
+        >>> run(_drop_obsolete_indexes(db, before, replace(before, indexes=()), {}, []))
+        set()
+        >>> db.execute.await_args.args[0]
+        'DROP INDEX "titles"'
     """
     original_indexes = _indexes(before)
     final_indexes = _indexes(after)
@@ -425,16 +461,19 @@ async def _drop_obsolete_indexes(database, before, after, renamed, removed):
 async def _add_checks_and_indexes(database, table, after, before, retained_indexes):
     r"""Create a newly added check or index.
 
-    >>> from asyncio import run
-    >>> from types import SimpleNamespace
-    >>> from unittest.mock import AsyncMock
-    >>> from narabi.core.migrations.schema import Table
-    >>> db = SimpleNamespace(execute=AsyncMock())
-    >>> before = Table("books", (Column("pages", "integer"),))
-    >>> after = replace(before, checks=("pages > 0",))
-    >>> run(_add_checks_and_indexes(db, "books", after, before, set()))
-    >>> db.execute.await_args.args[0]
-    'ALTER TABLE "books" ADD CHECK (pages > 0)'
+    Examples
+    --------
+
+        >>> from asyncio import run
+        >>> from types import SimpleNamespace
+        >>> from unittest.mock import AsyncMock
+        >>> from narabi.core.migrations.schema import Table
+        >>> db = SimpleNamespace(execute=AsyncMock())
+        >>> before = Table("books", (Column("pages", "integer"),))
+        >>> after = replace(before, checks=("pages > 0",))
+        >>> run(_add_checks_and_indexes(db, "books", after, before, set()))
+        >>> db.execute.await_args.args[0]
+        'ALTER TABLE "books" ADD CHECK (pages > 0)'
     """
     original_checks = Counter(map(normalize_check, before.checks))
     final_checks = Counter(map(normalize_check, after.checks))

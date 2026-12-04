@@ -31,13 +31,16 @@ T = TypeVar("T")
 def _check_component_types(self, components):
     """Validate component types and convert integers supplied for float fields.
 
-    >>> from narabi.fields import Field
-    >>> from types import SimpleNamespace
-    >>> point = SimpleNamespace(x=1)
-    >>> _check_component_types(point, {"x": Field(float)})
-    ([], set())
-    >>> type(point.x) is float
-    True
+    Examples
+    --------
+
+        >>> from narabi.fields import Field
+        >>> from types import SimpleNamespace
+        >>> point = SimpleNamespace(x=1)
+        >>> _check_component_types(point, {"x": Field(float)})
+        ([], set())
+        >>> type(point.x) is float
+        True
     """
     errors = []
     failed = set()
@@ -59,8 +62,11 @@ def _check_component_types(self, components):
 def _require_sync_result(result):
     """Reject asynchronous results from synchronous value validators.
 
-    >>> _require_sync_result(True)
-    True
+    Examples
+    --------
+
+        >>> _require_sync_result(True)
+        True
     """
     if isawaitable(result):
         if hasattr(result, "close"):
@@ -72,11 +78,14 @@ def _require_sync_result(result):
 def _check_component_rules(self, validators, failed):
     """Run synchronous value validators after component checks.
 
-    >>> from types import SimpleNamespace
-    >>> point = SimpleNamespace(x=-1)
-    >>> validators = [("x", lambda point: point.x >= 0, "Negative coordinate")]
-    >>> _check_component_rules(point, validators, set())[0].message
-    'Negative coordinate'
+    Examples
+    --------
+
+        >>> from types import SimpleNamespace
+        >>> point = SimpleNamespace(x=-1)
+        >>> validators = [("x", lambda point: point.x >= 0, "Negative coordinate")]
+        >>> _check_component_rules(point, validators, set())[0].message
+        'Negative coordinate'
     """
     errors = []
     for name, rule, message in validators:
@@ -90,11 +99,14 @@ def _check_component_rules(self, validators, failed):
 def _declared_components(cls):
     """Read component fields and reject unsupported types and markers.
 
-    >>> class Point:
-    ...     x: float
-    ...     label: ClassVar[str] = "point"
-    >>> tuple(_declared_components(Point))
-    ('x',)
+    Examples
+    --------
+
+        >>> class Point:
+        ...     x: float
+        ...     label: ClassVar[str] = "point"
+        >>> tuple(_declared_components(Point))
+        ('x',)
     """
     components = {
         name: field for name, field in model_fields(cls).items() if get_origin(field.type) is not ClassVar
@@ -112,14 +124,20 @@ def _declared_components(cls):
 def _component_validator(components, validators, post_init):
     """Build the constructor hook for a value object.
 
-    >>> _component_validator({}, [], None)(object()) is None
-    True
+    Examples
+    --------
+
+        >>> _component_validator({}, [], None)(object()) is None
+        True
     """
     def validate_components(self):
         """Run user initialization before validating the resulting components.
 
-        >>> _component_validator({}, [], None)(object()) is None
-        True
+        Examples
+        --------
+
+            >>> _component_validator({}, [], None)(object()) is None
+            True
         """
         if post_init is not None:
             post_init(self)
@@ -155,8 +173,11 @@ def value(cls: type[T]) -> type[T]:
 def _decode_component(name, kind, stored):
     """Decode SQLite booleans and stored datetime components.
 
-    >>> _decode_component("active", bool, 1)
-    True
+    Examples
+    --------
+
+        >>> _decode_component("active", bool, 1)
+        True
     """
     if kind is bool and type(stored) is int and stored in (0, 1):
         return bool(stored)
@@ -235,8 +256,11 @@ def table_columns(cls, names, metadata, references, overrides):
 def _declared_columns(cls, names, metadata, references):
     """Map model fields to physical columns before applying their overrides.
 
-    >>> _declared_columns(object, (), {}, {})
-    ({}, {})
+    Examples
+    --------
+
+        >>> _declared_columns(object, (), {}, {})
+        ({}, {})
     """
     columns = {}
     values = {}

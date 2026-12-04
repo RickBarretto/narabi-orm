@@ -10,8 +10,11 @@ from .connections import PostgreSQLConnections
 class PostgreSQLDriver:
     """Describe the PostgreSQL dialect and database operations.
 
-    >>> PostgreSQLDriver().generic_plan
-    True
+    Examples
+    --------
+
+        >>> PostgreSQLDriver().generic_plan
+        True
     """
 
     allows_pool = True
@@ -28,9 +31,12 @@ class PostgreSQLDriver:
     def bind(self, target, *, pool, journal_mode, synchronous, busy_timeout_ms):
         """Bind a target and optional pool options to a handle.
 
-        >>> db = driver.bind("dbname=books", pool=True, journal_mode=None, synchronous=None, busy_timeout_ms=None)
-        >>> db.target
-        'dbname=books'
+        Examples
+        --------
+
+            >>> db = driver.bind("dbname=books", pool=True, journal_mode=None, synchronous=None, busy_timeout_ms=None)
+            >>> db.target
+            'dbname=books'
         """
         if type(pool) is not bool:
             raise ValueError("pool must be a boolean and requires PostgreSQL when enabled")
@@ -41,73 +47,97 @@ class PostgreSQLDriver:
     def configured_target(self, root, target):
         """Keep a configured DSN independent of the project root.
 
-        >>> driver.configured_target("/srv/books", "dbname=books")
-        'dbname=books'
+        Examples
+        --------
+
+            >>> driver.configured_target("/srv/books", "dbname=books")
+            'dbname=books'
         """
         return target
 
     def encode_datetime(self, value):
         """Let the PostgreSQL adapter bind a normalized datetime directly.
 
-        >>> from datetime import UTC, datetime
-        >>> timestamp = datetime(2026, 1, 1, tzinfo=UTC)
-        >>> driver.encode_datetime(timestamp) is timestamp
-        True
+        Examples
+        --------
+
+            >>> from datetime import UTC, datetime
+            >>> timestamp = datetime(2026, 1, 1, tzinfo=UTC)
+            >>> driver.encode_datetime(timestamp) is timestamp
+            True
         """
         return value
 
     def column_type(self, kind):
         """Render the native SQL type for a supported field kind.
 
-        >>> driver.column_type("datetime"), driver.column_type("integer")
-        ('TIMESTAMPTZ', 'INTEGER')
+        Examples
+        --------
+
+            >>> driver.column_type("datetime"), driver.column_type("integer")
+            ('TIMESTAMPTZ', 'INTEGER')
         """
         return "TIMESTAMPTZ" if kind == "datetime" else kind.upper()
 
     async def explain(self, database, sql, params):
         """Explain a generic query plan without binding runtime values.
 
-        >>> from asyncio import run
-        >>> from unittest.mock import AsyncMock
-        >>> database = AsyncMock()
-        >>> _ = run(driver.explain(database, "SELECT $1::integer", (42,)))
-        >>> assert database.execute.await_count == 1
-        >>> database.execute.assert_awaited_once_with("EXPLAIN (GENERIC_PLAN TRUE) SELECT $1::integer", fetch=True)
+        Examples
+        --------
+
+            >>> from asyncio import run
+            >>> from unittest.mock import AsyncMock
+            >>> database = AsyncMock()
+            >>> _ = run(driver.explain(database, "SELECT $1::integer", (42,)))
+            >>> assert database.execute.await_count == 1
+            >>> database.execute.assert_awaited_once_with("EXPLAIN (GENERIC_PLAN TRUE) SELECT $1::integer", fetch=True)
         """
         return await database.execute(f"EXPLAIN (GENERIC_PLAN TRUE) {sql}", fetch=True)
 
     def preview_add_column(self, column):
         """Allow the schema preview to emit an ADD COLUMN statement.
 
-        >>> from narabi.core.migrations.schema import Column
-        >>> assert driver.preview_add_column(Column("title", "text", unique=True)) is None
+        Examples
+        --------
+
+            >>> from narabi.core.migrations.schema import Column
+            >>> assert driver.preview_add_column(Column("title", "text", unique=True)) is None
         """
         return None
 
     def preview_drop_column(self, table, old):
         """Render a native DROP COLUMN statement.
 
-        >>> from narabi.core.migrations.schema import Column
-        >>> driver.preview_drop_column("ALTER TABLE books", Column("title", "text"))
-        (('ALTER TABLE books DROP COLUMN "title";',), None)
+        Examples
+        --------
+
+            >>> from narabi.core.migrations.schema import Column
+            >>> driver.preview_drop_column("ALTER TABLE books", Column("title", "text"))
+            (('ALTER TABLE books DROP COLUMN "title";',), None)
         """
         return (f"{table} DROP COLUMN {identifier(old.name)};",), None
 
     def preview_add_check(self, table, check):
         """Render a new CHECK constraint.
 
-        >>> driver.preview_add_check("ALTER TABLE books", "pages > 0")
-        (('ALTER TABLE books ADD CHECK (pages > 0);',), None)
+        Examples
+        --------
+
+            >>> driver.preview_add_check("ALTER TABLE books", "pages > 0")
+            (('ALTER TABLE books ADD CHECK (pages > 0);',), None)
         """
         return (f"{table} ADD CHECK ({check});",), None
 
     def preview_change_column(self, table, old, new):
         """Render native changes or defer edits that need constraint planning.
 
-        >>> from narabi.core.migrations.schema import Column
-        >>> old = Column("title", "text", nullable=True)
-        >>> driver.preview_change_column("ALTER TABLE books", old, Column("title", "text"))
-        (('ALTER TABLE books ALTER COLUMN "title" SET NOT NULL;',), None)
+        Examples
+        --------
+
+            >>> from narabi.core.migrations.schema import Column
+            >>> old = Column("title", "text", nullable=True)
+            >>> driver.preview_change_column("ALTER TABLE books", old, Column("title", "text"))
+            (('ALTER TABLE books ALTER COLUMN "title" SET NOT NULL;',), None)
         """
         column = identifier(new.name)
         if (
@@ -123,9 +153,12 @@ class PostgreSQLDriver:
     def _preview_column_options(self, table, column, old, new):
         """Render type, nullability, and default changes in PostgreSQL order.
 
-        >>> from narabi.core.migrations.schema import Column
-        >>> driver._preview_column_options("ALTER TABLE books", '"id"', Column("id", "integer"), Column("id", "integer"))
-        []
+        Examples
+        --------
+
+            >>> from narabi.core.migrations.schema import Column
+            >>> driver._preview_column_options("ALTER TABLE books", '"id"', Column("id", "integer"), Column("id", "integer"))
+            []
         """
         statements = []
         if old.default is not None and new.default is None:
@@ -142,10 +175,13 @@ class PostgreSQLDriver:
     async def inspect_catalog(self, database):
         """Inspect PostgreSQL's live catalog in a read-only transaction.
 
-        >>> from asyncio import run
-        >>> from unittest.mock import AsyncMock, patch
-        >>> with patch("narabi.driver.postgresql.catalog.inspect_catalog", new=AsyncMock(return_value=[])):
-        ...     assert run(driver.inspect_catalog(object())) == []
+        Examples
+        --------
+
+            >>> from asyncio import run
+            >>> from unittest.mock import AsyncMock, patch
+            >>> with patch("narabi.driver.postgresql.catalog.inspect_catalog", new=AsyncMock(return_value=[])):
+            ...     assert run(driver.inspect_catalog(object())) == []
         """
         from .catalog import inspect_catalog
 
@@ -154,10 +190,13 @@ class PostgreSQLDriver:
     async def drift(self, database, schema):
         """Compare a PostgreSQL catalog against an expected schema.
 
-        >>> from asyncio import run
-        >>> from unittest.mock import AsyncMock, patch
-        >>> with patch("narabi.driver.postgresql.drift.postgresql_drift", new=AsyncMock(return_value=())):
-        ...     assert run(driver.drift(object(), object())) == ()
+        Examples
+        --------
+
+            >>> from asyncio import run
+            >>> from unittest.mock import AsyncMock, patch
+            >>> with patch("narabi.driver.postgresql.drift.postgresql_drift", new=AsyncMock(return_value=())):
+            ...     assert run(driver.drift(object(), object())) == ()
         """
         from .drift import postgresql_drift
 
@@ -166,13 +205,16 @@ class PostgreSQLDriver:
     async def foreign_keys(self, database, table, column):
         """List foreign key targets for one column in the current schema.
 
-        >>> from asyncio import run
-        >>> from unittest.mock import AsyncMock, patch
-        >>> from narabi.core.migrations.schema import Reference
-        >>> from narabi.driver.postgresql.drift import _Constraint
-        >>> key = _Constraint("books_author_fkey", "f", ("author_id",), Reference("authors", "id"))
-        >>> with patch("narabi.driver.postgresql.drift.constraints", new=AsyncMock(return_value=(key,))):
-        ...     assert run(driver.foreign_keys(object(), "books", "author_id")) == [("authors", "id")]
+        Examples
+        --------
+
+            >>> from asyncio import run
+            >>> from unittest.mock import AsyncMock, patch
+            >>> from narabi.core.migrations.schema import Reference
+            >>> from narabi.driver.postgresql.drift import _Constraint
+            >>> key = _Constraint("books_author_fkey", "f", ("author_id",), Reference("authors", "id"))
+            >>> with patch("narabi.driver.postgresql.drift.constraints", new=AsyncMock(return_value=(key,))):
+            ...     assert run(driver.foreign_keys(object(), "books", "author_id")) == [("authors", "id")]
         """
         from .drift import constraints
 
@@ -185,12 +227,15 @@ class PostgreSQLDriver:
     async def lock_migrations(self, database):
         """Acquire a PostgreSQL advisory lock for the current transaction.
 
-        >>> from asyncio import run
-        >>> from unittest.mock import AsyncMock
-        >>> database = AsyncMock()
-        >>> run(driver.lock_migrations(database))
-        >>> "pg_advisory_xact_lock" in database.execute.await_args.args[0]
-        True
+        Examples
+        --------
+
+            >>> from asyncio import run
+            >>> from unittest.mock import AsyncMock
+            >>> database = AsyncMock()
+            >>> run(driver.lock_migrations(database))
+            >>> "pg_advisory_xact_lock" in database.execute.await_args.args[0]
+            True
         """
         await database.execute(
             "SELECT pg_advisory_xact_lock(hashtext(current_database()), "
@@ -201,12 +246,15 @@ class PostgreSQLDriver:
     async def history_exists(self, database):
         """Find the migration history table in the current schema.
 
-        >>> from asyncio import run
-        >>> from unittest.mock import AsyncMock
-        >>> database = AsyncMock()
-        >>> database.execute.return_value = [(1,)]
-        >>> run(driver.history_exists(database))
-        True
+        Examples
+        --------
+
+            >>> from asyncio import run
+            >>> from unittest.mock import AsyncMock
+            >>> database = AsyncMock()
+            >>> database.execute.return_value = [(1,)]
+            >>> run(driver.history_exists(database))
+            True
         """
         from ...core.migrations.schema import HISTORY_TABLE
 
@@ -221,12 +269,15 @@ class PostgreSQLDriver:
     async def has_schema_objects(self, database):
         """Check whether the current schema has any dependent objects.
 
-        >>> from asyncio import run
-        >>> from unittest.mock import AsyncMock
-        >>> database = AsyncMock()
-        >>> database.execute.return_value = []
-        >>> run(driver.has_schema_objects(database))
-        False
+        Examples
+        --------
+
+            >>> from asyncio import run
+            >>> from unittest.mock import AsyncMock
+            >>> database = AsyncMock()
+            >>> database.execute.return_value = []
+            >>> run(driver.has_schema_objects(database))
+            False
         """
         rows = await database.execute(
             "SELECT 1 FROM pg_depend AS d JOIN pg_namespace AS n ON d.refobjid = n.oid "
@@ -239,18 +290,21 @@ class PostgreSQLDriver:
     async def migration_edits(self, database):
         """Apply edits and finish deferred constraint work on successful exit.
 
-        >>> from asyncio import run
-        >>> from unittest.mock import AsyncMock, patch
-        >>> async def example():
-        ...     database = object()
-        ...     with patch("narabi.driver.postgresql.edits.apply_postgresql_edit", new_callable=AsyncMock) as apply:
-        ...         with patch("narabi.driver.postgresql.edits.finish_postgresql_edits", new_callable=AsyncMock) as finish:
-        ...             async with driver.migration_edits(database) as edit:
-        ...                 await edit("edit")
-        ...                 finish.assert_not_awaited()
-        ...             apply.assert_awaited_once_with(database, "edit", deferred=[])
-        ...             finish.assert_awaited_once_with(database, [])
-        >>> assert run(example()) is None
+        Examples
+        --------
+
+            >>> from asyncio import run
+            >>> from unittest.mock import AsyncMock, patch
+            >>> async def example():
+            ...     database = object()
+            ...     with patch("narabi.driver.postgresql.edits.apply_postgresql_edit", new_callable=AsyncMock) as apply:
+            ...         with patch("narabi.driver.postgresql.edits.finish_postgresql_edits", new_callable=AsyncMock) as finish:
+            ...             async with driver.migration_edits(database) as edit:
+            ...                 await edit("edit")
+            ...                 finish.assert_not_awaited()
+            ...             apply.assert_awaited_once_with(database, "edit", deferred=[])
+            ...             finish.assert_awaited_once_with(database, [])
+            >>> assert run(example()) is None
         """
         from .edits import apply_postgresql_edit, finish_postgresql_edits
 

@@ -194,12 +194,15 @@ class Relation(Generic[T]):
     def _query_database(self) -> Database:
         """Use the bound database or resolve the current default at execution time.
 
-        >>> from unittest.mock import patch
-        >>> db = Database("sqlite", ":memory:")
-        >>> Relation(object, database=db)._query_database() is db
-        True
-        >>> with patch("narabi.core.query.relation.default_database", return_value=db):
-        ...     assert Relation(object)._query_database() is db
+        Examples
+        --------
+
+            >>> from unittest.mock import patch
+            >>> db = Database("sqlite", ":memory:")
+            >>> Relation(object, database=db)._query_database() is db
+            True
+            >>> with patch("narabi.core.query.relation.default_database", return_value=db):
+            ...     assert Relation(object)._query_database() is db
         """
         return self.database if self.database is not None else default_database()
 

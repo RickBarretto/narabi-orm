@@ -10,8 +10,11 @@ from .schema import COLUMN_KINDS, Column, Index, Reference, Schema, Table
 def _enum_lookups(models, known):
     """Build the lookup tables and member IDs used by enum fields.
 
-    >>> _enum_lookups((), {})
-    ({}, {})
+    Examples
+    --------
+
+        >>> _enum_lookups((), {})
+        ({}, {})
     """
     lookups = {}
     ids = {}
@@ -36,10 +39,13 @@ def _enum_lookups(models, known):
 def _lookup_rows(enum, previous):
     """Preserve IDs and retired members from migration history.
 
-    >>> from types import SimpleNamespace
-    >>> enum = SimpleNamespace(_record_enum=SimpleNamespace(members=(("READY", "ready"),)))
-    >>> _lookup_rows(enum, None)
-    (((0, 'READY', 'ready'),), ())
+    Examples
+    --------
+
+        >>> from types import SimpleNamespace
+        >>> enum = SimpleNamespace(_record_enum=SimpleNamespace(members=(("READY", "ready"),)))
+        >>> _lookup_rows(enum, None)
+        (((0, 'READY', 'ready'),), ())
     """
     members = enum._record_enum.members
     if previous is None:
@@ -55,13 +61,16 @@ def _lookup_rows(enum, previous):
 def _scalar_column(model, name, enum, ids, known):
     """Read the storage type, constraints, and default of a scalar field.
 
-    >>> from narabi import Primary, table
-    >>> @table
-    ... class Note:
-    ...     id: Primary[int]
-    >>> column = _scalar_column(Note, "id", None, {}, {})
-    >>> column.kind, column.primary
-    ('integer', True)
+    Examples
+    --------
+
+        >>> from narabi import Primary, table
+        >>> @table
+        ... class Note:
+        ...     id: Primary[int]
+        >>> column = _scalar_column(Note, "id", None, {}, {})
+        >>> column.kind, column.primary
+        ('integer', True)
     """
     field = model._record_metadata[name]
     column = model._record_columns[name]
@@ -94,16 +103,19 @@ def _scalar_column(model, name, enum, ids, known):
 def _enum_default(model, name, enum, ids, link, known):  # noqa: PLR0913, PLR0917
     """Read a scalar enum default and reject implicit conversions of existing fields.
 
-    >>> from enum import Enum
-    >>> from narabi import Primary, table
-    >>> class Status(Enum):
-    ...     READY = "ready"
-    >>> @table
-    ... class Note:
-    ...     id: Primary[int]
-    ...     status: str = "ready"
-    >>> _enum_default(Note, "status", Status, {}, None, {}) is None
-    True
+    Examples
+    --------
+
+        >>> from enum import Enum
+        >>> from narabi import Primary, table
+        >>> class Status(Enum):
+        ...     READY = "ready"
+        >>> @table
+        ... class Note:
+        ...     id: Primary[int]
+        ...     status: str = "ready"
+        >>> _enum_default(Note, "status", Status, {}, None, {}) is None
+        True
     """
     declared = attrs.fields_dict(model)[name].default
     default = ids[enum][declared.name] if type(declared) is enum else None
@@ -119,13 +131,16 @@ def _enum_default(model, name, enum, ids, link, known):  # noqa: PLR0913, PLR091
 def _model_tables(models, ids, known):
     """Build model tables with their column definitions, indexes, and checks.
 
-    >>> from narabi import Primary, table
-    >>> @table(name="notes")
-    ... class Note:
-    ...     id: Primary[int]
-    >>> tables = _model_tables((Note,), {}, {})
-    >>> tables[0].name, tables[0].columns[0].name
-    ('notes', 'id')
+    Examples
+    --------
+
+        >>> from narabi import Primary, table
+        >>> @table(name="notes")
+        ... class Note:
+        ...     id: Primary[int]
+        >>> tables = _model_tables((Note,), {}, {})
+        >>> tables[0].name, tables[0].columns[0].name
+        ('notes', 'id')
     """
     tables = []
     for model in models:
@@ -138,12 +153,15 @@ def _model_tables(models, ids, known):
 def _model_table(model, ids, known):
     """Render a single table including its indexes and checks.
 
-    >>> from narabi import Primary, table
-    >>> @table(name="notes")
-    ... class Note:
-    ...     id: Primary[int]
-    >>> _model_table(Note, {}, {}).name
-    'notes'
+    Examples
+    --------
+
+        >>> from narabi import Primary, table
+        >>> @table(name="notes")
+        ... class Note:
+        ...     id: Primary[int]
+        >>> _model_table(Note, {}, {}).name
+        'notes'
     """
     columns = []
     indexes = []
@@ -168,17 +186,20 @@ def _model_table(model, ids, known):
 def _mapped_field(names, mapping, field):
     """Render a composite value as physical columns and constraints.
 
-    >>> from narabi import Primary, table, value
-    >>> @value
-    ... class Tag:
-    ...     label: str
-    >>> @table
-    ... class Note:
-    ...     id: Primary[int]
-    ...     tag: Tag
-    >>> mapping = Note._record_value_fields["tag"]
-    >>> _mapped_field(Note._record_columns, mapping, Note._record_metadata["tag"])[0][0].kind
-    'text'
+    Examples
+    --------
+
+        >>> from narabi import Primary, table, value
+        >>> @value
+        ... class Tag:
+        ...     label: str
+        >>> @table
+        ... class Note:
+        ...     id: Primary[int]
+        ...     tag: Tag
+        >>> mapping = Note._record_value_fields["tag"]
+        >>> _mapped_field(Note._record_columns, mapping, Note._record_metadata["tag"])[0][0].kind
+        'text'
     """
     columns, indexes, checks = [], [], []
     physical = tuple(names[path] for path in mapping.paths)

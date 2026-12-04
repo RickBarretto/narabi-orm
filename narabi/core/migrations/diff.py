@@ -37,13 +37,16 @@ def _compare(kind, table, before, after):
 def _validate_renames(before, after, renames):
     """Require each rename to identify an old column and a distinct new column.
 
-    >>> before = {"items": Table("items", (Column("code", "text"),))}
-    >>> after = {"items": Table("items", (Column("sku", "text"),))}
-    >>> _validate_renames(before, after, {("items", "code"): "sku"})
-    >>> _validate_renames(before, after, {("items", "missing"): "sku"})
-    Traceback (most recent call last):
-    ...
-    ValueError: Invalid column rename items.missing to sku
+    Examples
+    --------
+
+        >>> before = {"items": Table("items", (Column("code", "text"),))}
+        >>> after = {"items": Table("items", (Column("sku", "text"),))}
+        >>> _validate_renames(before, after, {("items", "code"): "sku"})
+        >>> _validate_renames(before, after, {("items", "missing"): "sku"})
+        Traceback (most recent call last):
+        ...
+        ValueError: Invalid column rename items.missing to sku
     """
     rename_targets = set()
     for (table, old), new in renames.items():
@@ -61,10 +64,13 @@ def _validate_renames(before, after, renames):
 def _column_changes(before, after, renames, allow_drop_add):
     """Compare columns after applying explicit renames to the old names.
 
-    >>> before = Table("items", (Column("code", "text"),))
-    >>> after = Table("items", (Column("sku", "text"),))
-    >>> [change.kind for change in _column_changes(before, after, {("items", "code"): "sku"}, False)]
-    ['rename_column']
+    Examples
+    --------
+
+        >>> before = Table("items", (Column("code", "text"),))
+        >>> after = Table("items", (Column("sku", "text"),))
+        >>> [change.kind for change in _column_changes(before, after, {("items", "code"): "sku"}, False)]
+        ['rename_column']
     """
     name = before.name
     old_columns = {}
