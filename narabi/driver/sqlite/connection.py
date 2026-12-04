@@ -5,7 +5,9 @@ True
 """
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
+from ...core._sql import execute_statement
 from .._optional import load_driver
 
 
@@ -80,3 +82,102 @@ async def _sqlite_connection(target, *, migration=False, write=False, settings=N
             async with connection.execute("BEGIN IMMEDIATE" if migration or write else "BEGIN"):
                 pass
         yield connection
+
+
+class SQLiteConnection:
+    """Hold the target and options for a SQLite database handle.
+
+    >>> SQLiteConnection(":memory:", {}).allows_write_lock
+    True
+    """
+
+    allows_write_lock = True
+    execute = staticmethod(execute_statement)
+
+    def __init__(self, target, settings):
+        """Store the target and settings for future checkouts.
+
+        >>> SQLiteConnection(":memory:", {}).target
+        ':memory:'
+        """
+        self.target = target
+        self.settings = settings
+
+    @property
+    def missing_file(self):
+        """Report whether a configured file has yet to be created.
+
+        >>> SQLiteConnection(":memory:", {}).missing_file
+        False
+        """
+        return str(self.target) != ":memory:" and not Path(self.target).exists()
+
+    @property
+    def protected_paths(self):
+        """List paths to protect from schema-inference output.
+
+        >>> [path.name for path in SQLiteConnection("books.db", {}).protected_paths]
+        ['books.db', 'books.db-wal', 'books.db-shm', 'books.db-journal']
+        """
+        if str(self.target) == ":memory:":
+            return ()
+        target = Path(self.target).resolve()
+        return (target, *(target.with_name(target.name + suffix) for suffix in ("-wal", "-shm", "-journal")))
+
+    async def open(self):
+        """SQLite acquires connections on demand.
+
+        >>> from asyncio import run
+        >>> assert run(SQLiteConnection(":memory:", {}).open()) is None
+        """
+
+    async def close(self):
+        """Each SQLite connection closes at the end of its checkout.
+
+        >>> from asyncio import run
+        >>> assert run(SQLiteConnection(":memory:", {}).close()) is None
+        """
+
+    def connect(self, *, migration=False, write=False):
+        """Create a checkout for one transaction.
+
+        >>> from asyncio import run
+        >>> async def probe():
+        ...     async with SQLiteConnection(":memory:", {}).connect() as connection:
+        ...         assert connection.in_transaction
+        >>> run(probe())
+        """
+        return _sqlite_connection(self.target, migration=migration, write=write, settings=self.settings)
+
+    @staticmethod
+    def commit_outcome_unknown(connection):
+        """Treat a failed SQLite commit as rollback-capable.
+
+        >>> SQLiteConnection.commit_outcome_unknown(None)
+        False
+        """
+        return False
+
+    async def diagnostics(self, database, *, missing):
+        """Read the SQLite version and effective connection settings.
+
+        >>> from asyncio import run
+        >>> connection = SQLiteConnection(":memory:", {"busy_timeout_ms": 200})
+        >>> _, _, configured, effective = run(connection.diagnostics(None, missing=False))
+        >>> configured["busy_timeout_ms"] == effective["busy_timeout_ms"] == 200
+        True
+        """
+        from ...core._transactions import checkout_connection
+
+        target = ":memory:" if missing else self.target
+        async with checkout_connection(_sqlite_connection(target, settings=self.settings, inspect=True)) as connection:
+            version = await _sqlite_scalar(connection, "SELECT sqlite_version()")
+            effective = {}
+            for key, pragma in (
+                ("journal_mode", "journal_mode"),
+                ("synchronous", "synchronous"),
+                ("busy_timeout_ms", "busy_timeout"),
+            ):
+                effective[key] = await _sqlite_scalar(connection, f"PRAGMA {pragma}")
+        effective["synchronous"] = ("off", "normal", "full", "extra")[effective["synchronous"]]
+        return version, _sqlite_wal_fixed(tuple(map(int, version.split(".")))), self.settings, effective

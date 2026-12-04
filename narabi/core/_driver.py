@@ -26,6 +26,9 @@ type SQLiteDiagnostics = tuple[str, bool, dict[str, Any], dict[str, Any]]
 class BoundConnection(Protocol):
     """Connection lifecycle and capabilities for one configured database.
 
+    The driver acquires and releases connections. Core owns the transaction,
+    including savepoints, cancellation, and when to commit or roll back.
+
     >>> from narabi import Database
     >>> assert Database("sqlite", ":memory:")._connection.allows_write_lock
     """
@@ -48,6 +51,10 @@ class BoundConnection(Protocol):
 
 class Driver(Protocol):
     """SQL dialect, connections, and migration operations for a bundled backend.
+
+    SQL rendering and preview use the dialect without a connection.
+    Live operations run through the configured Database. Core opens the
+    migration transaction before requesting a lock or applying edits.
 
     >>> driver = resolve_driver("sqlite")
     >>> driver.placeholder, driver.column_type("datetime")
