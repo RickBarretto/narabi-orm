@@ -39,14 +39,14 @@ so ty can resolve the optional driver imports.
 ~~~~ sh
 uv sync --locked --no-install-project --extra test --extra postgres
 uv run --no-sync ruff check
-uv run --no-sync ty check narabi --baseline ty-baseline.json
+uv run --no-sync ty check narabi
 uv run --no-sync tach check
 uv run --no-sync complexipy narabi --max-complexity-allowed 15 --ignore-complexity
 uv run --no-sync unref --exit-zero --output-format github
 uv run --no-sync ruff check narabi --select S --exit-zero
 ~~~~
 
-Ruff checks structure, ty checks types against the recorded baseline, and
+Ruff checks structure, ty checks package types, and
 Tach checks the boundary between core and the bundled drivers. CI reports
 cognitive complexity, potentially unused definitions, and Ruff security
 findings for triage. Run `$refactor-plan` in Codex to plan a refactoring.

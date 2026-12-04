@@ -29,10 +29,20 @@ def _combine(left: Predicate, operator: str, right: Predicate) -> Predicate:
 
 
 class Operand(Predicate):
-    def __eq__(self, value: object) -> Predicate:
+    def __eq__(self, value: object) -> Predicate:  # ty: ignore[incompatible-method-override]
+        """Build a SQL equality predicate for use in a query.
+
+        Python permits rich comparisons to return expressions. ty checks this
+        override against the boolean return type of object.__eq__.
+        """
         return _Comparison(self, "=", value)
 
-    def __ne__(self, value: object) -> Predicate:
+    def __ne__(self, value: object) -> Predicate:  # ty: ignore[incompatible-method-override]
+        """Build a SQL inequality predicate for use in a query.
+
+        The query API returns a predicate here, while ty expects the boolean
+        return type of object.__ne__.
+        """
         return _Comparison(self, "<>", value)
 
     def __lt__(self, value: object) -> Predicate:
