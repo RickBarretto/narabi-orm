@@ -100,6 +100,12 @@ def create_app(path: Path) -> FastAPI:
 
     app = FastAPI(title="Facilities Maintenance", lifespan=lifespan)
 
+    _register_ticket_reads(app, database)
+    _register_ticket_changes(app, database)
+    return app
+
+
+def _register_ticket_reads(app, database):
     @app.post("/tickets", status_code=201)
     async def create_ticket(request: TicketRequest) -> TicketResponse:
         try:
@@ -121,6 +127,8 @@ def create_app(path: Path) -> FastAPI:
         ticket = await _get_ticket(database, ticket_id)
         return TicketResponse.from_ticket(ticket)
 
+
+def _register_ticket_changes(app, database):
     @app.patch("/tickets/{ticket_id}/resolve")
     async def resolve_ticket(ticket_id: int) -> TicketResponse:
         ticket = await _get_ticket(database, ticket_id)
@@ -139,8 +147,6 @@ def create_app(path: Path) -> FastAPI:
         ticket = await _get_ticket(database, ticket_id, include_archived=True)
         await ticket.restore()
         return TicketResponse.from_ticket(ticket)
-
-    return app
 
 
 app = create_app(Path(os.environ.get("TICKETS_DATABASE", "maintenance.sqlite3")))
