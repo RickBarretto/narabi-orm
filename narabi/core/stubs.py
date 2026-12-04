@@ -212,9 +212,8 @@ def _preserved_members(node, cls, render, replaced):
     'display'
     """
     for member in node.body:
-        if isinstance(member, ast.AnnAssign) and isinstance(member.target, ast.Name):
-            if member.target.id in replaced:
-                continue
+        if isinstance(member, ast.AnnAssign) and isinstance(member.target, ast.Name) and member.target.id in replaced:
+            continue
         if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef):
             actual = vars(cls).get(member.name)
             if member.name in replaced or getattr(actual, "_record_rules", ()) or getattr(actual, "_record_hooks", ()):
@@ -270,9 +269,8 @@ def generate_stub(module) -> str:
     def render(annotation):
         def collect(item):
             owner = getattr(get_origin(item) or item, "__module__", None)
-            if owner and owner not in ("builtins", "types", module.__name__):
-                if owner not in imports:
-                    imports[owner] = f"_RecordType{len(imports)}"
+            if owner and owner not in ("builtins", "types", module.__name__) and owner not in imports:
+                imports[owner] = f"_RecordType{len(imports)}"
             for argument in get_args(item):
                 collect(argument)
 
