@@ -1,7 +1,7 @@
 """File checksums and durable migration history."""
 
 import sys
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from hashlib import sha256
@@ -12,7 +12,13 @@ from uuid import uuid4
 from ..database import Database, identifier
 from ..models.timestamps import decode_datetime, utc_now
 from .errors import MigrationError
-from .executor import _execute, _migration_transaction, _prepare, _require_backend
+from .executor import (
+    _drift,
+    _execute,
+    _migration_transaction,
+    _prepare,
+    _require_backend,
+)
 from .replay import replay
 from .schema import HISTORY_TABLE, Schema
 
@@ -131,6 +137,30 @@ async def _ensure_history(database):
     )
 
 
+@asynccontextmanager
+async def _pending_migrations(database, sources, *, allow_destructive):
+    """Prepare pending migrations and keep their modules loaded for execution.
+
+    >>> from asyncio import run
+    >>> async def empty_plan():
+    ...     database = Database("sqlite", ":memory:")
+    ...     async with database.transaction():
+    ...         async with _pending_migrations(database, (), allow_destructive=False) as (applied, plan):
+    ...             assert applied == ()
+    ...             assert plan[0] == plan[1] == Schema()
+    ...             assert not plan[2]
+    >>> run(empty_plan())
+    """
+    applied = await _read(database)
+    _verify(applied, sources)
+    boundary = len(applied)
+    with _load(sources) as modules:
+        plan = await _prepare(
+            modules[boundary:], modules[:boundary], allow_destructive=allow_destructive,
+        )
+        yield applied, plan
+
+
 async def apply_pending(
     database: Database, *paths: str | Path, allow_destructive: bool = False,
 ) -> Schema:
@@ -139,14 +169,9 @@ async def apply_pending(
     sources = _sources(paths)
     async with _migration_transaction(database):
         await _ensure_history(database)
-        applied = await _read(database)
-        _verify(applied, sources)
-        boundary = len(applied)
-        with _load(sources) as modules:
-            plan = await _prepare(
-                modules[boundary:], modules[:boundary], allow_destructive=allow_destructive,
-            )
+        async with _pending_migrations(database, sources, allow_destructive=allow_destructive) as (applied, plan):
             await _execute(database, *plan)
+        boundary = len(applied)
         applied_at = utc_now().isoformat()
         placeholders = ", ".join([database.placeholder] * 4)
         for number, source in enumerate(sources[boundary:], boundary + 1):
@@ -159,16 +184,9 @@ async def apply_pending(
 
 async def pending_plan(database: Database, *paths: str | Path):
     """Verify applied checksums and preview pending actions without executing them."""
-    from .executor import _drift
-
     _require_backend(database)
     sources = _sources(paths)
     async with database._operation():
-        applied = await _read(database)
-        _verify(applied, sources)
-        boundary = len(applied)
-        with _load(sources) as modules:
-            existing, _, actions = await _prepare(
-                modules[boundary:], modules[:boundary], allow_destructive=True,
-            )
+        async with _pending_migrations(database, sources, allow_destructive=True) as (applied, plan):
+            existing, _, actions = plan
         return applied, actions, await _drift(database, existing)
