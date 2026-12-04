@@ -5,9 +5,9 @@ executed. Adding a filter or an ordering creates a new relation. The driver
 is selected when Narabi compiles the relation for an operation.
 """
 
-from collections.abc import Generator
+from collections.abc import Callable, Generator, Iterable, Sequence
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any, Generic, Self, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, Self, TypeVar, cast
 
 import attrs
 
@@ -22,7 +22,9 @@ from .expressions import Aggregate, Descending, Field, Operand, Predicate, _as_f
 from .scopes import Scope
 
 if TYPE_CHECKING:
+    from ..models.values import ValueColumns
     from ..relations.prefetch import Include
+    from ..relations.relationships import HasMany
 
 
 T = TypeVar("T")
@@ -97,22 +99,24 @@ class Relation(Generic[T]):
         join = _Join(_LINK, link.model, self.model._record_key, link.target, "inner")
         return attrs.evolve(self, joins=(join,))
 
-    async def _through_records(self, link: _Through, keys, database: Database):
+    async def _through_records(
+        self, link: _Through, keys: tuple[object, ...], database: Database,
+    ) -> list[tuple[object, T]]:
         return await _associations.through_records(self, link, keys, database)
 
-    def _field_owner(self, path):
+    def _field_owner(self, path: str) -> tuple[type[Any], str, str | None]:
         return _sql.field_owner(self, path)
 
-    def _field(self, path):
+    def _field(self, path: str) -> str:
         return _sql.field_sql(self, path)
 
     def _operand(self, operand: Operand, *, aggregates: bool = False) -> str:
         return _sql.operand_sql(self, operand, aggregates=aggregates)
 
-    def _field_value(self, name, value):
+    def _field_value(self, name: str, value: object) -> object:
         return _sql.field_value(self, name, value)
 
-    def _value_columns(self, path):
+    def _value_columns(self, path: str) -> "ValueColumns | None":
         model, name, _ = self._field_owner(path)
         return model._record_value_fields.get(name)
 
@@ -172,18 +176,21 @@ class Relation(Generic[T]):
         maximum = None if stop is None else max(0, stop - start)
         return attrs.evolve(self, offset=self.offset + start, maximum=maximum)
 
-    def _select(self, database: Database, columns: str | None = None, *, aggregate_rows=False, generic_plan=False):
+    def _select(
+        self, database: Database, columns: str | None = None,
+        *, aggregate_rows: bool = False, generic_plan: bool = False,
+    ) -> tuple[str, list[object]]:
         if self._association is not None:
-            require_lazy_loading(self._association.parent, self._association.relationship.name)
+            require_lazy_loading(self._association.parent, cast("HasMany", self._association.relationship).name)
         return _sql.select_sql(self, database, columns, aggregate_rows=aggregate_rows, generic_plan=generic_plan)
 
-    def _field_parameter(self, database, name, value):
+    def _field_parameter(self, database: Database, name: str, value: object) -> object:
         return _sql.field_parameter(self, database, name, value)
 
-    def _where_sql(self, database, bind):
+    def _where_sql(self, database: Database, bind: Callable[[object], str]) -> str:
         return _sql.where_sql(self, database, bind)
 
-    def _visible_join(self, model, alias):
+    def _visible_join(self, model: type[Any], alias: str) -> str:
         return _sql.visible_join(self, model, alias)
 
     def _group_operand(self, operand: Operand) -> str:
@@ -192,7 +199,7 @@ class Relation(Generic[T]):
             raise ValueError(f"Field must appear in group_by(): {operand._path}")
         return sql
 
-    def _group_value_comparison(self, path, operator, value):
+    def _group_value_comparison(self, path: str, operator: str, value: object) -> None:
         if self._value_columns(path) is not None:
             raise ValueError("Use component predicates in having()")
 
@@ -211,7 +218,7 @@ class Relation(Generic[T]):
         """
         return self.database if self.database is not None else default_database()
 
-    def _inspection_query(self, *, explain=False):
+    def _inspection_query(self, *, explain: bool = False) -> tuple[Database, str, list[object]]:
         if self._groups:
             raise ValueError("Grouped relations require a rows() projection")
         if self._unbound:
@@ -225,7 +232,7 @@ class Relation(Generic[T]):
         _, sql, _ = self._inspection_query()
         return sql
 
-    async def explain(self):
+    async def explain(self) -> list[tuple[object, ...]]:
         """Return the estimated plan. PostgreSQL requires version 16 or newer."""
         database, sql, params = self._inspection_query(explain=True)
         return await database._driver.explain(database, sql, params)
@@ -233,12 +240,14 @@ class Relation(Generic[T]):
     def __await__(self) -> Generator[Any, None, list[T]]:
         return self.all().__await__()
 
-    def _mark_strict(self, records):
+    def _mark_strict(self, records: Iterable[T]) -> None:
         if self._strict_loading:
             for record in records:
-                record._record_strict_loading = True
+                cast(Any, record)._record_strict_loading = True
 
-    async def _fetch(self, database, sql, params, paths):
+    async def _fetch(
+        self, database: Database, sql: str, params: Sequence[object], paths: Iterable[str | None],
+    ) -> list[Sequence[object]]:
         return await _results.fetch_rows(self, database, sql, params, paths)
 
     async def all(self) -> list[T]:

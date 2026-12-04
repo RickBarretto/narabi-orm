@@ -10,12 +10,20 @@ Set-based updates require an explicit predicate. Use instance writes when
 each record needs validation or lifecycle hooks.
 """
 
+from collections.abc import Callable, Mapping
+from datetime import datetime
+from typing import TYPE_CHECKING, Any
+
 from ..models.optimistic import version_column
 from ..models.timestamps import encode_datetime
 from .expressions import Descending, Field, Predicate, _Arithmetic, compile_assignment
 
+if TYPE_CHECKING:
+    from ..database import Database
+    from .relation import Relation
 
-def validate_update(relation, values):
+
+def validate_update(relation: "Relation[Any]", values: Mapping[str, object]) -> None:
     """Require an explicit filter and reject modifiers that UPDATE cannot apply.
 
     Examples
@@ -47,7 +55,9 @@ def validate_update(relation, values):
         raise ValueError("Relation.update() requires at least one assignment")
 
 
-def _assignments(relation, database, bind, name, value):
+def _assignments(
+    relation: "Relation[Any]", database: "Database", bind: Callable[[object], str], name: str, value: object,
+) -> list[str]:
     """Compile one logical assignment, expanding component columns when present.
 
     Examples
@@ -82,7 +92,9 @@ def _assignments(relation, database, bind, name, value):
     return [f"{relation._field(path)} = {bind(bound)}" for path, bound in fields.items()]
 
 
-def _expression_assignment(relation, bind, name, value):
+def _expression_assignment(
+    relation: "Relation[Any]", bind: Callable[[object], str], name: str, value: Field | _Arithmetic,
+) -> str:
     """Render an assignment whose value is a field or arithmetic expression.
 
     Examples
@@ -106,7 +118,9 @@ def _expression_assignment(relation, bind, name, value):
     return f"{column} = {expression}"
 
 
-async def update_relation(relation, database, values, *, now):
+async def update_relation(
+    relation: "Relation[Any]", database: "Database", values: Mapping[str, object], *, now: Callable[[], datetime],
+) -> int:
     """Update matching records with one statement and preserve managed fields.
 
     Examples
@@ -134,7 +148,7 @@ async def update_relation(relation, database, values, *, now):
     """
     params = []
 
-    def bind(value):
+    def bind(value: object) -> str:
         """Collect assignment and filter parameters in SQL order.
 
         Examples

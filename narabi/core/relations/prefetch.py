@@ -6,11 +6,13 @@ avoiding a separate author query for each book.
 """
 
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from inspect import getattr_static
 from itertools import batched
+from typing import Any
 
+from ..database import Database
 from ..query.relation import Relation, _Through
 from .references import ReferenceField, cache_relationship, field_value
 from .relationships import HasMany
@@ -25,7 +27,7 @@ class Include:
     through: _Through | None = None
     source: str | None = None
 
-    async def _load_groups(self, keys, database):
+    async def _load_groups(self, keys: Iterable[object], database: Database) -> dict[object, list[Any]]:
         """Group related records by the key of their source record.
 
         Examples
@@ -49,7 +51,7 @@ class Include:
                     groups[field_value(related, self.link)].append(related)
         return groups
 
-    async def load(self, records, database, *, strict=False):
+    async def load(self, records: Sequence[Any], database: Database, *, strict: bool = False) -> None:
         if self.source is not None:
             keys = [field_value(record, self.source) for record in records]
         else:
@@ -64,7 +66,7 @@ class Include:
             cache_relationship(record, self.descriptor, key, database, related)
 
 
-def describe_include(model, name: str) -> Include:
+def describe_include(model: type[Any], name: str) -> Include:
     if not isinstance(name, str):
         raise TypeError("include() expects relationship names")
     descriptor = getattr_static(model, name, None)

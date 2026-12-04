@@ -1,13 +1,16 @@
 """Build and use associations attached to a relation."""
 
-from typing import TYPE_CHECKING, Any
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any, cast
 
 import attrs
 
 from ..relations.references import cached_relationship, clear_relationship_cache
 
 if TYPE_CHECKING:
+    from ..database import Database
     from ..relations.relationships import HasMany
+    from .relation import Relation
 
 
 @attrs.frozen
@@ -53,7 +56,7 @@ class _Through:
         True
     """
 
-    model: type
+    model: type[Any]
     source: str
     target: str
 
@@ -83,7 +86,7 @@ class _Join:
     """
 
     name: str
-    target: type
+    target: type[Any]
     source_field: str
     target_field: str
     kind: str
@@ -93,7 +96,7 @@ class _Join:
 _LINK = "@link"
 
 
-def include_relations(relation, *names):
+def include_relations[R: Relation[Any]](relation: R, *names: str) -> R:
     """Preload the named relationships of the returned rows.
 
     Examples
@@ -125,7 +128,7 @@ def include_relations(relation, *names):
     return attrs.evolve(relation, includes=tuple(includes.values()))
 
 
-def prefetched_collection(relation):
+def prefetched_collection[T](relation: "Relation[T]") -> tuple[T, ...] | None:
     """Look up the unmodified association in the prefetch cache.
 
     Examples
@@ -170,7 +173,7 @@ def prefetched_collection(relation):
     return cached.value if cached is not None else None
 
 
-async def create_related(relation, values):
+async def create_related[T](relation: "Relation[T]", values: Mapping[str, object]) -> T:
     """Create a row linked to the saved record that owns this relationship.
 
     Examples
@@ -209,15 +212,16 @@ async def create_related(relation, values):
     state = getattr(association.parent, "_record_state", None)
     if relation._unbound or state is None or state.key != association.key or state.database is not relation.database:
         raise ValueError("Relationship creation requires a saved parent")
-    alias = attrs.fields_dict(relation.model)[association.field].alias
+    model = cast(type[Any], relation.model)
+    alias = cast(str, attrs.fields_dict(model)[association.field].alias)
     if alias in values:
         raise ValueError(f"The relationship sets {alias}")
-    result = await relation.model.create(db=relation.database, **{alias: association.key, **values})
+    result = await model.create(db=relation.database, **{alias: association.key, **values})
     clear_relationship_cache(association.parent)
     return result
 
 
-def join_relations(relation, *names, kind):
+def join_relations[R: Relation[Any]](relation: R, *names: str, kind: str) -> R:
     """Join associations so their fields can be used in queries.
 
     Examples
@@ -249,7 +253,7 @@ def join_relations(relation, *names, kind):
     return attrs.evolve(relation, joins=tuple(joins.values()))
 
 
-def _add_join(joins, model, name, kind):
+def _add_join(joins: dict[str, _Join], model: type, name: str, kind: str) -> None:
     """Add a named join, preserving the order of previously requested joins.
 
     Examples
@@ -273,7 +277,9 @@ def _add_join(joins, model, name, kind):
     joins[name] = _Join(name, target, source_field, target_field, kind, through)
 
 
-async def through_records(relation, link, keys, database):
+async def through_records[T](
+    relation: "Relation[T]", link: _Through, keys: tuple[object, ...], database: "Database",
+) -> list[tuple[object, T]]:
     """Load related records alongside their linking keys.
 
     Examples
@@ -304,8 +310,9 @@ async def through_records(relation, link, keys, database):
     """
     field = f"{_LINK}.{link.source}"
     linked = attrs.evolve(relation._through(link), membership=(field, keys))
-    paths = (field, *relation.model._record_columns)
+    model = cast(type[Any], relation.model)
+    paths = (field, *model._record_columns)
     columns = ", ".join(map(linked._field, paths))
     sql, params = linked._select(database, columns)
     rows = await linked._fetch(database, sql, params, paths)
-    return [(key, relation.model._record_from_row(row, database)) for key, *row in rows]
+    return [(key, model._record_from_row(row, database)) for key, *row in rows]

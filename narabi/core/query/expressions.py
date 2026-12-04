@@ -22,7 +22,7 @@ class Predicate:
         raise TypeError("Use &, | and ~ to combine query predicates")
 
 
-def _combine(left, operator, right):
+def _combine(left: Predicate, operator: str, right: Predicate) -> Predicate:
     if not isinstance(right, Predicate):
         raise TypeError("Expected a query predicate")
     return _Boolean(left, operator, right)
@@ -84,7 +84,7 @@ class _Arithmetic(_ArithmeticOperand):
     right: object
 
 
-def compile_assignment(value, column, bind):
+def compile_assignment(value: object, column: Callable[[str], str], bind: Callable[[object], str]) -> str:
     if isinstance(value, Field):
         return column(value._path)
     if isinstance(value, _Arithmetic):
@@ -184,7 +184,10 @@ class _Fields:
 it = _Fields()
 
 
-def _compile_comparison(comparison, column, bind, field_value, compare_value):
+def _compile_comparison(
+    comparison: _Comparison, column: Callable[[Operand], str], bind: Callable[[object], str],
+    field_value: Callable[[str, object], object], compare_value: Callable[[str, str, object], str | None],
+) -> str:
     """Compile a comparison, giving mapped fields first chance to expand it.
 
     Examples
@@ -212,7 +215,7 @@ def _compile_comparison(comparison, column, bind, field_value, compare_value):
     return f"{left} {operator} {right}"
 
 
-def _compile_null_comparison(column, operator):
+def _compile_null_comparison(column: str, operator: str) -> str:
     """Render a comparison against SQL NULL.
 
     Examples
@@ -228,7 +231,10 @@ def _compile_null_comparison(column, operator):
     raise ValueError("Null comparisons require equality or inequality")
 
 
-def _compile_term(node, column, bind, backend, comparison):
+def _compile_term(
+    node: Predicate, column: Callable[[Operand], str], bind: Callable[[object], str],
+    backend: str, comparison: Callable[[_Comparison], str],
+) -> str:
     """Render a predicate term without descending into boolean operators.
 
     Examples
@@ -261,7 +267,7 @@ def compile_predicate(  # noqa: PLR0913, PLR0917
     comparison = partial(_compile_comparison, column=column, bind=bind,
                          field_value=field_value, compare_value=compare_value)
 
-    def compile_node(node):
+    def compile_node(node: Predicate) -> str:
         match node:
             case _Boolean(left, operator, right):
                 return f"({compile_node(left)} {operator} {compile_node(right)})"

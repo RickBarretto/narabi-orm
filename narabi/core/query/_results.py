@@ -5,14 +5,19 @@ values. Keep result shaping here so query construction stays independent
 of the kind of Python object returned to the caller.
 """
 
-from collections.abc import Callable, Coroutine, Generator
-from typing import Any, Generic, TypeVar
+from collections.abc import Callable, Coroutine, Generator, Iterable, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
 
 import attrs
 
 from ..models.enums import EnumMappingError, enum_ids
 from ..models.serialization import from_values
 from .expressions import Aggregate, Field
+
+if TYPE_CHECKING:
+    from ..database import Database
+    from ..models.values import ValueColumns
+    from .relation import Relation
 
 S = TypeVar("S")
 
@@ -70,7 +75,9 @@ class _Scalar(Generic[S]):
         return self.fetch()
 
 
-def _decode_row(row, mappings):
+def _decode_row(
+    row: Sequence[object], mappings: Iterable[tuple[int, str, Mapping[Any, object]]],
+) -> list[object]:
     """Replace persistent enum IDs with the corresponding enum members.
 
     Examples
@@ -92,7 +99,10 @@ def _decode_row(row, mappings):
     return values
 
 
-async def fetch_rows(relation, database, sql, params, paths):
+async def fetch_rows(
+    relation: "Relation[Any]", database: "Database", sql: str,
+    params: Sequence[object], paths: Iterable[str | None],
+) -> list[Sequence[object]]:
     """Load lookup maps and query enum rows through one database operation.
 
     Examples
@@ -128,7 +138,7 @@ async def fetch_rows(relation, database, sql, params, paths):
         return [_decode_row(row, mappings) for row in rows]
 
 
-async def all_records(relation):
+async def all_records[T](relation: "Relation[T]") -> list[T]:
     """Fetch the relation or reuse a preloaded collection.
 
     Examples
@@ -158,15 +168,16 @@ async def all_records(relation):
         return list(prefetched)
     database = relation._query_database()
     sql, params = relation._select(database)
-    rows = await relation._fetch(database, sql, params, relation.model._record_columns)
-    records = [relation.model._record_from_row(row, database) for row in rows]
+    model = cast(type[Any], relation.model)
+    rows = await relation._fetch(database, sql, params, model._record_columns)
+    records: list[T] = [model._record_from_row(row, database) for row in rows]
     relation._mark_strict(records)
     for include in relation._includes:
         await include.load(records, database, strict=relation._strict_loading)
     return records
 
 
-async def project_records(relation, target):
+async def project_records[T](relation: "Relation[Any]", target: type[T]) -> list[T]:
     """Fetch just the columns declared by a data record.
 
     Examples
@@ -193,7 +204,7 @@ async def project_records(relation, target):
         raise ValueError("Use rows() to fetch grouped results")
     if not isinstance(target, type) or "_record_metadata" not in vars(target) or hasattr(target, "_record_key"):
         raise TypeError("select() expects a non-persistent @record class")
-    names = tuple(field.name for field in attrs.fields(target) if field.init)
+    names = tuple(field.name for field in attrs.fields(cast(type[Any], target)) if field.init)
     value_fields = relation.model._record_value_fields
     mappings = {name: value_fields[name] for name in names if name in value_fields}
     paths = tuple(path for name in names for path in (mappings[name].paths if name in mappings else (name,)))
@@ -206,7 +217,9 @@ async def project_records(relation, target):
     return [from_values(target, _projected_values(paths, row, mappings)) for row in rows]
 
 
-def _projected_values(paths, row, mappings):
+def _projected_values(
+    paths: Iterable[str], row: Sequence[object], mappings: Mapping[str, "ValueColumns"],
+) -> dict[str, object]:
     """Reassemble mapped values from a projected row's physical columns.
 
     Examples
@@ -221,7 +234,9 @@ def _projected_values(paths, row, mappings):
     return values
 
 
-async def project_rows(relation, expressions):
+async def project_rows(
+    relation: "Relation[Any]", expressions: Mapping[str, str | Field | Aggregate],
+) -> list[dict[str, object]]:
     """Fetch named SQL expressions as dictionaries.
 
     Examples
@@ -254,7 +269,7 @@ async def project_rows(relation, expressions):
     return [dict(zip(expressions, row, strict=False)) for row in rows]
 
 
-async def exists_rows(relation):
+async def exists_rows(relation: "Relation[Any]") -> bool:
     """Test for a matching row without materializing the relation.
 
     Examples
@@ -284,7 +299,7 @@ async def exists_rows(relation):
     return bool(rows[0][0])
 
 
-async def aggregate_rows(relation, expression, column):
+async def aggregate_rows(relation: "Relation[Any]", expression: str, column: str) -> Any:
     """Apply an aggregate to the compiled query, including its limit and offset.
 
     Examples

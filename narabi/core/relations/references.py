@@ -8,22 +8,22 @@ requiring the entire related object to be stored with its owner.
 import sys
 from collections.abc import Generator
 from dataclasses import dataclass
-from typing import Any, ForwardRef, Generic, TypeVar, get_type_hints
+from typing import Any, ForwardRef, Generic, TypeVar, cast, get_type_hints
 from weakref import WeakValueDictionary
 
 from ..database import Database, database_for
-from ..fields import Ref, describe
+from ..fields import Field, Ref, describe
 
 T = TypeVar("T")
 K = TypeVar("K")
 _models = WeakValueDictionary()
 
 
-def register_model(model):
+def register_model(model: type) -> None:
     _models[model.__module__, model.__qualname__] = model
 
 
-def model_namespace(model):
+def model_namespace(model: type) -> dict[str, Any]:
     prefix, _, name = model.__qualname__.rpartition(".")
     namespace = {
         qualified.rpartition(".")[2]: target
@@ -35,7 +35,7 @@ def model_namespace(model):
     return namespace
 
 
-def _resolved_hints(model):
+def _resolved_hints(model: type) -> dict[str, Any]:
     """Resolve hints while deferring forward references to unavailable names.
 
     Examples
@@ -58,7 +58,7 @@ def _resolved_hints(model):
             namespace[error.name] = ForwardRef(error.name)
 
 
-def model_fields(model):
+def model_fields(model: type) -> dict[str, Field]:
     metadata = {name: describe(hint) for name, hint in _resolved_hints(model).items()}
     for name, annotation in vars(model).get("__annotations__", {}).items():
         declared = describe(annotation)
@@ -75,7 +75,7 @@ def model_fields(model):
 class Reference(Generic[T, K]):
     """An awaitable reference whose key is available without a query."""
 
-    def __init__(self, instance, field):
+    def __init__(self, instance: object, field: "ReferenceField") -> None:
         self._instance = instance
         self._field = field
 
@@ -87,7 +87,7 @@ class Reference(Generic[T, K]):
         key = self.id
         if key is None:
             if self._field.info.nullable:
-                return None
+                return cast(T, None)
             raise LookupError(f"Missing reference: {self._field.name}")
         database = database_for(getattr(self._instance, "_record_state", None), None)
         target = self._field.target()
@@ -111,13 +111,13 @@ class Reference(Generic[T, K]):
 
 
 class ReferenceField:
-    def __init__(self, owner, name, info):
+    def __init__(self, owner: type, name: str, info: Field) -> None:
         self.owner = owner
         self.name = name
         self.info = info
         self._target = None
 
-    def target(self):
+    def target(self) -> type[Any]:
         if self._target is not None:
             return self._target
         target = self.info.type
@@ -132,7 +132,7 @@ class ReferenceField:
         self._target = target
         return target
 
-    def key(self, value):
+    def key(self, value: object) -> object:
         if isinstance(value, Reference):
             if value._field.target() is not self.target():
                 raise TypeError(f"Invalid reference for {self.name}")
@@ -141,7 +141,7 @@ class ReferenceField:
             return value
         return self._persistent_key(value)
 
-    def _persistent_key(self, value):
+    def _persistent_key(self, value: Any) -> object:
         """Read the saved key of a compatible record without querying.
 
         Examples
@@ -162,17 +162,17 @@ class ReferenceField:
             raise ValueError(f"{self.name} expects a saved {target.__name__}")
         return value._record_state.key
 
-    def read(self, instance):
+    def read(self, instance: object) -> Any:
         return vars(instance)[self.name]
 
-    def __get__(self, instance, owner):
+    def __get__(self, instance: object | None, owner: type) -> "ReferenceField | Reference[Any, Any]":
         return self if instance is None else Reference(instance, self)
 
-    def __set__(self, instance, value):
+    def __set__(self, instance: object, value: object) -> None:
         vars(instance)[self.name] = self.key(value)
 
 
-def reference_for(model, name):
+def reference_for(model: type, name: str) -> ReferenceField | None:
     references = getattr(model, "_record_references", {})
     if name in references:
         return references[name]
@@ -181,7 +181,7 @@ def reference_for(model, name):
     return None
 
 
-def field_value(instance, name, *default):
+def field_value(instance: object, name: str, *default: object) -> Any:
     reference = getattr(type(instance), "_record_references", {}).get(name)
     return reference.read(instance) if reference is not None else getattr(instance, name, *default)
 
@@ -193,19 +193,23 @@ class _LoadedRelationship:
     value: Any
 
 
-def cache_relationship(instance, relationship, key, database, value):
+def cache_relationship(
+    instance: object, relationship: object, key: object, database: Database, value: object,
+) -> None:
     cache = vars(instance).setdefault("_record_loaded_relationships", {})
     entry = _LoadedRelationship(key, database, value)
     cache[relationship] = entry
 
-    def invalidate():
+    def invalidate() -> None:
         if cache.get(relationship) is entry:
             del cache[relationship]
 
     database._on_rollback(invalidate)
 
 
-def cached_relationship(instance, relationship, key, database):
+def cached_relationship(
+    instance: object, relationship: object, key: object, database: Database | None,
+) -> _LoadedRelationship | None:
     cache = vars(instance).get("_record_loaded_relationships", {})
     entry = cache.get(relationship)
     if entry is not None and entry.key == key and entry.database is database:
@@ -213,7 +217,7 @@ def cached_relationship(instance, relationship, key, database):
     return None
 
 
-def clear_relationship_cache(instance):
+def clear_relationship_cache(instance: object) -> None:
     vars(instance).pop("_record_loaded_relationships", None)
 
 
@@ -221,6 +225,6 @@ class StrictLoadingError(RuntimeError):
     """An association would require a query on a strict-loaded record."""
 
 
-def require_lazy_loading(instance, name):
+def require_lazy_loading(instance: object, name: str) -> None:
     if getattr(instance, "_record_strict_loading", False):
         raise StrictLoadingError(f"{type(instance).__qualname__}.{name} requires a relationship query")

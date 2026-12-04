@@ -5,7 +5,9 @@ Keep SQL construction separate from execution so projections, filters, and
 ordering share one interpretation of the relation.
 """
 
+from collections.abc import Callable, Sequence
 from functools import partial
+from typing import TYPE_CHECKING, Any
 
 from ..database import identifier
 from ..models.enums import bind_enum
@@ -14,8 +16,18 @@ from ..models.timestamps import encode_datetime
 from ..relations.references import reference_for
 from .expressions import Aggregate, Field, Operand, compile_predicate
 
+if TYPE_CHECKING:
+    from ..database import Database
+    from ..models.values import ValueColumns
+    from ._associations import _Join
+    from .relation import Relation
 
-def _join_sql(relation, index, join):
+
+type _Bind = Callable[[object], str]
+type _Comparison = tuple[str, str, object]
+
+
+def _join_sql(relation: "Relation[Any]", index: int, join: "_Join") -> tuple[str, tuple[str, ...]]:
     """Render a direct or through join and return its stable ordering keys.
 
     Examples
@@ -63,7 +75,10 @@ def _join_sql(relation, index, join):
     return f" {join.kind.upper()} JOIN {table} ON {condition}", (*link_keys, target_key)
 
 
-def _ordering_sql(relation, group_columns, join_keys, *, aggregate_rows):
+def _ordering_sql(
+    relation: "Relation[Any]", group_columns: tuple[str, ...], join_keys: Sequence[str],
+    *, aggregate_rows: bool,
+) -> str:
     """Append stable ordering without duplicating an explicit sort column.
 
     Examples
@@ -93,7 +108,7 @@ def _ordering_sql(relation, group_columns, join_keys, *, aggregate_rows):
     return " ORDER BY " + ", ".join(ordering) if ordering else ""
 
 
-def _pagination_sql(relation, database, bind):
+def _pagination_sql(relation: "Relation[Any]", database: "Database", bind: _Bind) -> str:
     """Bind limit and offset in statement order, including SQLite offset-only queries.
 
     Examples
@@ -119,7 +134,7 @@ def _pagination_sql(relation, database, bind):
     return sql
 
 
-def _from_sql(relation):
+def _from_sql(relation: "Relation[Any]") -> tuple[str, list[str]]:
     """Render the table and joins along with the joins' default ordering keys.
 
     Examples
@@ -143,7 +158,10 @@ def _from_sql(relation):
     return sql, join_keys
 
 
-def select_sql(relation, database, columns=None, *, aggregate_rows=False, generic_plan=False):
+def select_sql(
+    relation: "Relation[Any]", database: "Database", columns: str | None = None,
+    *, aggregate_rows: bool = False, generic_plan: bool = False,
+) -> tuple[str, list[object]]:
     """Compile a SELECT statement and its parameter list.
 
     Examples
@@ -165,7 +183,7 @@ def select_sql(relation, database, columns=None, *, aggregate_rows=False, generi
     sql = f"SELECT {columns}{source}"
     params = []
 
-    def bind(value):
+    def bind(value: object) -> str:
         """Collect parameters and number placeholders for a generic plan.
 
         Examples
@@ -206,7 +224,10 @@ def select_sql(relation, database, columns=None, *, aggregate_rows=False, generi
 
 
 # The compiler binds its context and passes the comparison's path, operator, and value.
-def _value_comparison(relation, database, bind, path, operator, value):  # noqa: PLR0913, PLR0917
+def _value_comparison(  # noqa: PLR0913, PLR0917
+    relation: "Relation[Any]", database: "Database", bind: _Bind, path: str,
+    operator: str, value: object,
+) -> str | None:
     """Expand filters for persistent enums and fields stored in multiple columns.
 
     Examples
@@ -244,7 +265,9 @@ def _value_comparison(relation, database, bind, path, operator, value):  # noqa:
     return _mapped_comparison(relation, database, bind, mapping, (path, operator, value))
 
 
-def _enum_comparison(relation, bind, enum_field, comparison):
+def _enum_comparison(
+    relation: "Relation[Any]", bind: _Bind, enum_field: tuple[type, str, Any], comparison: _Comparison,
+) -> str | None:
     """Render an enum lookup by name, or pass a null comparison through.
 
     Examples
@@ -264,7 +287,10 @@ def _enum_comparison(relation, bind, enum_field, comparison):
     return f"{relation._field(path)} {operator} (SELECT id FROM {lookup} WHERE name = {parameter})"
 
 
-def _mapped_comparison(relation, database, bind, mapping, comparison):
+def _mapped_comparison(
+    relation: "Relation[Any]", database: "Database", bind: _Bind,
+    mapping: "ValueColumns", comparison: _Comparison,
+) -> str:
     """Compare all component columns of a value together.
 
     Examples
@@ -291,7 +317,7 @@ def _mapped_comparison(relation, database, bind, mapping, comparison):
     return combined if operator == "=" else f"NOT {combined}"
 
 
-def where_sql(relation, database, bind):
+def where_sql(relation: "Relation[Any]", database: "Database", bind: _Bind) -> str:
     """Compile explicit filters, association membership, and soft-delete visibility.
 
     Examples
@@ -326,7 +352,10 @@ def where_sql(relation, database, bind):
     return " WHERE " + " AND ".join(predicates) if predicates else ""
 
 
-def _keyword_filter(field, bind, field_parameter, compare_value, pair):
+def _keyword_filter(
+    field: Callable[[str], str], bind: _Bind, field_parameter: Callable[[str, object], object],
+    compare_value: Callable[[str, str, object], str | None], pair: tuple[str, object],
+) -> str:
     """Compile a keyword equality filter without binding SQL NULL.
 
     Examples
@@ -344,7 +373,7 @@ def _keyword_filter(field, bind, field_parameter, compare_value, pair):
     return f"{field(name)} = {bind(field_parameter(name, value))}"
 
 
-def field_owner(relation, path):
+def field_owner(relation: "Relation[Any]", path: str) -> tuple[type[Any], str, str | None]:
     """Resolve a root or joined column path to model metadata.
 
     Examples
@@ -377,7 +406,7 @@ def field_owner(relation, path):
     raise ValueError(f"Unknown joined association: {association}")
 
 
-def field_sql(relation, path):
+def field_sql(relation: "Relation[Any]", path: str) -> str:
     """Render a logical or physical field as a quoted SQL column.
 
     Examples
@@ -401,7 +430,7 @@ def field_sql(relation, path):
     return f"{identifier(alias)}.{column}" if alias else column
 
 
-def operand_sql(relation, operand, *, aggregates):
+def operand_sql(relation: "Relation[Any]", operand: Operand, *, aggregates: bool) -> str:
     """Render a field or an aggregate expression in SQL.
 
     Examples
@@ -428,7 +457,7 @@ def operand_sql(relation, operand, *, aggregates):
     raise ValueError("Aggregate expressions require rows(), grouped ordering, or HAVING")
 
 
-def field_value(relation, name, value):
+def field_value(relation: "Relation[Any]", name: str, value: object) -> object:
     """Resolve a reference filter to its scalar key.
 
     Examples
@@ -457,7 +486,7 @@ def field_value(relation, name, value):
     return reference.key(value) if reference is not None else value
 
 
-def field_parameter(relation, database, name, value):
+def field_parameter(relation: "Relation[Any]", database: "Database", name: str, value: object) -> object:
     """Encode a bound value using its field metadata.
 
     Examples
@@ -492,7 +521,7 @@ def field_parameter(relation, database, name, value):
     return bind_enum(model, field, value)
 
 
-def visible_join(relation, model, alias):
+def visible_join(relation: "Relation[Any]", model: type[Any], alias: str) -> str:
     """Exclude soft-deleted joined rows unless explicitly requested.
 
     Examples

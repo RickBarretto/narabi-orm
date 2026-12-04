@@ -1,9 +1,10 @@
 """Link table models through relationship declarations."""
 
+from collections.abc import Callable, Coroutine
 from functools import partial, wraps
-from typing import get_args, get_origin, get_type_hints
+from typing import Any, cast, get_args, get_origin, get_type_hints
 
-from ..database import database_for
+from ..database import Database, database_for
 from ..query.relation import _LINK, Relation, _Association, _Through
 from .references import (
     cached_relationship,
@@ -14,7 +15,7 @@ from .references import (
 )
 
 
-def relationship_field(model, related):
+def relationship_field(model: type[Any], related: type[Any]) -> str:
     table = model._record_table_name
     if table.endswith("ies"):
         singular = table[:-3] + "y"
@@ -31,43 +32,43 @@ def relationship_field(model, related):
 
 
 class HasMany:
-    def __init__(self, function, via, through):
+    def __init__(self, function: Callable[..., object], via: str | None, through: _Through | None) -> None:
         self.function = function
         self.via = via
         self.through = through
 
     @property
-    def name(self):
-        return self.function.__name__
+    def name(self) -> str:
+        return cast(Any, self.function).__name__
 
-    def signature(self, owner):
+    def signature(self, owner: type) -> tuple[type, type[Any]]:
         try:
             hint = get_type_hints(self.function, localns=model_namespace(owner)).get("return")
         except NameError as error:
-            raise TypeError(f"Unresolved relationship {owner.__qualname__}.{self.function.__name__}") from error
+            raise TypeError(f"Unresolved relationship {owner.__qualname__}.{cast(Any, self.function).__name__}") from error
         origin = get_origin(hint)
         targets = get_args(hint)
         if origin not in (Relation, list) or len(targets) != 1 or not hasattr(targets[0], "_record_key"):
             raise TypeError("A has_many declaration must return Relation[Model] or list[Model]")
         return origin, targets[0]
 
-    def _field(self, owner, target):
+    def _field(self, owner: type, target: type[Any]) -> str:
         if self.via is not None:
             reference = reference_for(target, self.via)
             if reference is not None and reference.target() is owner:
                 return reference.name
             if reference is None and self.via in target._record_fields:
                 return self.via
-            raise ValueError(f"Invalid via={self.via!r} for {owner.__name__}.{self.function.__name__}")
+            raise ValueError(f"Invalid via={self.via!r} for {owner.__name__}.{cast(Any, self.function).__name__}")
         links = [
             name for name, reference in target._record_references.items()
             if reference.target() is owner
         ]
         if len(links) > 1:
-            raise ValueError(f"Specify via for {owner.__name__}.{self.function.__name__}")
+            raise ValueError(f"Specify via for {owner.__name__}.{cast(Any, self.function).__name__}")
         return links[0] if links else relationship_field(owner, target)
 
-    def _link(self, owner, target):
+    def _link(self, owner: type, target: type) -> _Through | None:
         link = self.through
         if link is None:
             return None
@@ -79,7 +80,7 @@ class HasMany:
                 )
         return link
 
-    async def __call__(self, instance, *, db=None):
+    async def __call__(self, instance: Any, *, db: Database | None = None) -> list[Any]:
         owner = type(instance)
         relation_type, target = self.signature(owner)
         if relation_type is not list:
@@ -99,7 +100,9 @@ class HasMany:
         field = self._field(owner, target)
         return await target.where(db=database, **{field: value})
 
-    def __get__(self, instance, owner):
+    def __get__(
+        self, instance: object | None, owner: type,
+    ) -> "HasMany | Relation[Any] | Callable[..., Coroutine[Any, Any, list[Any]]]":
         if instance is None:
             return self
         relation_type, target = self.signature(owner)
@@ -116,7 +119,9 @@ class HasMany:
         return relation.where(**{field: key})
 
 
-def _through_link(through, via, source, target):
+def _through_link(
+    through: type, via: str | None, source: str | None, target: str | None,
+) -> _Through:
     """Validate the link model before building a through collection.
 
     Examples
@@ -133,22 +138,25 @@ def _through_link(through, via, source, target):
         raise TypeError("through requires source and target reference names")
     if source == target:
         raise ValueError("source and target must name distinct references")
-    return _Through(through, source, target)
+    return _Through(through, cast(str, source), cast(str, target))
 
 
-def has_many(method=None, *, via=None, through=None, source=None, target=None):
+def has_many(
+    method: Callable[..., object] | None = None, *, via: str | None = None, through: type | None = None,
+    source: str | None = None, target: str | None = None,
+) -> HasMany | Callable[[Callable[..., object]], HasMany]:
     """Declare a collection, optionally through a persistent link model."""
     if through is None and (source is not None or target is not None):
         raise TypeError("source and target require through")
     link = _through_link(through, via, source, target) if through is not None else None
 
-    def decorate(function):
+    def decorate(function: Callable[..., object]) -> HasMany:
         return HasMany(function, via, link)
 
     return decorate if method is None else decorate(method)
 
 
-def _belongs_to_target(method, owner):
+def _belongs_to_target(method: Callable[..., object], owner: type) -> type[Any]:
     """Read the model class from a single-record relationship annotation.
 
     Examples
@@ -170,7 +178,9 @@ def _belongs_to_target(method, owner):
     return target
 
 
-async def _fetch_parent(instance, db, relationship, name, edge):
+async def _fetch_parent(
+    instance: object, db: Database | None, relationship: object, name: str, edge: tuple[type[Any], str],
+) -> Any:
     """Read an optional parent through a cached or database result.
 
     Examples
@@ -192,26 +202,30 @@ async def _fetch_parent(instance, db, relationship, name, edge):
     return await target.find(value, db=database)
 
 
-def belongs_to(method=None, *, via=None):
+def belongs_to(
+    method: Callable[..., object] | None = None, *, via: str | None = None,
+) -> Callable[..., Any]:
     """Fill in an empty method annotated with its related record."""
 
-    def decorate(method):
-        def resolve(owner):
+    def decorate(method: Callable[..., object]) -> Callable[..., Coroutine[Any, Any, Any]]:
+        def resolve(owner: type[Any]) -> tuple[type[Any], str]:
             target = _belongs_to_target(method, owner)
             return target, via or relationship_field(target, owner)
 
         @wraps(method)
-        async def fetch(self, *, db=None):
-            return await _fetch_parent(self, db, fetch, method.__name__, resolve(type(self)))
+        async def fetch(self: object, *, db: Database | None = None) -> Any:
+            return await _fetch_parent(self, db, fetch, cast(Any, method).__name__, resolve(type(self)))
 
-        fetch._record_relationship = True
-        fetch._record_join = resolve
+        # Decorated functions carry metadata consumed by relation and stub builders.
+        dynamic_fetch = cast(Any, fetch)
+        dynamic_fetch._record_relationship = True
+        dynamic_fetch._record_join = resolve
         return fetch
 
     return decorate if method is None else decorate(method)
 
 
-def describe_join(model, name):
+def describe_join(model: type[Any], name: str) -> tuple[type[Any], str, str, _Through | None]:
     """Resolve the target and fields used to join an association."""
     from inspect import getattr_static
 
