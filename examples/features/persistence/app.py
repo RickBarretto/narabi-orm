@@ -18,8 +18,9 @@ class Draft:
 async def demo(db):
     draft = Draft("Marker", 2)
     item = await Item.create(db=db, **draft.to_dict())
-    await item.update(quantity=4)
-    assert (await Item.require(item.id, db=db)).quantity == 4
+    new_quantity = 4
+    await item.update(quantity=new_quantity)
+    assert (await Item.require(item.id, db=db)).quantity == new_quantity
     assert await item.delete()
     assert await Item.find(item.id, db=db) is None
     print("Created, updated, loaded, and deleted a table record.")

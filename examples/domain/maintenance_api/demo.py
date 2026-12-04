@@ -10,6 +10,7 @@ lifespan.
 """
 
 from asyncio import run
+from http import HTTPStatus
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -28,17 +29,17 @@ async def main():
                 "title": "Replace the hallway light",
                 "reporter": "reporter@example.com",
             })
-            assert created.status_code == 201
+            assert created.status_code == HTTPStatus.CREATED
             ticket = created.json()
             assert "reporter" not in ticket
             print("Created:", ticket)
 
             listing = await client.get("/tickets")
-            assert listing.status_code == 200 and listing.json() == [ticket]
+            assert listing.status_code == HTTPStatus.OK and listing.json() == [ticket]
             print("Open tickets:", listing.json())
 
             resolved = await client.patch(f"/tickets/{ticket['id']}/resolve")
-            assert resolved.status_code == 200 and resolved.json()["resolved"]
+            assert resolved.status_code == HTTPStatus.OK and resolved.json()["resolved"]
             print("Resolved:", resolved.json())
 
 
