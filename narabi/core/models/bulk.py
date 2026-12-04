@@ -40,19 +40,18 @@ def _upsert_fields(model, value, label):
     >>> _upsert_fields(Book, "id", "conflict")
     ('id',)
     """
-    if isinstance(value, str):
-        value = (value,)
     try:
-        names = tuple(value)
+        names = (value,) if isinstance(value, str) else tuple(value)
     except TypeError as error:
         raise TypeError(f"{label} must be a field name or iterable of field names") from error
     if not names or any(not isinstance(name, str) for name in names):
         raise ValueError(f"{label} requires one or more field names")
     if len(names) != len(set(names)):
         raise ValueError(f"{label} contains duplicate fields")
-    for name in names:
-        if name not in model._record_fields or name in model._record_managed_fields:
-            raise ValueError(f"Invalid {label} field: {name!r}")
+    invalid = next((name for name in names
+                    if name not in model._record_fields or name in model._record_managed_fields), None)
+    if invalid is not None:
+        raise ValueError(f"Invalid {label} field: {invalid!r}")
     return names
 
 def upsert_columns(model, conflict, update):
