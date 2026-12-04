@@ -2,6 +2,7 @@
 
 from copy import copy
 from dataclasses import dataclass, replace
+from functools import partial
 from inspect import isawaitable, iscoroutinefunction
 from typing import Any, get_origin
 
@@ -64,10 +65,25 @@ def validate(field=None, *, message="Validation failed"):
 
 
 def _constraint_error(name, field, value):
+    error = _reference_error(name, field, value) or _enum_error(name, field, value)
+    if error is not None:
+        return error
+    return _range_error(name, field, value)
+
+
+def _reference_error(name, field, value):
     if value is None and (Ref,) in field.markers:
         return FieldError(name, "required", "Reference is required")
+    return None
+
+
+def _enum_error(name, field, value):
     if hasattr(field.type, "_record_enum") and type(value) is not field.type:
         return FieldError(name, "type", f"Expected {field.type.__name__}")
+    return None
+
+
+def _range_error(name, field, value):
     for marker in field.markers:
         kind = marker[0]
         if kind not in (Length, Range):
@@ -98,7 +114,17 @@ def validation_rules(cls, fields):
     return rules
 
 
-def _apply_preparation_rules(rules, fields, values, automatic_key, unchanged, failed, errors):
+@dataclass
+class _Preparation:
+    fields: dict
+    values: dict
+    automatic_key: str | None
+    unchanged: set
+    failed: set
+    errors: list
+
+
+def _apply_preparation_rules(rules, preparation):
     """Apply conversions and normalizations in order and collect failures.
 
     >>> rules = {"convert": [("pages", int, None)], "normalize": []}
@@ -107,17 +133,18 @@ def _apply_preparation_rules(rules, fields, values, automatic_key, unchanged, fa
     >>> values
     {'pages': 12}
     """
+    fields, values = preparation.fields, preparation.values
     for stage in ("convert", "normalize"):
         for name, method, _ in rules[stage]:
-            if name in unchanged or name in failed or (
-                values[name] is None and (fields[name].nullable or name == automatic_key)
+            if name in preparation.unchanged or name in preparation.failed or (
+                values[name] is None and (fields[name].nullable or name == preparation.automatic_key)
             ):
                 continue
             try:
                 values[name] = method(values[name])
             except (ValueError, TypeError, ArithmeticError):
-                errors.append(FieldError(name, stage, f"Could not {stage} value"))
-                failed.add(name)
+                preparation.errors.append(FieldError(name, stage, f"Could not {stage} value"))
+                preparation.failed.add(name)
 
 
 def _check_constraints(fields, values, automatic_key, failed, errors):
@@ -145,30 +172,46 @@ def _check_constraints(fields, values, automatic_key, failed, errors):
 def configure_validation(cls, metadata, *, automatic_key=None):
     fields = {field.name: metadata[field.name] for field in attrs.fields(cls) if field.init}
     rules = validation_rules(cls, fields)
+    prepare = partial(_prepare_instance, fields=fields, rules=rules, automatic_key=automatic_key)
+    cls.validate = _validation_method(prepare)
+    return prepare
 
-    async def prepare(self, *, prepared=None):
-        values = {name: field_value(self, name) for name in fields}
-        unchanged = {name for name in values if prepared is not None and values[name] == prepared[name]}
-        errors = []
-        failed = set()
-        _apply_preparation_rules(rules, fields, values, automatic_key, unchanged, failed, errors)
-        _check_constraints(fields, values, automatic_key, failed, errors)
-        if rules["validate"]:
-            candidate = copy(self)
-            assign_fields(candidate, values)
-            for name, method, message in rules["validate"]:
-                if name in failed or (name is None and failed):
-                    continue
-                result = method(candidate)
-                if isawaitable(result):
-                    result = await result
-                if not result:
-                    errors.append(FieldError(name, "custom", message))
-        return values, ValidationResult(tuple(errors))
 
+async def _prepare_instance(instance, *, fields, rules, automatic_key, prepared=None):
+    values = {name: field_value(instance, name) for name in fields}
+    unchanged = {name for name in values if prepared is not None and values[name] == prepared[name]}
+    errors = []
+    failed = set()
+    preparation = _Preparation(fields, values, automatic_key, unchanged, failed, errors)
+    _apply_preparation_rules(rules, preparation)
+    _check_constraints(fields, values, automatic_key, failed, errors)
+    errors.extend(await _custom_errors(instance, values, rules["validate"], failed))
+    return values, ValidationResult(tuple(errors))
+
+
+async def _custom_errors(instance, values, rules, failed):
+    if not rules:
+        return ()
+    candidate = copy(instance)
+    assign_fields(candidate, values)
+    errors = []
+    for name, method, message in rules:
+        if await _custom_error(candidate, name, method, failed):
+            errors.append(FieldError(name, "custom", message))
+    return errors
+
+
+async def _custom_error(candidate, name, method, failed):
+    if name in failed or (name is None and failed):
+        return False
+    result = method(candidate)
+    if isawaitable(result):
+        result = await result
+    return not result
+
+
+def _validation_method(prepare):
     async def validate_instance(self):
         _, result = await prepare(self)
         return result
-
-    cls.validate = validate_instance
-    return prepare
+    return validate_instance

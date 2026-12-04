@@ -19,12 +19,13 @@
 
 from contextlib import nullcontext
 from copy import deepcopy
+from dataclasses import dataclass
 
 from ..database import database_for
 from .bulk import bulk_write, upsert_columns
 from .lifecycle import assign_fields
 from .optimistic import VERSION, StaleRecordError, write_target
-from .row_writes import write_row
+from .row_writes import _RowWrite, write_row
 from .soft_delete import WithDeleted, set_deleted
 from .state import restore_on_rollback
 from .validation import ValidationError
@@ -101,7 +102,8 @@ def configure_writes(cls, prepare, aliases, hooks, *, clock):
         return values
 
     _configure_creation(cls, validated_values)
-    _configure_save(cls, validated_values, aliases, hooks, write_operation, clock)
+    save_operations = _SaveOperations(cls, validated_values, aliases, hooks, write_operation, clock)
+    _configure_save(save_operations)
     _configure_deletion(cls, hooks, write_operation)
 
 
@@ -199,7 +201,17 @@ def _configure_creation(cls, validated_values):
     cls.bulk_upsert = bulk_upsert
 
 
-def _configure_save(cls, validated_values, aliases, hooks, write_operation, clock):
+@dataclass(frozen=True)
+class _SaveOperations:
+    model: type
+    validated_values: object
+    aliases: dict
+    hooks: object
+    write_operation: object
+    clock: object
+
+
+def _configure_save(operations):
     """Attach validated updates and saves that dispatch lifecycle hooks.
 
     >>> from narabi import Primary, table
@@ -238,13 +250,7 @@ def _configure_save(cls, validated_values, aliases, hooks, write_operation, cloc
         ...         assert (await Book.find(1, db=db)).name == "Tehanu"
         >>> run(example())
         """
-        for name in values:
-            if name not in aliases:
-                raise ValueError(f"Unknown field: {name}")
-        for name, value in values.items():
-            setattr(self, name, value)
-        await self.save(db=db)
-        return self
+        return await _update_record(self, operations, values, db)
 
     async def save(self, *, db=None):
         """Validate and persist field values with lifecycle notifications.
@@ -265,23 +271,37 @@ def _configure_save(cls, validated_values, aliases, hooks, write_operation, cloc
         ...         assert book.persisted and not book.changed
         >>> run(example())
         """
-        state = getattr(self, "_record_state", None)
-        values = await validated_values(self)
-        database = database_for(state, db)
-        event = "create" if state is None else "update"
-        async with write_operation(database):
-            if hooks.has("before", "save", event):
-                prepared = deepcopy(values)
-                assign_fields(self, values)
-                await hooks.run(self, "before", "save", event)
-                values = await validated_values(self, prepared=prepared)
-            await write_row(cls, self, state, values, database, clock=clock)
-            if hooks.has_persistence_hooks:
-                hooks.schedule_completion(database, self)
-                await hooks.run(self, "after", event, "save")
+        await _save_record(self, operations, db)
 
-    cls.update = update
-    cls.save = save
+    operations.model.save = save
+    operations.model.update = update
+
+
+async def _save_record(instance, operations, db):
+    state = getattr(instance, "_record_state", None)
+    values = await operations.validated_values(instance)
+    database = database_for(state, db)
+    event = "create" if state is None else "update"
+    async with operations.write_operation(database):
+        if operations.hooks.has("before", "save", event):
+            prepared = deepcopy(values)
+            assign_fields(instance, values)
+            await operations.hooks.run(instance, "before", "save", event)
+            values = await operations.validated_values(instance, prepared=prepared)
+        await write_row(_RowWrite(operations.model, instance, state, values, database, operations.clock))
+        if operations.hooks.has_persistence_hooks:
+            operations.hooks.schedule_completion(database, instance)
+            await operations.hooks.run(instance, "after", event, "save")
+
+
+async def _update_record(instance, operations, values, db):
+    for name in values:
+        if name not in operations.aliases:
+            raise ValueError(f"Unknown field: {name}")
+    for name, value in values.items():
+        setattr(instance, name, value)
+    await instance.save(db=db)
+    return instance
 
 
 def _configure_deletion(cls, hooks, write_operation):
@@ -303,7 +323,7 @@ def _configure_deletion(cls, hooks, write_operation):
     ...         assert not book.persisted and await Book.find(1, db=db) is None
     >>> run(example())
     """
-    soft_delete = cls._record_soft_delete
+    operations = _DeletionOperations(cls, hooks, write_operation, cls._record_soft_delete)
 
     async def remove(self, db, *, hard):
         """Delete a row and dispatch deletion hooks.
@@ -324,20 +344,7 @@ def _configure_deletion(cls, hooks, write_operation):
         ...         assert not book.persisted and await Book.find(1, db=db) is None
         >>> run(example())
         """
-        state = getattr(self, "_record_state", None)
-        if state is None:
-            return False
-        database = database_for(state, db)
-        async with write_operation(database):
-            await hooks.run(self, "before", "delete")
-            if hard:
-                affected = await _destroy_row(cls, self, state, database)
-            else:
-                affected = await set_deleted(self, True, db=database)
-            if affected and hooks.has_persistence_hooks:
-                hooks.schedule_completion(database, self)
-                await hooks.run(self, "after", "delete")
-            return affected
+        return await _remove_record(self, operations, db, hard)
 
     async def delete(self, *, db=None):
         """Remove the record according to the model deletion policy.
@@ -359,7 +366,7 @@ def _configure_deletion(cls, hooks, write_operation):
         ...         assert await Book.find(1, db=db) is None
         >>> run(example())
         """
-        return await remove(self, db, hard=not soft_delete)
+        return await remove(self, db, hard=not operations.soft_delete)
 
     async def destroy(self, *, db=None):
         """Permanently remove the record from storage.
@@ -384,9 +391,37 @@ def _configure_deletion(cls, hooks, write_operation):
         return await remove(self, db, hard=True)
 
     cls.delete = delete
-    if soft_delete:
+    if operations.soft_delete:
         cls.destroy = destroy
         _configure_restoration(cls, hooks, write_operation)
+
+
+@dataclass(frozen=True)
+class _DeletionOperations:
+    model: type
+    hooks: object
+    write_operation: object
+    soft_delete: bool
+
+
+async def _remove_record(instance, operations, db, hard):
+    state = getattr(instance, "_record_state", None)
+    if state is None:
+        return False
+    database = database_for(state, db)
+    async with operations.write_operation(database):
+        await operations.hooks.run(instance, "before", "delete")
+        affected = await _delete_record(instance, operations, state, database, hard)
+        if affected and operations.hooks.has_persistence_hooks:
+            operations.hooks.schedule_completion(database, instance)
+            await operations.hooks.run(instance, "after", "delete")
+        return affected
+
+
+async def _delete_record(instance, operations, state, database, hard):
+    if hard:
+        return await _destroy_row(operations.model, instance, state, database)
+    return await set_deleted(instance, True, db=database)
 
 
 def _configure_restoration(cls, hooks, write_operation):
@@ -473,7 +508,7 @@ async def _destroy_row(model, instance, state, database):
     if optimistic_lock and not affected:
         raise StaleRecordError(model)
     managed = {VERSION: instance.version} if optimistic_lock else None
-    restore_on_rollback(instance, database, state, key, getattr(instance, key), managed)
+    restore_on_rollback(instance, database, state, (key, getattr(instance, key)), managed)
     instance._record_state = None
     if optimistic_lock:
         assign_fields(instance, {VERSION: None})

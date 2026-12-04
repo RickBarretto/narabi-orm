@@ -127,7 +127,15 @@ def configure_reads(cls, aliases, date_fields):
     """
     key = cls._record_key
     _configure_hydration(cls, aliases, date_fields)
+    cls.where, cls.order_by = _configure_relation_methods()
+    cls.avg, cls.sum, cls.select = _configure_aggregate_methods()
+    cls.find, cls.find_by, cls.require = _configure_lookup_methods(key)
+    cls.all = _RelationProperty()
+    cls.count = _RelationProperty("count")
+    cls.exists = _RelationProperty("exists")
 
+
+def _configure_relation_methods():
     @classmethod
     def where(cls, *predicates, db=None, **values):
         """Build a relation filtered by predicates and field values.
@@ -141,7 +149,6 @@ def configure_reads(cls, aliases, date_fields):
         (('name', 'Earthsea'),)
         """
         return Relation(cls, db).where(*predicates, **values)
-
     @classmethod
     def order_by(cls, name, *, descending=False, db=None):
         """Build a relation with the requested ordering.
@@ -162,7 +169,9 @@ def configure_reads(cls, aliases, date_fields):
         >>> run(example())
         """
         return Relation(cls, db).order_by(name, descending=descending)
+    return where, order_by
 
+def _configure_aggregate_methods():
     @classmethod
     async def avg(cls, field, *, db=None):
         """Return the mean of a column across the visible rows.
@@ -183,7 +192,6 @@ def configure_reads(cls, aliases, date_fields):
         >>> run(example())
         """
         return await Relation(cls, db).avg(field)
-
     @classmethod
     async def sum(cls, field, *, db=None):
         """Return the sum of a column across the visible rows.
@@ -204,7 +212,6 @@ def configure_reads(cls, aliases, date_fields):
         >>> run(example())
         """
         return await Relation(cls, db).sum(field)
-
     @classmethod
     async def select(cls, target, *, db=None):
         """Project visible rows into instances of the requested type.
@@ -230,7 +237,9 @@ def configure_reads(cls, aliases, date_fields):
         >>> run(example())
         """
         return await Relation(cls, db).select(target)
+    return avg, sum, select
 
+def _configure_lookup_methods(key):
     @classmethod
     async def find(cls, value, *, db=None):
         """Look up a visible row by its primary key.
@@ -252,7 +261,6 @@ def configure_reads(cls, aliases, date_fields):
         >>> run(example())
         """
         return await cls.where(db=db, **{key: value}).first()
-
     @classmethod
     async def require(cls, value, *, db=None):
         """Look up a row by primary key and raise if it is missing.
@@ -281,7 +289,6 @@ def configure_reads(cls, aliases, date_fields):
         if instance is None:
             raise LookupError(f"No {cls.__name__} record found")
         return instance
-
     @classmethod
     async def find_by(cls, *, db=None, **values):
         """Return the matching row with the lowest primary key.
@@ -303,15 +310,4 @@ def configure_reads(cls, aliases, date_fields):
         >>> run(example())
         """
         return await cls.where(db=db, **values).order_by(key).first()
-
-    cls.all = _RelationProperty()
-    cls.count = _RelationProperty("count")
-    cls.exists = _RelationProperty("exists")
-    cls.avg = avg
-    cls.sum = sum
-    cls.select = select
-    cls.where = where
-    cls.order_by = order_by
-    cls.find = find
-    cls.find_by = find_by
-    cls.require = require
+    return find, find_by, require
