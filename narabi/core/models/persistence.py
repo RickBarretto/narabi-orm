@@ -5,9 +5,14 @@ consistent record. Row writes update the saved snapshot. Transaction
 completion determines when commit and rollback hooks run.
 """
 
-from contextlib import nullcontext
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable, Iterable, Mapping
+from contextlib import AbstractAsyncContextManager, nullcontext
 from copy import deepcopy
 from dataclasses import dataclass
+from datetime import datetime
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from ..database import database_for
 from .bulk import bulk_write, upsert_columns
@@ -18,8 +23,21 @@ from .soft_delete import WithDeleted, set_deleted
 from .state import restore_on_rollback
 from .validation import ValidationError
 
+if TYPE_CHECKING:
+    from ..database import Database
+    from .state import PersistenceState
+from .lifecycle import Lifecycle
+from .validation import PrepareRecord
 
-def configure_writes(cls, prepare, aliases, hooks, *, clock):
+type _WriteOperation = Callable[[Database], AbstractAsyncContextManager[object]]
+
+
+class _ValidateValues(Protocol):
+    def __call__(self, instance: object, *, prepared: Mapping[str, object] | None = None) -> Awaitable[dict[str, object]]: ...
+
+
+
+def configure_writes(cls: Any, prepare: PrepareRecord, aliases: Mapping[str, str], hooks: Lifecycle, *, clock: Callable[[], datetime]) -> None:
     """Attach validated persistence operations to the declared table class.
 
     Examples
@@ -43,7 +61,7 @@ def configure_writes(cls, prepare, aliases, hooks, *, clock):
     """
     needs_transaction = cls._record_optimistic_lock or hooks.has_persistence_hooks
 
-    def write_operation(database):
+    def write_operation(database: Database) -> AbstractAsyncContextManager[object]:
         """Wrap operations that need a transaction boundary.
 
         Examples
@@ -68,7 +86,7 @@ def configure_writes(cls, prepare, aliases, hooks, *, clock):
         """
         return database._operation() if needs_transaction else nullcontext()
 
-    async def validated_values(instance, *, prepared=None):
+    async def validated_values(instance: object, *, prepared: Mapping[str, object] | None=None) -> dict[str, object]:
         """Prepare validated storage values or raise the model validation error.
 
         Examples
@@ -104,7 +122,7 @@ def configure_writes(cls, prepare, aliases, hooks, *, clock):
     _configure_deletion(cls, hooks, write_operation)
 
 
-def _configure_creation(cls, validated_values):
+def _configure_creation(cls: Any, validated_values: _ValidateValues) -> None:
     """Attach individual creation and bulk writes.
 
     Examples
@@ -127,7 +145,7 @@ def _configure_creation(cls, validated_values):
     """
 
     @classmethod
-    async def create(cls, *, db=None, **values):
+    async def create(cls, *, db: Database | None=None, **values: object) -> Any:
         """Construct and save a new row.
 
         Examples
@@ -154,7 +172,7 @@ def _configure_creation(cls, validated_values):
         return instance
 
     @classmethod
-    async def bulk_insert(cls, rows, *, db=None):
+    async def bulk_insert(cls, rows: Iterable[Mapping[str, object]], *, db: Database | None=None) -> int:
         """Insert validated constructor mappings and return the number of rows written.
 
         Examples
@@ -178,7 +196,7 @@ def _configure_creation(cls, validated_values):
         return await bulk_write(cls, rows, validated_values, db=db)
 
     @classmethod
-    async def bulk_upsert(cls, rows, *, conflict, update, db=None):
+    async def bulk_upsert(cls, rows: Iterable[Mapping[str, object]], *, conflict: str | Iterable[str], update: str | Iterable[str], db: Database | None=None) -> int:
         """Insert rows or update the specified fields when the conflict key matches.
 
         Examples
@@ -220,15 +238,15 @@ class _SaveOperations:
         >>> _SaveOperations(object, None, {}, None, None, None).aliases
         {}
     """
-    model: type
-    validated_values: object
-    aliases: dict
-    hooks: object
-    write_operation: object
-    clock: object
+    model: Any
+    validated_values: _ValidateValues
+    aliases: Mapping[str, str]
+    hooks: Lifecycle
+    write_operation: _WriteOperation
+    clock: Callable[[], datetime]
 
 
-def _configure_save(operations):
+def _configure_save(operations: _SaveOperations) -> None:
     """Attach validated updates and saves that dispatch lifecycle hooks.
 
     Examples
@@ -251,7 +269,7 @@ def _configure_save(operations):
         >>> run(example())
     """
 
-    async def update(self, *, db=None, **values):
+    async def update[T](self: T, *, db: Database | None=None, **values: object) -> T:
         """Assign constructor fields, save the record, and return it.
 
         Examples
@@ -275,7 +293,7 @@ def _configure_save(operations):
         """
         return await _update_record(self, operations, values, db)
 
-    async def save(self, *, db=None):
+    async def save(self, *, db: Database | None=None) -> None:
         """Validate and persist field values with lifecycle notifications.
 
         Examples
@@ -303,7 +321,7 @@ def _configure_save(operations):
     operations.model.update = update
 
 
-async def _save_record(instance, operations, db):
+async def _save_record(instance: Any, operations: _SaveOperations, db: Database | None) -> None:
     """Validate and write a record within its database operation.
 
     Examples
@@ -336,7 +354,7 @@ async def _save_record(instance, operations, db):
             await operations.hooks.run(instance, "after", event, "save")
 
 
-async def _update_record(instance, operations, values, db):
+async def _update_record[T](instance: T, operations: _SaveOperations, values: Mapping[str, object], db: Database | None) -> T:
     """Assign known attributes and save the record.
 
     Examples
@@ -355,11 +373,11 @@ async def _update_record(instance, operations, values, db):
             raise ValueError(f"Unknown field: {name}")
     for name, value in values.items():
         setattr(instance, name, value)
-    await instance.save(db=db)
+    await cast(Any, instance).save(db=db)
     return instance
 
 
-def _configure_deletion(cls, hooks, write_operation):
+def _configure_deletion(cls: Any, hooks: Lifecycle, write_operation: _WriteOperation) -> None:
     """Attach deletion, and restoration when logical deletion is enabled.
 
     Examples
@@ -383,7 +401,7 @@ def _configure_deletion(cls, hooks, write_operation):
     """
     operations = _DeletionOperations(cls, hooks, write_operation, cls._record_soft_delete)
 
-    async def remove(self, db, *, hard):
+    async def remove(self, db: Database | None, *, hard: bool) -> bool:
         """Delete a row and dispatch deletion hooks.
 
         Examples
@@ -407,7 +425,7 @@ def _configure_deletion(cls, hooks, write_operation):
         """
         return await _remove_record(self, operations, db, hard)
 
-    async def delete(self, *, db=None):
+    async def delete(self, *, db: Database | None=None) -> bool:
         """Remove the record according to the model deletion policy.
 
         Examples
@@ -432,7 +450,7 @@ def _configure_deletion(cls, hooks, write_operation):
         """
         return await remove(self, db, hard=not operations.soft_delete)
 
-    async def destroy(self, *, db=None):
+    async def destroy(self, *, db: Database | None=None) -> bool:
         """Permanently remove the record from storage.
 
         Examples
@@ -473,13 +491,13 @@ class _DeletionOperations:
         >>> _DeletionOperations(object, None, None, False).soft_delete
         False
     """
-    model: type
-    hooks: object
-    write_operation: object
+    model: Any
+    hooks: Lifecycle
+    write_operation: _WriteOperation
     soft_delete: bool
 
 
-async def _remove_record(instance, operations, db, hard):
+async def _remove_record(instance: Any, operations: _DeletionOperations, db: Database | None, hard: bool) -> bool:
     """Delete a saved record and dispatch its lifecycle hooks.
 
     Examples
@@ -502,7 +520,7 @@ async def _remove_record(instance, operations, db, hard):
         return affected
 
 
-async def _delete_record(instance, operations, state, database, hard):
+async def _delete_record(instance: Any, operations: _DeletionOperations, state: PersistenceState, database: Database, hard: bool) -> bool:
     """Choose between physical deletion and setting the deletion timestamp.
 
     Examples
@@ -521,7 +539,7 @@ async def _delete_record(instance, operations, state, database, hard):
     return await set_deleted(instance, True, db=database)
 
 
-def _configure_restoration(cls, hooks, write_operation):
+def _configure_restoration(cls: Any, hooks: Lifecycle, write_operation: _WriteOperation) -> None:
     """Attach the operation that restores soft-deleted records.
 
     Examples
@@ -546,7 +564,7 @@ def _configure_restoration(cls, hooks, write_operation):
         >>> run(example())
     """
 
-    async def restore(self, *, db=None):
+    async def restore(self, *, db: Database | None=None) -> bool:
         """Restore a logically deleted record to normal queries.
 
         Examples
@@ -584,7 +602,7 @@ def _configure_restoration(cls, hooks, write_operation):
     cls.with_deleted = WithDeleted()
 
 
-async def _destroy_row(model, instance, state, database):
+async def _destroy_row(model: Any, instance: Any, state: PersistenceState, database: Database) -> bool:
     """Delete the stored row and clear persistence state on the instance.
 
     Examples

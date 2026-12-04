@@ -1,11 +1,15 @@
 """Resolve conventional names for table declarations and inferred models."""
 
+from __future__ import annotations
+
 import re
+from collections.abc import Iterable, Mapping, Set
+from typing import Any, cast
 
 from ..project.config import Project, _model_project
 
 
-def _noun_rules(options):
+def _noun_rules(options: Mapping[str, Any]) -> tuple[dict[str, str], set[str]]:
     irregular = {"person": "people", "child": "children", "man": "men",
                  "woman": "women", "mouse": "mice", "movie": "movies",
                  **options.get("irregular", {})}
@@ -14,12 +18,12 @@ def _noun_rules(options):
     return irregular, uncountable
 
 
-def _snake_case(name):
+def _snake_case(name: str) -> str:
     snake = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", name)
     return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", snake).lower()
 
 
-def _plural_noun(noun, irregular, uncountable):
+def _plural_noun(noun: str, irregular: Mapping[str, str], uncountable: Set[str]) -> str:
     """Pluralize a conventional table name's final word.
 
     Examples
@@ -39,7 +43,7 @@ def _plural_noun(noun, irregular, uncountable):
     return noun if noun.endswith("s") else noun + "s"
 
 
-def table_name(name):
+def table_name(name: str) -> str:
     project = _model_project.get()
     if project is None:
         try:
@@ -50,14 +54,15 @@ def table_name(name):
         return name.lower()
 
     options = project.settings.get("inflections", {})
-    for acronym in sorted(options.get("acronyms", ()), key=len, reverse=True):
+    acronyms = cast(Iterable[str], options.get("acronyms", ()))
+    for acronym in sorted(acronyms, key=len, reverse=True):
         name = name.replace(acronym, acronym.title())
     prefix, separator, noun = _snake_case(name).rpartition("_")
     irregular, uncountable = _noun_rules(options)
     return prefix + separator + _plural_noun(noun, irregular, uncountable)
 
 
-def _singular_noun(noun, irregular, uncountable, reverse):
+def _singular_noun(noun: str, irregular: Mapping[str, str], uncountable: Set[str], reverse: Mapping[str, str]) -> str:
     """Singularize a table name's final word for model inference.
 
     Examples
@@ -78,7 +83,7 @@ def _singular_noun(noun, irregular, uncountable, reverse):
     return noun[:-1] if len(noun) > 1 and noun.endswith("s") and not noun.endswith(("ss", "us", "is")) else noun
 
 
-def singular_model_name(name, options):
+def singular_model_name(name: str, options: Mapping[str, Any]) -> str:
     """Suggest a model name while leaving the physical table mapping explicit."""
     words = re.findall(r"[a-z0-9]+", _snake_case(name))
     if not words:

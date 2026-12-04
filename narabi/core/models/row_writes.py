@@ -1,7 +1,12 @@
 """Insert and update individual rows and track their saved snapshots."""
 
+from __future__ import annotations
+
+from collections.abc import Callable, Collection, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
+from datetime import datetime
+from typing import TYPE_CHECKING, Any, cast
 
 from ..database import identifier
 from .bulk import physical_values
@@ -9,6 +14,9 @@ from .lifecycle import assign_fields
 from .optimistic import VERSION, StaleRecordError, version_column, write_target
 from .soft_delete import DELETED_AT
 from .state import PersistenceState, restore_on_rollback
+
+if TYPE_CHECKING:
+    from ..database import Database
 
 
 @dataclass(frozen=True)
@@ -21,15 +29,15 @@ class _RowWrite:
         >>> _RowWrite(object, object(), None, {"id": 3}, None, None).values
         {'id': 3}
     """
-    model: type
-    instance: object
-    state: object
-    values: dict
-    database: object
-    clock: object
+    model: Any
+    instance: Any
+    state: PersistenceState | None
+    values: dict[str, object]
+    database: Database
+    clock: Callable[[], datetime]
 
 
-async def write_row(request):
+async def write_row(request: _RowWrite) -> None:
     """Write a row and synchronize the instance with the new saved snapshot.
 
     Examples
@@ -86,7 +94,7 @@ async def write_row(request):
     instance._record_state = PersistenceState(database, saved_key, original)
 
 
-def _prepare_managed_values(model, state, values, clock):
+def _prepare_managed_values(model: Any, state: PersistenceState | None, values: dict[str, object], clock: Callable[[], datetime]) -> dict[str, object]:
     """Set write timestamps and collect managed values an update preserves.
 
     Examples
@@ -118,7 +126,7 @@ def _prepare_managed_values(model, state, values, clock):
     return _preserved_managed_values(model, state)
 
 
-def _set_write_timestamps(model, state, values, clock):
+def _set_write_timestamps(model: Any, state: PersistenceState | None, values: dict[str, object], clock: Callable[[], datetime]) -> None:
     """Set managed timestamps for an insert or update.
 
     Examples
@@ -138,7 +146,7 @@ def _set_write_timestamps(model, state, values, clock):
     values["updated_at"] = now
 
 
-def _preserved_managed_values(model, state):
+def _preserved_managed_values(model: Any, state: PersistenceState) -> dict[str, object]:
     """Collect saved values that updates must preserve.
 
     Examples
@@ -158,7 +166,7 @@ def _preserved_managed_values(model, state):
     return preserved
 
 
-async def _insert_row(model, values, database):
+async def _insert_row(model: Any, values: dict[str, object], database: Database) -> Sequence[object]:
     """Insert a row and return its generated key and any lock version.
 
     Examples
@@ -200,7 +208,7 @@ async def _insert_row(model, values, database):
     return rows[0]
 
 
-async def _update_row(model, state, values, database):
+async def _update_row(model: Any, state: PersistenceState, values: Mapping[str, object], database: Database) -> int | None:
     """Write changed columns or check for the current row on a no-op save.
 
     Examples
@@ -234,11 +242,11 @@ async def _update_row(model, state, values, database):
             raise StaleRecordError(model)
         raise LookupError("The saved record no longer exists")
     if version is not None:
-        return affected[0][0] if updates else state.original[VERSION]
+        return cast(Sequence[Sequence[int]], affected)[0][0] if updates else cast(int, state.original[VERSION])
     return None
 
 
-def _changed_values(values, state, managed_fields):
+def _changed_values(values: Mapping[str, object], state: PersistenceState, managed_fields: Collection[str]) -> dict[str, object]:
     """Return user edits and any managed update timestamp.
 
     Examples
@@ -256,7 +264,7 @@ def _changed_values(values, state, managed_fields):
     }
 
 
-async def _write_updates(model, updates, database, match, version):
+async def _write_updates(model: Any, updates: Mapping[str, object], database: Database, match: tuple[str, tuple[object, ...]], version: str | None) -> int | Sequence[Sequence[int]]:
     """Write changed columns or check that the saved row still exists.
 
     Examples

@@ -5,7 +5,11 @@ lets change tracking report what would be written and lets rollback restore
 the saved snapshot without treating every local edit as committed.
 """
 
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
 from copy import deepcopy
+from typing import Any
 
 import attrs
 
@@ -31,7 +35,7 @@ class PersistenceState:
     original: dict
 
 
-def field_values(instance, names):
+def field_values(instance: object, names: Iterable[str]) -> dict[str, object]:
     """Read model fields without following reference descriptors.
 
     Examples
@@ -48,7 +52,7 @@ def field_values(instance, names):
     return {name: field_value(instance, name) for name in names}
 
 
-def restore_on_rollback(instance, database, state, key_value, managed=None):
+def restore_on_rollback(instance: Any, database: Database, state: PersistenceState | None, key_value: tuple[str, object], managed: Mapping[str, object] | None=None) -> None:
     """Restore the saved snapshot, key, and managed fields on rollback.
 
     Examples
@@ -79,7 +83,7 @@ def restore_on_rollback(instance, database, state, key_value, managed=None):
     """
     key, value = key_value
 
-    def restore():
+    def restore() -> None:
         """Restore the in-memory values on rollback.
 
         Examples
@@ -116,7 +120,7 @@ def restore_on_rollback(instance, database, state, key_value, managed=None):
     database._on_rollback(restore)
 
 
-def configure_state(cls):
+def configure_state(cls: Any) -> None:
     """Expose the current snapshot and support refreshing a record.
 
     Examples
@@ -147,7 +151,7 @@ def configure_state(cls):
     _configure_refresh(cls)
 
 
-def _is_persisted(instance):
+def _is_persisted(instance: object) -> bool:
     """Check whether a record has a saved snapshot.
 
     Examples
@@ -159,7 +163,7 @@ def _is_persisted(instance):
     return getattr(instance, "_record_state", None) is not None
 
 
-def _is_changed(instance, names):
+def _is_changed(instance: object, names: Iterable[str]) -> bool:
     """Compare current fields to the saved snapshot.
 
     Examples
@@ -174,7 +178,7 @@ def _is_changed(instance, names):
     return state is not None and field_values(instance, names) != state.original
 
 
-def _changes(instance, names):
+def _changes(instance: object, names: Iterable[str]) -> dict[str, tuple[object, object]]:
     """Return the saved and current values for edited fields.
 
     Examples
@@ -195,7 +199,7 @@ def _changes(instance, names):
     }
 
 
-def _discard_changes(instance):
+def _discard_changes(instance: object) -> None:
     """Restore the fields from the saved snapshot.
 
     Examples
@@ -212,7 +216,7 @@ def _discard_changes(instance):
         assign_fields(instance, deepcopy(state.original))
 
 
-def _configure_refresh(cls):
+def _configure_refresh(cls: Any) -> None:
     """Refresh a record by its saved key and preserve the rollback snapshot.
 
     Examples
@@ -245,7 +249,7 @@ def _configure_refresh(cls):
     names = cls._record_fields
     soft_delete = cls._record_soft_delete
 
-    async def refresh(self, *, db=None):
+    async def refresh(self, *, db: Database | None=None) -> None:
         """Reload the saved row using its database and key.
 
         Examples
@@ -277,7 +281,7 @@ def _configure_refresh(cls):
             raise LookupError("The saved record no longer exists")
         previous = field_values(self, names)
 
-        def restore():
+        def restore() -> None:
             """Restore the in-memory values on rollback.
 
             Examples
@@ -317,7 +321,7 @@ def _configure_refresh(cls):
     cls.refresh = refresh
 
 
-async def _fresh_record(instance, key, state, database, soft_delete):
+async def _fresh_record(instance: Any, key: str, state: PersistenceState, database: Database, soft_delete: bool) -> Any:
     """Load the saved row, including soft deleted rows when enabled.
 
     Examples

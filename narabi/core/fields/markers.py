@@ -71,7 +71,7 @@ class Field:
     nullable: bool = False
 
 
-def describe(hint):
+def describe(hint: object) -> Field:
     origin = get_origin(hint)
     args = get_args(hint)
     if origin in (Union, UnionType) and len(args) == _NULLABLE_UNION_SIZE and type(None) in args:
