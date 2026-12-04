@@ -29,6 +29,42 @@ uv run --no-sync python -m unittest discover -s tests -p test_transactions.py -v
 Add `--extra postgres` to synchronization and set `NARABI_TEST_POSTGRES`
 to a disposable PostgreSQL 16 database for live checks.
 
+Run the development checks
+--------------------------
+
+The `dev` dependency group includes Ruff, Zensical, and the audit tools.
+From the repository root, run the static checks with:
+
+~~~~ sh
+uv sync --locked --only-group dev
+uv run --no-sync ruff check
+uv run --no-sync radon cc -s -a -n C narabi
+uv run --no-sync lizard -Ecognitive -C 10 -i -1 narabi
+uv run --no-sync vulture narabi --min-confidence 80
+uv run --no-sync pylint --persistent=no --disable=all --enable=duplicate-code --recursive=y narabi
+uv run --no-sync bandit -qr narabi --exit-zero
+uv run --no-sync ruff check narabi --select S --exit-zero
+~~~~
+
+Radon and Lizard report cyclomatic and cognitive complexity. Vulture
+reports unused code candidates, Pylint checks for duplicate blocks, and
+Bandit and Ruff flag syntax patterns for security review. CI reports
+these findings for triage. The regular Ruff check still gates the build.
+
+Measure line coverage through the unittest suite and run Mutmut against
+the SQLite WAL version gate:
+
+~~~~ sh
+uv sync --locked --no-install-project --extra test --group dev --group examples
+uv run --no-sync --with pyright==1.1.408 coverage run --source=narabi -m unittest discover -s tests -v
+uv run --no-sync coverage report
+uv run --no-sync mutmut run --max-children 2 'narabi.driver.sqlite.connection.*_sqlite_wal_fixed*'
+~~~~
+
+Mutmut uses the WAL version regression test for this run.
+Review surviving mutants in its output. CI measures coverage in the
+integration job, which includes the PostgreSQL service.
+
 
 Follow a change through the code
 --------------------------------
@@ -92,8 +128,8 @@ Preview the documentation
 Run these commands from the repository root.
 
 ~~~~ sh
-uv run --locked --only-group docs zensical serve
-uv run --locked --only-group docs zensical build --strict
+uv run --locked --only-group dev zensical serve
+uv run --locked --only-group dev zensical build --strict
 ~~~~
 
 Open <http://localhost:8000/narabi-orm/> for the preview. Keep links between

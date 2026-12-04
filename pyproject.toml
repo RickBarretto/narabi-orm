@@ -38,13 +38,18 @@ all = ["narabi-orm[sqlite,postgres,console]"]
 test = ["aiosqlite", "pytest", "narabi-orm[console]"]
 
 [dependency-groups]
-docs = [
+dev = [
+    "bandit",
+    "coverage",
+    "lizard",
+    "mutmut",
+    "pylint",
+    "radon",
+    "ruff>=0.17.6",
+    "vulture",
     "zensical>=0.1.5",
 ]
 examples = ["fastapi", "httpx", "pydantic>=2", "uvicorn"]
-quality = [
-    "ruff>=0.17.6",
-]
 
 [tool.hatch.build.targets.wheel]
 packages = ["narabi"]
@@ -57,3 +62,7 @@ select = ["E4", "E7", "E9", "F", "I", "B", "C901"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
+
+[tool.mutmut]
+source_paths = ["narabi/"]
+pytest_add_cli_args_test_selection = ["tests/test_sqlite_settings.py::SQLiteSettingsTests::test_wal_version_gate"]
