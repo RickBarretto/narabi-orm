@@ -1,9 +1,20 @@
 """Batch validated table rows into atomic INSERT and UPSERT statements."""
 
-from collections.abc import Mapping
+from __future__ import annotations
+
+from collections.abc import (
+    AsyncIterable,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Iterable,
+    Mapping,
+)
 from dataclasses import dataclass
+from datetime import datetime
 from functools import partial
 from itertools import chain
+from typing import TYPE_CHECKING, Any, cast
 
 from ..database import database_for, identifier
 from .enums import bind_enum
@@ -11,8 +22,13 @@ from .optimistic import VERSION, version_column
 from .soft_delete import DELETED_AT
 from .timestamps import encode_datetime, utc_now
 
+if TYPE_CHECKING:
+    from ..database import Database
+type _ValidateRow = Callable[[object], Awaitable[dict[str, object]]]
+type _BindRow = Callable[[Mapping[str, object]], Awaitable[dict[str, object]]]
 
-def physical_values(model, fields, database):
+
+def physical_values(model: Any, fields: Mapping[str, object], database: Database) -> dict[str, object]:
     values = {}
     for name, value in fields.items():
         if mapping := model._record_value_fields.get(name):
@@ -31,7 +47,7 @@ class Upsert:
     update: tuple[str, ...]
 
 
-def _upsert_fields(model, value, label):
+def _upsert_fields(model: Any, value: str | Iterable[str], label: str) -> tuple[str, ...]:
     """Validate logical field names for a bulk conflict or update clause.
 
     Examples
@@ -58,7 +74,7 @@ def _upsert_fields(model, value, label):
         raise ValueError(f"Invalid {label} field: {invalid!r}")
     return names
 
-def upsert_columns(model, conflict, update):
+def upsert_columns(model: Any, conflict: str | Iterable[str], update: str | Iterable[str]) -> Upsert:
     keys = _upsert_fields(model, conflict, "conflict")
     changes = _upsert_fields(model, update, "update")
     if model._record_key in changes:
@@ -66,7 +82,7 @@ def upsert_columns(model, conflict, update):
     if set(keys).intersection(changes):
         raise ValueError("Update fields must be distinct from conflict fields")
 
-    def expand(names):
+    def expand(names: Iterable[str]) -> tuple[str, ...]:
         return tuple(
             path for name in names
             for path in (model._record_value_fields[name].paths if name in model._record_value_fields else (name,))
@@ -77,7 +93,7 @@ def upsert_columns(model, conflict, update):
     return Upsert(expand(keys), expand(changes))
 
 
-def _bulk_insert_sql(model, upsert):
+def _bulk_insert_sql(model: Any, upsert: Upsert | None) -> tuple[str, str]:
     """Build the insert prefix and optional SQL conflict clause.
 
     Examples
@@ -104,7 +120,7 @@ def _bulk_insert_sql(model, upsert):
     return insert_into, suffix
 
 
-async def _bind_bulk_row(model, row, validate, database, now):
+async def _bind_bulk_row(model: Any, row: Mapping[str, object], validate: _ValidateRow, database: Database, now: datetime | None) -> dict[str, object]:
     """Validate one mapping and convert its fields to database values.
 
     Examples
@@ -135,7 +151,7 @@ async def _bind_bulk_row(model, row, validate, database, now):
     return bound
 
 
-def _register_conflict_key(upsert, bound, seen):
+def _register_conflict_key(upsert: Upsert, bound: Mapping[str, object], seen: set[tuple[object, ...]]) -> None:
     """Track complete input conflict keys and reject duplicates.
 
     Examples
@@ -154,7 +170,7 @@ def _register_conflict_key(upsert, bound, seen):
         seen.add(key)
 
 
-async def _flush_bulk_rows(database, columns, sql, shape, batch):
+async def _flush_bulk_rows(database: Database, columns: Mapping[str, str], sql: tuple[str, str], shape: tuple[str, ...], batch: list[tuple[object, ...]]) -> int:
     """Write one batch of rows with the same physical columns.
 
     Examples
@@ -179,7 +195,7 @@ async def _flush_bulk_rows(database, columns, sql, shape, batch):
     )
 
 
-async def _bulk_batches(rows, parameter_limit):
+async def _bulk_batches(rows: AsyncIterable[Mapping[str, object]], parameter_limit: int) -> AsyncIterator[tuple[tuple[str, ...], list[tuple[object, ...]]]]:
     """Group consecutive rows by column shape and the driver's parameter limit.
 
     Examples
@@ -208,7 +224,7 @@ async def _bulk_batches(rows, parameter_limit):
         yield shape, batch
 
 
-async def _bind_bulk_rows(rows, bind, upsert):
+async def _bind_bulk_rows(rows: Iterable[Mapping[str, object]], bind: _BindRow, upsert: Upsert | None) -> AsyncIterator[dict[str, object]]:
     """Bind streaming rows and reject repeated upsert conflict keys.
 
     Examples
@@ -230,7 +246,7 @@ async def _bind_bulk_rows(rows, bind, upsert):
         yield bound
 
 
-async def bulk_write(model, rows, validate, *, db=None, upsert=None):
+async def bulk_write(model: Any, rows: Iterable[Mapping[str, object]], validate: _ValidateRow, *, db: Database | None=None, upsert: Upsert | None=None) -> int:
     source = iter(rows)
     sentinel = object()
     first = next(source, sentinel)
@@ -243,7 +259,7 @@ async def bulk_write(model, rows, validate, *, db=None, upsert=None):
     parameter_limit = database._driver.parameter_limit
 
     bind = partial(_bind_bulk_row, model, validate=validate, database=database, now=now)
-    bound_rows = _bind_bulk_rows(chain((first,), source), bind, upsert)
+    bound_rows = _bind_bulk_rows(chain((cast(Mapping[str, object], first),), source), bind, upsert)
 
     affected = 0
     async with database.transaction():

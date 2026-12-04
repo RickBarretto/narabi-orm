@@ -6,16 +6,18 @@ separate coordinates. A nullable group distinguishes a missing value from
 a partially populated row.
 """
 
-from collections.abc import Mapping
+from __future__ import annotations
+
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence, Set
 from dataclasses import dataclass
 from datetime import datetime
 from inspect import isawaitable, iscoroutinefunction
-from typing import ClassVar, TypeVar, dataclass_transform, get_origin
+from typing import Any, ClassVar, TypeVar, cast, dataclass_transform, get_origin
 
 import attrs
 
 from ..database import identifier
-from ..fields import CLASSIFICATIONS, Indexed, Length, Range, Unique
+from ..fields import CLASSIFICATIONS, Field, Indexed, Length, Range, Unique
 from ..fields.defaults import configure_defaults
 from ..relations.references import model_fields, register_model
 from ..schema.definitions import _TYPES
@@ -26,6 +28,7 @@ from .validation import (
     FieldError,
     ValidationError,
     _constraint_error,
+    _RuleEntry,
     prefix_errors,
     validation_rules,
 )
@@ -34,7 +37,7 @@ VALUE_CHECK_PREFIX = "/* narabi:value */ "
 T = TypeVar("T")
 
 
-def _check_component_types(self, components):
+def _check_component_types(self: object, components: Mapping[str, Field]) -> tuple[list[FieldError], set[str]]:
     """Validate component types and convert integers supplied for float fields.
 
     Examples
@@ -55,8 +58,8 @@ def _check_component_types(self, components):
         if field.type is float and type(component) is int:
             component = float(component)
             object.__setattr__(self, name, component)
-        if not isinstance(component, field.type) or (type(component) is bool and field.type is not bool):
-            error = FieldError(name, "type", f"Expected {field.type.__name__}")
+        if not isinstance(component, cast(type, field.type)) or (type(component) is bool and field.type is not bool):
+            error = FieldError(name, "type", f"Expected {cast(type, field.type).__name__}")
         else:
             error = _constraint_error(name, field, component)
         if error is not None:
@@ -65,7 +68,7 @@ def _check_component_types(self, components):
     return errors, failed
 
 
-def _require_sync_result(result):
+def _require_sync_result(result: T) -> T:
     """Reject asynchronous results from synchronous value validators.
 
     Examples
@@ -76,12 +79,12 @@ def _require_sync_result(result):
     """
     if isawaitable(result):
         if hasattr(result, "close"):
-            result.close()
+            cast(Any, result).close()
         raise TypeError("Value validators must return synchronously")
     return result
 
 
-def _check_component_rules(self, validators, failed):
+def _check_component_rules(self: object, validators: Sequence[_RuleEntry], failed: Set[str]) -> list[FieldError]:
     """Run synchronous value validators after component checks.
 
     Examples
@@ -98,11 +101,11 @@ def _check_component_rules(self, validators, failed):
         if name in failed or (name is None and failed):
             continue
         if not _require_sync_result(rule(self)):
-            errors.append(FieldError(name, "custom", message))
+            errors.append(FieldError(name, "custom", cast(str, message)))
     return errors
 
 
-def _declared_components(cls):
+def _declared_components(cls: type) -> dict[str, Field]:
     """Read component fields and reject unsupported types and markers.
 
     Examples
@@ -127,7 +130,7 @@ def _declared_components(cls):
     return components
 
 
-def _component_validator(components, validators, post_init):
+def _component_validator(components: Mapping[str, Field], validators: Sequence[_RuleEntry], post_init: Callable[[object], object] | None) -> Callable[[object], None]:
     """Build the constructor hook for a value object.
 
     Examples
@@ -136,7 +139,7 @@ def _component_validator(components, validators, post_init):
         >>> _component_validator({}, [], None)(object()) is None
         True
     """
-    def validate_components(self):
+    def validate_components(self: object) -> None:
         """Run user initialization before validating the resulting components.
 
         Examples
@@ -164,19 +167,19 @@ def value(cls: type[T]) -> type[T]:
         raise TypeError("Value objects require synchronous @validate rules")
     post_init = getattr(cls, "__attrs_post_init__", None)
 
-    cls.__attrs_post_init__ = _component_validator(components, rules["validate"], post_init)
+    cast(Any, cls).__attrs_post_init__ = _component_validator(components, rules["validate"], post_init)
     configure_defaults(cls, components)
-    cls = attrs.frozen(cls, slots=False, init=True, eq=True, field_transformer=redact_fields(components))
-    attributes = attrs.fields(cls)
+    value_cls: Any = attrs.frozen(cls, slots=False, init=True, eq=True, field_transformer=redact_fields(components))
+    attributes = attrs.fields(value_cls)
     if {field.name for field in attributes} != components.keys() or any(not field.init for field in attributes):
         raise TypeError("All value components must be constructor fields")
-    cls._value_components = {field.name: components[field.name] for field in attributes}
-    configure_serialization(cls, components, value_object=True)
-    register_model(cls)
-    return cls
+    value_cls._value_components = {field.name: components[field.name] for field in attributes}
+    configure_serialization(value_cls, components, value_object=True)
+    register_model(value_cls)
+    return value_cls
 
 
-def _decode_component(name, kind, stored):
+def _decode_component(name: str, kind: object, stored: object) -> object:
     """Decode SQLite booleans and stored datetime components.
 
     Examples
@@ -198,14 +201,14 @@ def _decode_component(name, kind, stored):
 @dataclass(frozen=True)
 class ValueColumns:
     name: str
-    type: type
+    type: Any
     nullable: bool
 
     @property
-    def paths(self):
+    def paths(self) -> tuple[str, ...]:
         return tuple(f"{self.name}.{name}" for name in self.type._value_components)
 
-    def unpack(self, instance, backend):
+    def unpack(self, instance: object, backend: str) -> dict[str, object]:
         if instance is None and self.nullable:
             return dict.fromkeys(self.paths)
         if not isinstance(instance, self.type):
@@ -215,11 +218,11 @@ class ValueColumns:
             for name in self.type._value_components
         ), strict=False))
 
-    def unpack_component(self, name, component, backend):
+    def unpack_component(self, name: str, component: object, backend: str) -> object:
         field = self.type._value_components[name]
         return encode_datetime(component, backend) if field.type is datetime else component
 
-    def load(self, values):
+    def load(self, values: Mapping[str, object]) -> object:
         components = [values[path] for path in self.paths]
         if self.nullable and all(component is None for component in components):
             return None
@@ -237,14 +240,14 @@ class ValueColumns:
         except ValidationError as error:
             raise prefix_errors(self.name, error) from error
 
-    def null_check(self, columns):
+    def null_check(self, columns: Mapping[str, str]) -> str:
         names = [identifier(columns[path]) for path in self.paths]
         missing = " AND ".join(f"({name} IS NULL)" for name in names)
         present = " AND ".join(f"({name} IS NOT NULL)" for name in names)
         return f"{VALUE_CHECK_PREFIX}({missing}) OR ({present})"
 
 
-def table_columns(cls, names, metadata, references, overrides):
+def table_columns(cls: type, names: Iterable[str], metadata: Mapping[str, Field], references: Collection[str], overrides: object) -> tuple[dict[str, str], dict[str, ValueColumns]]:
     overrides = {} if overrides is None else overrides
     if not isinstance(overrides, Mapping):
         raise TypeError("columns must be a mapping")
@@ -259,7 +262,7 @@ def table_columns(cls, names, metadata, references, overrides):
     return columns, values
 
 
-def _declared_columns(cls, names, metadata, references):
+def _declared_columns(cls: type, names: Iterable[str], metadata: Mapping[str, Field], references: Collection[str]) -> tuple[dict[str, str], dict[str, ValueColumns]]:
     """Map model fields to physical columns before applying their overrides.
 
     Examples
@@ -281,6 +284,6 @@ def _declared_columns(cls, names, metadata, references):
         paths = mapping.paths
         columns.update(
             (path, name if len(paths) == 1 else f"{name}_{component}")
-            for path, component in zip(paths, field.type._value_components, strict=False)
+            for path, component in zip(paths, cast(Any, field.type)._value_components, strict=False)
         )
     return columns, values

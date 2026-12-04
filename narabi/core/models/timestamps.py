@@ -1,6 +1,10 @@
 """Managed UTC datetime fields and their database representation."""
 
+from __future__ import annotations
+
+from collections.abc import Collection
 from datetime import UTC, datetime
+from typing import cast
 
 import attrs
 
@@ -14,7 +18,7 @@ def utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def add_managed_datetimes(cls, metadata, names):
+def add_managed_datetimes(cls: type, metadata: dict[str, Field], names: Collection[str]) -> None:
     inherited = getattr(cls, "_record_managed_fields", ())
     annotations = dict(vars(cls).get("__annotations__", {}))
     for name in names:
@@ -28,7 +32,7 @@ def add_managed_datetimes(cls, metadata, names):
         cls.__annotations__ = annotations
 
 
-def decode_datetime(value):
+def decode_datetime(value: object) -> datetime | None:
     if value is None:
         return None
     if isinstance(value, str):
@@ -40,7 +44,7 @@ def decode_datetime(value):
     return value.astimezone(UTC)
 
 
-def encode_datetime(value, backend):
+def encode_datetime(value: object, backend: str) -> datetime | str | None:
     if value is None:
         return None
-    return resolve_driver(backend).encode_datetime(decode_datetime(value))
+    return resolve_driver(backend).encode_datetime(cast(datetime, decode_datetime(value)))

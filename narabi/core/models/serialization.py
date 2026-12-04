@@ -5,17 +5,19 @@ references are interpreted consistently on input and output. A private field
 is omitted by default when serializing a record.
 """
 
-from collections.abc import Mapping
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Set
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
-from typing import Any, TypeVar, get_args
+from typing import Any, Never, TypeVar, get_args
 
 import attrs
 from cattrs.preconf.json import make_converter
 
-from ..fields import Private
+from ..fields import Field, Private
 from ..relations.references import field_value
 from .lifecycle import assign_fields
 from .optimistic import VERSION
@@ -38,9 +40,9 @@ class _StructureContext:
         >>> _StructureContext({}, (), {}, "id", False).automatic_key
         'id'
     """
-    fields: object
-    managed_fields: tuple
-    metadata: object
+    fields: Mapping[str, attrs.Attribute[Any]]
+    managed_fields: tuple[str, ...]
+    metadata: Mapping[str, Field]
     automatic_key: str | None
     value_object: bool
 
@@ -57,7 +59,7 @@ def from_values(target: type[T], values: Mapping[str, object]) -> T:
         _include_private.reset(token)
 
 
-def _validate_mapping(data, target, fields, value_object):
+def _validate_mapping(data: object, target: type, fields: Mapping[str, attrs.Attribute[Any]], value_object: bool) -> None:
     """Check that the input mapping contains only declared fields.
 
     Examples
@@ -75,7 +77,7 @@ def _validate_mapping(data, target, fields, value_object):
         raise ValueError(f"Unexpected fields for {target.__name__}")
 
 
-def _structure_field(target, name, field, value, context):
+def _structure_field(target: type, name: str, field: Field, value: object, context: _StructureContext) -> object:
     """Convert one input field, resolving related primary-key types when needed.
 
     Examples
@@ -96,7 +98,7 @@ def _structure_field(target, name, field, value, context):
     return _converter.structure(value, value_type)
 
 
-def _structure_component(field, value):
+def _structure_component(field: Field, value: object) -> object:
     """Decode a timestamp component that arrived as a string.
 
     Examples
@@ -111,7 +113,7 @@ def _structure_component(field, value):
     return value
 
 
-def _reference_type(target, name, value_type):
+def _reference_type(target: type, name: str, value_type: object) -> Any:
     """Resolve the key type for a reference field.
 
     Examples
@@ -127,7 +129,7 @@ def _reference_type(target, name, value_type):
     return related._record_metadata[related._record_key].type
 
 
-def _nullable_value(name, field, automatic_key):
+def _nullable_value(name: str, field: Field, automatic_key: str | None) -> None:
     """Accept null for fields whose type or key policy permits it.
 
     Examples
@@ -147,7 +149,7 @@ def _nullable_value(name, field, automatic_key):
     raise TypeError("Field does not accept null")
 
 
-def to_dict(self, *, include_private=False):
+def to_dict(self: object, *, include_private: bool=False) -> dict[str, Any]:
     """Convert a record to a mapping.
 
     Examples
@@ -166,7 +168,7 @@ def to_dict(self, *, include_private=False):
     finally:
         _include_private.reset(token)
 
-def to_json(self, *, include_private=False):
+def to_json(self: object, *, include_private: bool=False) -> str:
     """Encode a record as JSON.
 
     Examples
@@ -185,7 +187,7 @@ def to_json(self, *, include_private=False):
     finally:
         _include_private.reset(token)
 
-def from_dict(cls, data):
+def from_dict[T](cls: type[T], data: Mapping[str, object]) -> T:
     """Build a record from a mapping.
 
     Examples
@@ -200,7 +202,7 @@ def from_dict(cls, data):
     """
     return _converter.structure(data, cls)
 
-def _structure_record(data, target, context):
+def _structure_record[T](data: Mapping[str, object], target: type[T], context: _StructureContext) -> T:
     """Load a record with its declared aliases and managed fields.
 
     Examples
@@ -233,7 +235,7 @@ def _structure_record(data, target, context):
     return instance
 
 
-def _record_field(data, target, name, attribute, context):
+def _record_field(data: Mapping[str, object], target: type, name: str, attribute: attrs.Attribute[Any], context: _StructureContext) -> tuple[bool, object] | None:
     """Read and convert an incoming field, with field-specific errors.
 
     Examples
@@ -258,7 +260,7 @@ def _record_field(data, target, name, attribute, context):
         _raise_field_error(target, name, context, error)
 
 
-def _missing_record_field(target, name, attribute, context):
+def _missing_record_field(target: type, name: str, attribute: attrs.Attribute[Any], context: _StructureContext) -> None:
     """Allow omission of a defaulted field and report required fields.
 
     Examples
@@ -275,7 +277,7 @@ def _missing_record_field(target, name, attribute, context):
     raise ValueError(f"Missing field {target.__name__}.{name}")
 
 
-def _convert_record_field(data, target, name, value, context):
+def _convert_record_field(data: Mapping[str, object], target: type, name: str, value: object, context: _StructureContext) -> tuple[bool, object]:
     """Distinguish managed timestamps from regular converted values.
 
     Examples
@@ -293,7 +295,7 @@ def _convert_record_field(data, target, name, value, context):
     return False, _structure_field(target, name, field, value, context)
 
 
-def _raise_field_error(target, name, context, error):
+def _raise_field_error(target: type, name: str, context: _StructureContext, error: Exception) -> Never:
     """Report conversion failures with the target field name.
 
     Examples
@@ -308,7 +310,7 @@ def _raise_field_error(target, name, context, error):
         raise ValidationError((FieldError(name, "type", "Invalid value component"),)) from error
     raise ValueError(f"Invalid field {target.__name__}.{name}") from error
 
-def configure_serialization(cls, metadata, *, automatic_key=None, value_object=False):
+def configure_serialization(cls: Any, metadata: Mapping[str, Field], *, automatic_key: str | None=None, value_object: bool=False) -> None:
     managed_fields = getattr(cls, "_record_managed_fields", ())
     fields = {
         field.name: field for field in attrs.fields(cls) if field.init or field.name in managed_fields
@@ -323,7 +325,7 @@ def configure_serialization(cls, metadata, *, automatic_key=None, value_object=F
     cls.from_record = _from_record(fields)
 
 
-def _register_conversion_hooks(cls, fields, private, context):
+def _register_conversion_hooks(cls: type, fields: Mapping[str, attrs.Attribute[Any]], private: Set[str], context: _StructureContext) -> None:
     """Register cattrs hooks that respect private fields.
 
     Examples
@@ -336,7 +338,7 @@ def _register_conversion_hooks(cls, fields, private, context):
         >>> _converter.unstructure(Item())
         {}
     """
-    def unstructure(instance):
+    def unstructure(instance: object) -> dict[str, Any]:
         """Convert fields while respecting the private field setting.
 
         Examples
@@ -359,7 +361,7 @@ def _register_conversion_hooks(cls, fields, private, context):
     structure = partial(_structure_record, context=context)
 
     # Dispatch explicitly so cattrs does not resolve model annotations at import time.
-    def matches(target):
+    def matches(target: object) -> bool:
         """Limit the conversion hook to its model class.
 
         Examples
@@ -379,7 +381,7 @@ def _register_conversion_hooks(cls, fields, private, context):
     _converter.register_structure_hook_func(matches, structure)
 
 
-def _from_record(fields):
+def _from_record(fields: Iterable[str]) -> classmethod:
     """Build a record constructor that copies declared fields.
 
     Examples
@@ -389,7 +391,7 @@ def _from_record(fields):
         'from_record'
     """
     @classmethod
-    def from_record(cls, source):
+    def from_record[T](cls: type[T], source: object) -> T:
         """Copy matching fields from another object.
 
         Examples

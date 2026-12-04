@@ -6,18 +6,31 @@ run after that outcome is known, so a save inside a larger transaction
 does not signal an early commit.
 """
 
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from contextvars import ContextVar
 from functools import partial
 from inspect import isawaitable, iscoroutine, iscoroutinefunction
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from ..relations.references import field_value
 
+if TYPE_CHECKING:
+    from ..database import Database
+type _Hook = Callable[[Any], object | Awaitable[object]]
+type _Setter = Callable[[object, str, object], None]
 
-def _hook(stage, event):
-    def decorate(method):
+
+class _HookDecorator(Protocol):
+    def __call__[F: _Hook](self, method: F, /) -> F: ...
+
+
+def _hook(stage: str, event: str) -> _HookDecorator:
+    def decorate[F: _Hook](method: F) -> F:
         if stage == "change" and iscoroutinefunction(method):
             raise TypeError("@on.change requires a synchronous method")
-        method._record_hooks = (*getattr(method, "_record_hooks", ()), (stage, event))
+        cast(Any, method)._record_hooks = (*getattr(method, "_record_hooks", ()), (stage, event))
         return method
 
     return decorate
@@ -41,17 +54,17 @@ class _After:
 
 class _On:
     @staticmethod
-    def change(field):
+    def change(field: str) -> _HookDecorator:
         return _hook("change", field)
 
 
 before = _Before()
 after = _After()
 on = _On()
-_quiet_receiver = ContextVar("record_quiet_assignment", default=None)
+_quiet_receiver: ContextVar[object] = ContextVar("record_quiet_assignment", default=None)
 
 
-def assign_fields(instance, values):
+def assign_fields(instance: object, values: Mapping[str, object]) -> None:
     """Apply database and validation values without firing change hooks."""
     token = _quiet_receiver.set(instance)
     try:
@@ -62,21 +75,21 @@ def assign_fields(instance, values):
 
 
 class Lifecycle:
-    def __init__(self, hooks):
+    def __init__(self, hooks: Mapping[tuple[str, str], Sequence[_Hook]]) -> None:
         self._hooks = hooks
         self.has_persistence_hooks = any(stage != "change" for stage, _ in hooks)
 
-    def has(self, stage, *events):
+    def has(self, stage: str, *events: str) -> bool:
         return any((stage, event) in self._hooks for event in events)
 
-    async def run(self, instance, stage, *events):
+    async def run(self, instance: object, stage: str, *events: str) -> None:
         for event in events:
             for method in self._hooks.get((stage, event), ()):
                 result = method(instance)
                 if isawaitable(result):
                     await result
 
-    def schedule_completion(self, database, instance):
+    def schedule_completion(self, database: Database, instance: object) -> None:
         commit = partial(self.run, instance, "after", "commit") if self.has("after", "commit") else None
         rollback = partial(self.run, instance, "after", "rollback") if self.has("after", "rollback") else None
         if commit is not None or rollback is not None:
@@ -85,7 +98,7 @@ class Lifecycle:
     assign = staticmethod(assign_fields)
 
 
-def configure_lifecycle(cls, fields):
+def configure_lifecycle(cls: Any, fields: Collection[str]) -> Lifecycle:
     """Collect hooks and install assignment tracking on a decorated model."""
     members = {}
     for base in reversed(cls.__mro__):
@@ -103,7 +116,7 @@ def configure_lifecycle(cls, fields):
     return Lifecycle(hooks)
 
 
-def _install_change_tracking(cls, changes):
+def _install_change_tracking(cls: Any, changes: Mapping[str, Sequence[_Hook]]) -> None:
     """Wrap model assignment so observers only see actual field changes.
 
     Examples
@@ -125,7 +138,7 @@ def _install_change_tracking(cls, changes):
     cls.__setattr__ = _tracking_setter(cls.__setattr__, changes)
 
 
-def _notify_change(self, methods):
+def _notify_change(self: object, methods: Sequence[_Hook]) -> None:
     """Run change observers synchronously after field assignment.
 
     Examples
@@ -144,7 +157,7 @@ def _notify_change(self, methods):
             raise TypeError("@on.change requires a synchronous method")
 
 
-def _tracking_setter(original_setter, changes):
+def _tracking_setter(original_setter: _Setter, changes: Mapping[str, Sequence[_Hook]]) -> _Setter:
     """Build a setter that preserves quiet writes and invokes field observers.
 
     Examples
@@ -155,7 +168,7 @@ def _tracking_setter(original_setter, changes):
         True
     """
 
-    def tracked_setattr(self, name, value):
+    def tracked_setattr(self, name: str, value: object) -> None:
         """Notify observers after a watched field changes.
 
         Examples
@@ -188,5 +201,5 @@ def _tracking_setter(original_setter, changes):
         if watched and field_value(self, name) != previous:
             _notify_change(self, changes[name])
 
-    tracked_setattr._record_lifecycle_setter = True
+    cast(Any, tracked_setattr)._record_lifecycle_setter = True
     return tracked_setattr

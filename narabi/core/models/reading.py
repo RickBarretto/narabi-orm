@@ -1,12 +1,22 @@
 """Load persistent records and expose relation shortcuts on table classes."""
 
+from __future__ import annotations
+
+from collections.abc import Collection, Iterable, Mapping
 from copy import deepcopy
+from decimal import Decimal
+from typing import TYPE_CHECKING, Any
 
 from ..query import Relation
 from .lifecycle import assign_fields
 from .optimistic import VERSION
 from .state import PersistenceState, field_values
 from .timestamps import decode_datetime
+
+if TYPE_CHECKING:
+    from ..database import Database
+    from ..query._results import _Scalar
+    from ..query.expressions import Aggregate, Descending, Field, Predicate
 
 
 class _RelationProperty:
@@ -22,7 +32,7 @@ class _RelationProperty:
         ...     name: str
         >>> assert Book.all.model is Book
     """
-    def __init__(self, name=None):
+    def __init__(self, name: str | None=None) -> None:
         """Select the relation property to expose on a model.
 
         Examples
@@ -34,7 +44,7 @@ class _RelationProperty:
         """
         self.name = name
 
-    def __get__(self, instance, owner):
+    def __get__[T](self, instance: object, owner: type[T]) -> Relation[T] | _Scalar[int] | _Scalar[bool]:
         """Construct a fresh relation for the owning model.
 
         Examples
@@ -52,7 +62,7 @@ class _RelationProperty:
         return relation if self.name is None else getattr(relation, self.name)
 
 
-def _configure_hydration(cls, aliases, date_fields):
+def _configure_hydration(cls: Any, aliases: Mapping[str, str], date_fields: Collection[str]) -> None:
     """Attach the constructor for database rows.
 
     Examples
@@ -77,7 +87,7 @@ def _configure_hydration(cls, aliases, date_fields):
     optimistic_lock = cls._record_optimistic_lock
 
     @classmethod
-    def from_row(cls, row, database):
+    def from_row(cls, row: Iterable[object], database: Database) -> Any:
         """Decode storage values, run the constructor, and capture a saved snapshot.
 
         Examples
@@ -112,7 +122,7 @@ def _configure_hydration(cls, aliases, date_fields):
     cls._record_from_row = from_row
 
 
-def configure_reads(cls, aliases, date_fields):
+def configure_reads(cls: Any, aliases: Mapping[str, str], date_fields: Collection[str]) -> None:
     """Attach row hydration and relation constructors to a table class.
 
     Examples
@@ -137,7 +147,7 @@ def configure_reads(cls, aliases, date_fields):
     cls.exists = _RelationProperty("exists")
 
 
-def _configure_relation_methods():
+def _configure_relation_methods() -> tuple[classmethod, classmethod]:
     """Build the query construction methods attached to a model.
 
     Examples
@@ -147,7 +157,7 @@ def _configure_relation_methods():
         ['where', 'order_by']
     """
     @classmethod
-    def where(cls, *predicates, db=None, **values):
+    def where(cls, *predicates: Predicate, db: Database | None=None, **values: object) -> Relation[Any]:
         """Build a relation filtered by predicates and field values.
 
         Examples
@@ -163,7 +173,7 @@ def _configure_relation_methods():
         """
         return Relation(cls, db).where(*predicates, **values)
     @classmethod
-    def order_by(cls, name, *, descending=False, db=None):
+    def order_by(cls, name: str | Field | Aggregate | Descending, *, descending: bool=False, db: Database | None=None) -> Relation[Any]:
         """Build a relation with the requested ordering.
 
         Examples
@@ -187,7 +197,7 @@ def _configure_relation_methods():
         return Relation(cls, db).order_by(name, descending=descending)
     return where, order_by
 
-def _configure_aggregate_methods():
+def _configure_aggregate_methods() -> tuple[classmethod, classmethod, classmethod]:
     """Build the aggregate and projection methods attached to a model.
 
     Examples
@@ -197,7 +207,7 @@ def _configure_aggregate_methods():
         ['avg', 'sum', 'select']
     """
     @classmethod
-    async def avg(cls, field, *, db=None):
+    async def avg(cls, field: str | Field, *, db: Database | None=None) -> float | Decimal | None:
         """Return the mean of a column across the visible rows.
 
         Examples
@@ -220,7 +230,7 @@ def _configure_aggregate_methods():
         """
         return await Relation(cls, db).avg(field)
     @classmethod
-    async def sum(cls, field, *, db=None):
+    async def sum(cls, field: str | Field, *, db: Database | None=None) -> int | float | Decimal | None:
         """Return the sum of a column across the visible rows.
 
         Examples
@@ -243,7 +253,7 @@ def _configure_aggregate_methods():
         """
         return await Relation(cls, db).sum(field)
     @classmethod
-    async def select(cls, target, *, db=None):
+    async def select[T](cls, target: type[T], *, db: Database | None=None) -> list[T]:
         """Project visible rows into instances of the requested type.
 
         Examples
@@ -272,7 +282,7 @@ def _configure_aggregate_methods():
         return await Relation(cls, db).select(target)
     return avg, sum, select
 
-def _configure_lookup_methods(key):
+def _configure_lookup_methods(key: str) -> tuple[classmethod, classmethod, classmethod]:
     """Build lookup methods bound to the primary key field.
 
     Examples
@@ -282,7 +292,7 @@ def _configure_lookup_methods(key):
         ['find', 'find_by', 'require']
     """
     @classmethod
-    async def find(cls, value, *, db=None):
+    async def find(cls, value: object, *, db: Database | None=None) -> Any:
         """Look up a visible row by its primary key.
 
         Examples
@@ -306,7 +316,7 @@ def _configure_lookup_methods(key):
         """
         return await cls.where(db=db, **{key: value}).first()
     @classmethod
-    async def require(cls, value, *, db=None):
+    async def require(cls, value: object, *, db: Database | None=None) -> Any:
         """Look up a row by primary key and raise if it is missing.
 
         Examples
@@ -337,7 +347,7 @@ def _configure_lookup_methods(key):
             raise LookupError(f"No {cls.__name__} record found")
         return instance
     @classmethod
-    async def find_by(cls, *, db=None, **values):
+    async def find_by(cls, *, db: Database | None=None, **values: object) -> Any:
         """Return the matching row with the lowest primary key.
 
         Examples

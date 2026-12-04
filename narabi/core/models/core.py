@@ -6,12 +6,16 @@ A record can represent an input or report row, a table has persistence
 operations, and a value groups fields with a shared meaning.
 """
 
+from __future__ import annotations
+
+from collections.abc import Mapping
 from enum import Enum
+from typing import Any, Protocol, Self, TypedDict, Unpack, overload
 
 import attrs
 
 from ..database import identifier
-from ..fields import Increment, Primary, Ref
+from ..fields import Field, Increment, Primary, Ref
 from ..fields.defaults import configure_defaults
 from ..relations.references import ReferenceField, model_fields, register_model
 from .enums import declare_enum
@@ -29,7 +33,27 @@ from .validation import configure_validation
 from .values import table_columns
 
 
-def record(model=None, *, table=None):
+class _ModelDecorator(Protocol):
+    def __call__[T](self, model: type[T], /) -> type[T]: ...
+
+
+class _TableOptions(TypedDict, total=False):
+    name: str | None
+    timestamps: bool | None
+    soft_delete: bool | None
+    columns: Mapping[str, str] | None
+    optimistic_lock: bool
+
+
+@overload
+def record[T](model: type[T], *, table: str | None = None) -> type[T]: ...
+
+
+@overload
+def record(model: None = None, *, table: str | None = None) -> _ModelDecorator: ...
+
+
+def record[T](model: type[T] | None=None, *, table: str | None=None) -> type[T] | _ModelDecorator:
     """Construct a data record, with compatibility for existing primary-key models.
 
     Examples
@@ -42,7 +66,7 @@ def record(model=None, *, table=None):
         'Earthsea'
     """
 
-    def decorate(cls):
+    def decorate(cls: type[T]) -> type[T]:
         """Choose the declared model behavior using its class and field metadata.
 
         Examples
@@ -60,12 +84,12 @@ def record(model=None, *, table=None):
         if any((Ref,) in field.markers for field in metadata.values()):
             raise TypeError("Ref fields require a table model")
         configure_defaults(cls, metadata)
-        cls = attrs.define(cls, slots=False, auto_attribs=True, field_transformer=redact_fields(metadata))
-        cls._record_metadata = metadata
-        configure_validation(cls, metadata)
-        configure_serialization(cls, metadata)
-        configure_lifecycle(cls, {field.name for field in attrs.fields(cls)})
-        return cls
+        record_cls: Any = attrs.define(cls, slots=False, auto_attribs=True, field_transformer=redact_fields(metadata))
+        record_cls._record_metadata = metadata
+        configure_validation(record_cls, metadata)
+        configure_serialization(record_cls, metadata)
+        configure_lifecycle(record_cls, {field.name for field in attrs.fields(record_cls)})
+        return record_cls
 
     return decorate if model is None else decorate(model)
 
@@ -85,7 +109,7 @@ class _Table:
     _soft_delete: bool = False
 
     @property
-    def timestamps(self):
+    def timestamps(self) -> Self:
         """Enable managed creation and update timestamps.
 
         Examples
@@ -102,7 +126,7 @@ class _Table:
         return attrs.evolve(self, timestamps=True)
 
     @property
-    def soft_delete(self):
+    def soft_delete(self) -> Self:
         """Enable logical deletion and restoration.
 
         Examples
@@ -118,7 +142,13 @@ class _Table:
         """
         return attrs.evolve(self, soft_delete=True)
 
-    def __call__(self, model=None, **options):
+    @overload
+    def __call__[T](self, model: type[T], **options: Unpack[_TableOptions]) -> type[T]: ...
+
+    @overload
+    def __call__(self, model: None = None, **options: Unpack[_TableOptions]) -> _ModelDecorator: ...
+
+    def __call__[T](self, model: type[T] | None=None, **options: Unpack[_TableOptions]) -> type[T] | _ModelDecorator:
         """Declare a persistent model.
 
         Examples
@@ -142,7 +172,7 @@ class _Table:
         timestamped = self._timestamps if timestamps is None else timestamps
         logical_deletion = self._soft_delete if soft_delete is None else soft_delete
 
-        def decorate(cls):
+        def decorate(cls: type[T]) -> type[T]:
             """Choose the declared model behavior using its class and field metadata.
 
             Examples
@@ -184,7 +214,7 @@ class _PersistentOptions:
     optimistic_lock: bool = False
 
 
-def _persistent(cls, name, metadata, options=None):
+def _persistent[T](cls: type[T], name: str | None, metadata: dict[str, Field], options: _PersistentOptions | None=None) -> type[T]:
     """Prepare a table model and attach its public record operations.
 
     Examples
@@ -207,28 +237,28 @@ def _persistent(cls, name, metadata, options=None):
     key = _primary_key(cls, metadata)
     automatic_key = _configure_increment(cls, key)
     configure_defaults(cls, metadata)
-    cls = attrs.define(cls, slots=False, auto_attribs=True, field_transformer=redact_fields(metadata))
-    cls._record_metadata = metadata
-    cls._record_managed_fields = managed_fields
-    cls._record_soft_delete = soft_delete
-    cls._record_optimistic_lock = bool(version_fields)
-    cls._record_automatic_key = automatic_key
-    prepare = configure_validation(cls, metadata, automatic_key=automatic_key)
-    configure_serialization(cls, metadata, automatic_key=automatic_key)
+    table_cls: Any = attrs.define(cls, slots=False, auto_attribs=True, field_transformer=redact_fields(metadata))
+    table_cls._record_metadata = metadata
+    table_cls._record_managed_fields = managed_fields
+    table_cls._record_soft_delete = soft_delete
+    table_cls._record_optimistic_lock = bool(version_fields)
+    table_cls._record_automatic_key = automatic_key
+    prepare = configure_validation(table_cls, metadata, automatic_key=automatic_key)
+    configure_serialization(table_cls, metadata, automatic_key=automatic_key)
 
-    names = tuple(field.name for field in attrs.fields(cls) if field.init or field.name in managed_fields)
-    aliases = {field.name: field.alias for field in attrs.fields(cls) if field.init}
-    cls._record_fields = names
-    _configure_storage(cls, name, metadata, key, options.column_overrides)
-    hooks = configure_lifecycle(cls, names)
-    configure_reads(cls, aliases, date_fields)
-    configure_state(cls)
-    configure_writes(cls, prepare, aliases, hooks, clock=lambda: utc_now())
-    register_model(cls)
-    return cls
+    names = tuple(field.name for field in attrs.fields(table_cls) if field.init or field.name in managed_fields)
+    aliases = {field.name: field.alias for field in attrs.fields(table_cls) if field.init}
+    table_cls._record_fields = names
+    _configure_storage(table_cls, name, metadata, key, options.column_overrides)
+    hooks = configure_lifecycle(table_cls, names)
+    configure_reads(table_cls, aliases, date_fields)
+    configure_state(table_cls)
+    configure_writes(table_cls, prepare, aliases, hooks, clock=lambda: utc_now())
+    register_model(table_cls)
+    return table_cls
 
 
-def _primary_key(cls, metadata):
+def _primary_key(cls: type, metadata: Mapping[str, Field]) -> str:
     """Find the single field designated as the primary key.
 
     Examples
@@ -246,7 +276,7 @@ def _primary_key(cls, metadata):
     return keys[0]
 
 
-def _configure_increment(cls, key):
+def _configure_increment(cls: type, key: str) -> str | None:
     """Allow a generated key to be omitted during construction.
 
     Examples
@@ -265,7 +295,7 @@ def _configure_increment(cls, key):
     return None
 
 
-def _configure_storage(cls, name, metadata, key, column_overrides):
+def _configure_storage(cls: Any, name: str | None, metadata: Mapping[str, Field], key: str, column_overrides: object) -> None:
     """Resolve physical columns and install field descriptors.
 
     Examples

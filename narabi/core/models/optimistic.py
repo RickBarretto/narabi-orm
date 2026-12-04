@@ -6,10 +6,18 @@ that version, raise `StaleRecordError` and preserve the pending edits for
 the application to review or retry.
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
 import attrs
 
 from ..database import identifier
 from ..fields import Field
+
+if TYPE_CHECKING:
+    from ..database import Database
+    from .state import PersistenceState
 
 VERSION = "version"
 
@@ -17,15 +25,15 @@ VERSION = "version"
 class StaleRecordError(LookupError):
     """The loaded record changed or disappeared before the write."""
 
-    def __init__(self, model):
+    def __init__(self, model: type) -> None:
         super().__init__(f"{model.__name__} changed or was deleted since it was loaded")
 
 
-def version_column(model):
+def version_column(model: Any) -> str | None:
     return identifier(model._record_columns[VERSION]) if model._record_optimistic_lock else None
 
 
-def write_target(model, state, database):
+def write_target(model: Any, state: PersistenceState, database: Database) -> tuple[str, tuple[object, ...]]:
     primary = identifier(model._record_columns[model._record_key])
     placeholder = database.placeholder
     condition = f"{primary} = {placeholder}"
@@ -34,7 +42,7 @@ def write_target(model, state, database):
     return condition, (state.key,)
 
 
-def configure_version(cls, metadata, enabled):
+def configure_version(cls: type, metadata: dict[str, Field], enabled: bool) -> tuple[str, ...]:
     """Install the managed version field when optimistic locking is enabled.
 
     Examples

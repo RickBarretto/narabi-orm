@@ -5,6 +5,11 @@ that row while ordinary queries continue to apply the deletion filter.
 Instance operations must preserve unrelated pending field edits.
 """
 
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any
+
 import attrs
 
 from ..database import database_for, identifier
@@ -14,15 +19,21 @@ from .lifecycle import assign_fields
 from .optimistic import VERSION, StaleRecordError, version_column, write_target
 from .timestamps import encode_datetime, utc_now
 
+if TYPE_CHECKING:
+    from ..database import Database
+    from .state import PersistenceState
+type _Match = tuple[str, tuple[object, ...]]
+type _DeleteMode = tuple[str | None, bool]
+
 DELETED_AT = "deleted_at"
 
 
 class WithDeleted:
-    def __get__(self, instance, owner):
+    def __get__[T](self, instance: object, owner: type[T]) -> Relation[T]:
         return Relation(owner).with_deleted
 
 
-async def set_deleted(instance, deleted: bool, *, db=None) -> bool:
+async def set_deleted(instance: Any, deleted: bool, *, db: Database | None=None) -> bool:
     """Change the stored deletion state while preserving pending field edits."""
     state = getattr(instance, "_record_state", None)
     if state is None:
@@ -42,7 +53,7 @@ async def set_deleted(instance, deleted: bool, *, db=None) -> bool:
     return True
 
 
-def _deletion_values(model, deleted):
+def _deletion_values(model: Any, deleted: bool) -> dict[str, object]:
     """Build managed values for deletion or restoration.
 
     Examples
@@ -59,7 +70,7 @@ def _deletion_values(model, deleted):
     return values
 
 
-async def _unchanged_delete(model, state, database, match, mode):
+async def _unchanged_delete(model: Any, state: PersistenceState, database: Database, match: _Match, mode: _DeleteMode) -> bool:
     """Check whether a versioned row already has the desired visibility.
 
     Examples
@@ -77,7 +88,7 @@ async def _unchanged_delete(model, state, database, match, mode):
     return True
 
 
-def _apply_delete_result(model, values, affected, version):
+def _apply_delete_result(model: Any, values: dict[str, object], affected: Any, version: str | None) -> bool:
     """Apply a returned row version if a deletion affected a row.
 
     Examples
@@ -97,7 +108,7 @@ def _apply_delete_result(model, values, affected, version):
     return True
 
 
-async def _check_existing(model, database, condition, target):
+async def _check_existing(model: Any, database: Database, condition: str, target: tuple[object, ...]) -> None:
     """Check that the versioned row still exists.
 
     Examples
@@ -117,7 +128,7 @@ async def _check_existing(model, database, condition, target):
         raise StaleRecordError(model)
 
 
-async def _write_deleted(model, database, values, match, mode):
+async def _write_deleted(model: Any, database: Database, values: Mapping[str, object], match: _Match, mode: _DeleteMode) -> Any:
     """Update only rows whose visibility differs from the requested state.
 
     Examples
@@ -150,7 +161,7 @@ async def _write_deleted(model, database, values, match, mode):
         (*params, *target), fetch=version is not None,
     )
 
-def _schedule_restore(instance, database, state, values):
+def _schedule_restore(instance: Any, database: Database, state: PersistenceState, values: Mapping[str, object]) -> None:
     """Restore prior field values and snapshot if the transaction rolls back.
 
     Examples
@@ -168,7 +179,7 @@ def _schedule_restore(instance, database, state, values):
     """
     previous = {name: getattr(instance, name) for name in values}
 
-    def restore():
+    def restore() -> None:
         """Reinstate the values that preceded the deletion update.
 
         Examples
