@@ -3,24 +3,26 @@ import sqlite3
 import subprocess
 import sys
 import unittest
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 
 class CLITests(unittest.TestCase):
+    def run_cli(self, root, *args, input=None, code=0):
+        pythonpath = str(Path(__file__).resolve().parents[1])
+        process = subprocess.run(
+            [sys.executable, "-m", "narabi", *args], cwd=root, input=input,
+            env={**os.environ, "PYTHONPATH": pythonpath, "IPYTHONDIR": str(root / "ipython")},
+            capture_output=True, text=True, timeout=15,
+        )
+        self.assertEqual(process.returncode, code, process.stdout + process.stderr)
+        return process.stdout + process.stderr
+
     def test_generate_and_roll_back_a_populated_database(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
-            pythonpath = str(Path(__file__).resolve().parents[1])
-
-            def cli(*args, input=None, code=0):
-                process = subprocess.run(
-                    [sys.executable, "-m", "narabi", *args], cwd=root, input=input,
-                    env={**os.environ, "PYTHONPATH": pythonpath, "IPYTHONDIR": str(root / "ipython")},
-                    capture_output=True, text=True, timeout=15,
-                )
-                self.assertEqual(process.returncode, code, process.stdout + process.stderr)
-                return process.stdout + process.stderr
+            cli = partial(self.run_cli, root)
 
             cli("init")
             config = root / "pyproject.toml"
@@ -83,3 +85,33 @@ class CLITests(unittest.TestCase):
                     connection.execute("INSERT INTO entry (title) VALUES ('')")
                 connection.execute("ALTER TABLE entry ADD COLUMN unexpected TEXT")
             self.assertIn("Drift: add_column on entry", cli("status", code=1))
+
+    def test_preview_and_apply_a_destructive_pending_migration(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            cli = partial(self.run_cli, root)
+            cli("init")
+            cli("migration", "create", "initial")
+            cli("migrate")
+            applied = cli("history")
+
+            (root / "migrations" / "000002_drop_entries.py").write_text(
+                "from narabi import migrate\n"
+                "@migrate\n"
+                "async def drop_entries(query):\n"
+                "    query.drop('entries')\n"
+            )
+            preview = cli("migrate", "--dry-run")
+            self.assertIn("Pending: 000002_drop_entries", preview)
+            self.assertIn("drop entries (destructive; requires --allow-destructive)", preview)
+            self.assertEqual(cli("history"), applied)
+
+            self.assertIn(
+                "destructive migration requires allow_destructive=True", cli("migrate", code=1),
+            )
+            self.assertEqual(cli("history"), applied)
+            self.assertIn("Pending: 000002_drop_entries", cli("status"))
+
+            cli("migrate", "--allow-destructive")
+            self.assertIn("000002_drop_entries", cli("history"))
+            self.assertIn("No pending migrations.", cli("migrate", "--dry-run"))
