@@ -23,17 +23,13 @@ jobs:
       - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
       - run: uv sync --locked --no-install-project --extra test --group dev
       - name: Report complexity
-        run: |
-          uv run --no-sync radon cc -s -a -n C narabi
-          uv run --no-sync lizard -Ecognitive -C 10 -i -1 narabi
-      - name: Report unused and duplicate code
-        run: |
-          uv run --no-sync vulture narabi --min-confidence 80 || test "$?" -eq 3
-          uv run --no-sync pylint --persistent=no --disable=all --enable=duplicate-code --recursive=y narabi || test "$?" -eq 8
+        run: uv run --no-sync complexipy narabi --max-complexity-allowed 15 --ignore-complexity
+      - name: Report unused code
+        run: uv run --no-sync unref --exit-zero --output-format github
+      - name: Check import boundaries
+        run: uv run --no-sync tach check
       - name: Report AST security findings
-        run: |
-          uv run --no-sync bandit -qr narabi --exit-zero
-          uv run --no-sync ruff check narabi --select S --exit-zero
+        run: uv run --no-sync ruff check narabi --select S --exit-zero
       - name: Mutate the SQLite WAL version gate
         run: uv run --no-sync mutmut run --max-children 2 'narabi.driver.sqlite.connection.*_sqlite_wal_fixed*'
 
@@ -194,12 +190,13 @@ jobs:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
       - run: uv sync --locked --no-install-project --extra postgres --extra test --group dev --group examples
+      - run: uv run --no-sync ty check narabi --baseline ty-baseline.json
       - run: uv run --no-sync python -m narabi --help
       - name: Replay the library schema from source
         working-directory: examples/domain/library_lending
         run: PYTHONPATH="$GITHUB_WORKSPACE" uv run --project ../../.. --no-sync python -m narabi schema --dialect sqlite
-      - run: uv run --no-sync --with pyright==1.1.408 coverage run --source=narabi -m unittest discover -s tests -v
-      - run: uv run --no-sync coverage report
+      - run: uv run --no-sync coverage run -m unittest discover -s tests -v
+      - run: uv run --no-sync coverage report -m
       - name: Run the PostgreSQL library example
         env:
           DATABASE_URL: postgresql://narabi:narabi@localhost:5432/narabi_demo

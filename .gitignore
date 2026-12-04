@@ -4,6 +4,8 @@ __pycache__/
 dist/
 /site/
 /.coverage
+/.coverage.*
+/.complexipy_cache/
 /mutants/
 
 ROADMAP.md

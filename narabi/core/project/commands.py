@@ -18,7 +18,10 @@ from contextlib import redirect_stdout
 from importlib import import_module
 from pathlib import Path
 
+# tach-ignore(Report missing optional packages from the project CLI.) MissingDriverError
 from ...driver._optional import MissingDriverError
+
+# tach-ignore(Report an unsupported SQLite runtime from the project CLI.) SQLiteWALRuntimeError
 from ...driver.sqlite.connection import SQLiteWALRuntimeError
 from ..database import use_database
 from ..models.privacy import classifications

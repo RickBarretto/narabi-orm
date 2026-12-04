@@ -17,7 +17,7 @@ Use Python 3.12 or newer and `uv`.
 
 ~~~~ sh
 uv sync --locked --no-install-project --extra test --group examples
-uv run --no-sync --with pyright==1.1.408 python -m unittest discover -s tests -v
+uv run --no-sync python -m unittest discover -s tests -v
 ~~~~
 
 Run the narrowest relevant suite while iterating.
@@ -32,32 +32,31 @@ to a disposable PostgreSQL 16 database for live checks.
 Run the development checks
 --------------------------
 
-The `dev` dependency group includes Ruff, Zensical, and the audit tools.
-From the repository root, run the static checks with:
+From the repository root, use the locked `dev` group and both database extras
+so ty can resolve the optional driver imports.
 
 ~~~~ sh
-uv sync --locked --only-group dev
+uv sync --locked --no-install-project --extra test --extra postgres
 uv run --no-sync ruff check
-uv run --no-sync radon cc -s -a -n C narabi
-uv run --no-sync lizard -Ecognitive -C 10 -i -1 narabi
-uv run --no-sync vulture narabi --min-confidence 80
-uv run --no-sync pylint --persistent=no --disable=all --enable=duplicate-code --recursive=y narabi
-uv run --no-sync bandit -qr narabi --exit-zero
+uv run --no-sync ty check narabi --baseline ty-baseline.json
+uv run --no-sync tach check
+uv run --no-sync complexipy narabi --max-complexity-allowed 15 --ignore-complexity
+uv run --no-sync unref --exit-zero --output-format github
 uv run --no-sync ruff check narabi --select S --exit-zero
 ~~~~
 
-Radon and Lizard report cyclomatic and cognitive complexity. Vulture
-reports unused code candidates, Pylint checks for duplicate blocks, and
-Bandit and Ruff flag syntax patterns for security review. CI reports
-these findings for triage. The regular Ruff check still gates the build.
+Ruff checks structure, ty checks types against the recorded baseline, and
+Tach checks the boundary between core and the bundled drivers. CI reports
+cognitive complexity, potentially unused definitions, and Ruff security
+findings for triage. Run `$refactor-plan` in Codex to plan a refactoring.
 
-Measure line coverage through the unittest suite and run Mutmut against
-the SQLite WAL version gate:
+Measure line and branch coverage through the unittest suite, including CLI
+subprocesses, and run Mutmut against the SQLite WAL version gate.
 
 ~~~~ sh
 uv sync --locked --no-install-project --extra test --group dev --group examples
-uv run --no-sync --with pyright==1.1.408 coverage run --source=narabi -m unittest discover -s tests -v
-uv run --no-sync coverage report
+uv run --no-sync coverage run -m unittest discover -s tests -v
+uv run --no-sync coverage report -m
 uv run --no-sync mutmut run --max-children 2 'narabi.driver.sqlite.connection.*_sqlite_wal_fixed*'
 ~~~~
 

@@ -12,29 +12,29 @@ await calls the in-memory executor once.
 Reproduce the checks
 --------------------
 
-With the normal test dependencies and `pyright==1.1.408` installed in the active
-environment, run the following from the repository root.
+With the locked test and development dependencies installed, run the checks
+from the repository root.
 
 ~~~~ sh
-python -m unittest discover -s tests -v
-(cd tests && python -m feasibility.check_typing)
+uv run --no-sync python -m unittest discover -s tests -v
+PYTHONPATH=tests uv run --no-sync python -m feasibility.check_typing
 ~~~~
 
-The typing probe prints the version and diagnostic details. Each run invokes
-`pyright --pythonpath <active-python> --pythonversion 3.12 --outputjson <fixture-file>`.
-It writes fixture files and generated declarations to a temporary directory.
+The probe runs ty with Python 3.12 semantics and reports the version and
+diagnostics. It writes fixture files and generated declarations to a temporary
+directory.
 
 
-Pyright 1.1.408 results
------------------------
+ty 1.1.0 results
+----------------
 
 | Check                                          | Result                                                                                                                                                                                                                            |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Decorator object with a plain typed field      | Pyright reports no constructor parameter for the field.                                                                                                                                                                           |
-| Function decorator using `dataclass_transform` | Pyright accepts the correct constructor argument and rejects the wrong type.                                                                                                                                                      |
-| Bracket-style source fields                    | Pyright rejects bare numeric generic arguments and treats `Unique[str]` as a wrapper type when the model source is checked.                                                                                                       |
-| Imported models without a generated stub       | Pyright reports missing constructor parameters, lookup and save methods, and the class relation. It sees the authored relationship method as a callable.                                                                          |
-| Imported models with a generated stub          | Pyright infers `Book \\\| None` from the awaited lookup, `Relation[Book]` from the class and relationship attributes, and `list[Book]` from awaiting the relationship. The only diagnostics are the two intentional misuse cases. |
+| Decorator object with a plain typed field | ty reports that `object.__init__` has no `name` parameter. |
+| Function decorator using `dataclass_transform` | ty accepts the correct constructor argument and rejects the wrong type. |
+| Bracket-style source fields | ty rejects bare numeric generic arguments and treats `Unique[str]` as a wrapper type. |
+| Imported models without a generated stub | ty reports missing constructor parameters, lookup and save methods, and the class relation. |
+| Imported models with a generated stub | The lookup and relation type assertions pass. ty reports the two intentional misuses. |
 
 The stub's `find` and `save` signatures are proposed interfaces exercised by
 static checks. The prototype executes relation reads against a fake executor.
@@ -47,5 +47,5 @@ Keep bracket-style model declarations and generate model stubs for callers.
 Use resolved field metadata to emit concrete field and constructor types. Extend
 the generator alongside production methods so the declarations match runtime
 behavior. Keep authored-module typing open as a separate design issue. A sibling
-stub helps importing code, while Pyright still checks the original annotations
+stub helps importing code, while ty still checks the original annotations
 when it analyzes the model source directly.
