@@ -1,7 +1,8 @@
 """Coordinate validation, lifecycle hooks, and table writes.
 
-Model writes coordinate database changes with in-memory snapshots.
-Transaction completion determines when commit and rollback hooks run.
+Coordinate the steps of a model write so validation and hooks see a
+consistent record. Row writes update the saved snapshot. Transaction
+completion determines when commit and rollback hooks run.
 """
 
 from contextlib import nullcontext

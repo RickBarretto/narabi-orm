@@ -1,4 +1,9 @@
-"""Manage PostgreSQL connections and optional pools."""
+"""Manage PostgreSQL connections and optional pools.
+
+Acquire direct or pooled PostgreSQL connections through the same driver
+interface. Pooling lets callers reuse connections while each checkout
+retains the transaction ownership rules defined by core.
+"""
 
 from asyncio import Lock
 from contextlib import asynccontextmanager

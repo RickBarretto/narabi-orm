@@ -1,4 +1,10 @@
-"""Project configuration shared by the application and CLI."""
+"""Project configuration shared by the application and CLI.
+
+Resolve standalone configuration and the project table into one project
+model. A named profile can select another database while keeping the same
+model discovery and migration settings. Paths use the project as their
+reference point.
+"""
 
 import os
 import sys

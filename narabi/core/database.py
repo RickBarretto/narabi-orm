@@ -1,7 +1,13 @@
 """Select a database and execute statements through its transactions.
 
-Resolve explicit, transaction-bound, and configured database handles. The
-selected driver owns connection setup and SQL execution.
+A database handle binds a target to a driver. Models can select a handle
+explicitly, inherit one from the owning transaction, or use the configured
+profile. This keeps the same model usable with different database targets.
+
+Notes
+-----
+Pooling changes how connections are acquired. The transaction layer still
+controls which task owns a checked-out connection.
 """
 
 import os

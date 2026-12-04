@@ -1,4 +1,9 @@
-"""Shared validation for data records and persistent tables."""
+"""Shared validation for data records and persistent tables.
+
+Use the same field metadata to prepare and check records whether or not
+they are persisted. Keep conversion and normalization ahead of constraints
+so validation sees the values a caller can actually save.
+"""
 
 from copy import copy
 from dataclasses import dataclass, replace

@@ -1,4 +1,9 @@
-"""Enum declarations and lookup ID translation for live operations."""
+"""Enum declarations and lookup ID translation for live operations.
+
+Store stable lookup IDs so the meaning of existing rows survives explicit
+enum renumbering. Lookup rows also contain names and values, which lets
+Narabi detect when a changed declaration disagrees with stored data.
+"""
 
 from dataclasses import dataclass
 from enum import Enum, IntEnum, StrEnum

@@ -1,4 +1,10 @@
-"""Immutable values and their mapping to table columns."""
+"""Immutable values and their mapping to table columns.
+
+Model a group of fields as one value in Python while mapping its components
+to ordinary columns. A location, for example, can be reconstructed from
+separate coordinates. A nullable group distinguishes a missing value from
+a partially populated row.
+"""
 
 from collections.abc import Mapping
 from dataclasses import dataclass

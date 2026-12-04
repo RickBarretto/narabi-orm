@@ -1,4 +1,9 @@
-"""Inspect PostgreSQL schema shapes supported by Narabi migrations."""
+"""Inspect PostgreSQL schema shapes supported by Narabi migrations.
+
+Read the PostgreSQL catalog in the selected schema and translate supported
+objects into migration definitions. Keep catalog interpretation here so
+the shared diff compares the same schema representation for both drivers.
+"""
 
 from __future__ import annotations
 

@@ -1,4 +1,9 @@
-"""Apply recorded schema edits using SQLite DDL."""
+"""Apply recorded schema edits using SQLite DDL.
+
+Use native SQLite edits when they can express the change. Other edits
+use a table rebuild that copies rows and restores relevant catalog details
+inside the migration transaction.
+"""
 
 from dataclasses import replace
 from uuid import uuid4

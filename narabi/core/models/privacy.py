@@ -1,4 +1,13 @@
-"""Classification metadata and safe display of record fields."""
+"""Classification metadata and safe display of record fields.
+
+Classify fields at declaration time so inventory and safe display use the
+same metadata. Inventory can describe sensitive fields without reading rows.
+
+Warnings
+--------
+Classification does not replace authorization or an explicit response
+schema at an application boundary.
+"""
 
 from ..fields import CLASSIFICATIONS
 

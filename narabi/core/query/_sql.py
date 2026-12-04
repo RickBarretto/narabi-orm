@@ -1,7 +1,8 @@
 """Compile SELECT clauses and filters for immutable relations.
 
-Build SQL and bound parameters for the selected driver. Query compilation
-does not perform database I/O.
+Compile relation metadata into SQL and bindings for the selected driver.
+Keep SQL construction separate from execution so projections, filters, and
+ordering share one interpretation of the relation.
 """
 
 from functools import partial

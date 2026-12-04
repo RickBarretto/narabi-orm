@@ -27,7 +27,13 @@ Modules
 -------
 
 Describe the module's purpose, responsibilities, and important architectural
-details. Include copyright, ownership, and license information when applicable.
+details. Explain what problem the module solves, why its boundary exists,
+and how its main parts work together. Use a short scenario in prose when
+it clarifies the design. Reserve code examples for cases where readers
+need to see an API call or command. Use notes and warnings for decisions,
+failure modes, and constraints that matter to callers or maintainers.
+
+Include copyright, ownership, and license information when applicable.
 
 ~~~~ python
 """Database connection and transaction management.

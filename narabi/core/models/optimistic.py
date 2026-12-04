@@ -1,4 +1,10 @@
-"""Shared version checks for writes through loaded records."""
+"""Shared version checks for writes through loaded records.
+
+Detect lost updates when a table opts into version checks. A loaded
+instance writes against the version it saw. If another writer has advanced
+that version, raise `StaleRecordError` and preserve the pending edits for
+the application to review or retry.
+"""
 
 import attrs
 

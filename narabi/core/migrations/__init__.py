@@ -1,4 +1,10 @@
-"""Python migration declarations and offline schema replay."""
+"""Python migration declarations and offline schema replay.
+
+Models describe the schema expected now. Migration files describe the path
+from earlier schemas and can include operations outside model metadata.
+Replay and comparison produce editable changes, while execution checks the
+live database against the expected starting point.
+"""
 
 from .decorators import migrate, rollback, seed, transform, verify
 from .diff import Change, diff

@@ -1,4 +1,14 @@
-"""Compile and execute set-based relation updates."""
+"""Compile and execute set-based relation updates.
+
+Apply a change to matching rows with one statement. The affected row count
+can tell a caller whether a conditional update succeeded, such as when
+claiming a job that is still pending.
+
+Warnings
+--------
+Set-based updates require an explicit predicate. Use instance writes when
+each record needs validation or lifecycle hooks.
+"""
 
 from ..models.optimistic import version_column
 from ..models.timestamps import encode_datetime

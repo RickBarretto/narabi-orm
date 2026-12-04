@@ -1,4 +1,9 @@
-"""Apply enum lookup data as part of a structural migration."""
+"""Apply enum lookup data as part of a structural migration.
+
+Keep enum meaning stable during migration. Lookup edits preserve IDs when
+values change, validate duplicate values, and keep retired IDs reserved.
+Reordering members must never silently reinterpret existing rows.
+"""
 
 from ..database import identifier
 from .errors import MigrationError

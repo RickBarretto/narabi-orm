@@ -1,4 +1,10 @@
-"""Application-side defaults evaluated for each new model instance."""
+"""Application-side defaults evaluated for each new model instance.
+
+Factories evaluate defaults for each new instance. A timestamp or random
+identifier is therefore generated when the record is constructed, even
+when no database is configured. Database-generated IDs follow a separate
+persistence path.
+"""
 
 from datetime import UTC, datetime
 from functools import partial

@@ -1,4 +1,9 @@
-"""Store reference keys and resolve models when a relationship is used."""
+"""Store reference keys and resolve models when a relationship is used.
+
+Resolve declared links between models, including targets declared later.
+A reference stores a target key and can expose the related record without
+requiring the entire related object to be stored with its owner.
+"""
 
 import sys
 from collections.abc import Generator

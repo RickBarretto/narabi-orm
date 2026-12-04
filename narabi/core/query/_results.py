@@ -1,4 +1,9 @@
-"""Fetch records, projections, and scalar values from relations."""
+"""Fetch records, projections, and scalar values from relations.
+
+A relation can return persistent models, projected data records, or scalar
+values. Keep result shaping here so query construction stays independent
+of the kind of Python object returned to the caller.
+"""
 
 from collections.abc import Callable, Coroutine, Generator
 from typing import Any, Generic, TypeVar

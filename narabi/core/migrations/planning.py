@@ -1,4 +1,9 @@
-"""Record migration edits and validate their shape before execution."""
+"""Record migration edits and validate their shape before execution.
+
+Turn migration callbacks into a plan before applying changes. Structural
+steps describe schema edits, while historical data steps run at their
+recorded positions using the schema available at that point.
+"""
 
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
