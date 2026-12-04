@@ -11,13 +11,16 @@ def migration_steps(modules):
         if not isinstance(module, ModuleType):
             raise TypeError("replay() expects imported migration modules")
         seen: set[FunctionType] = set()
-        for step in tuple(vars(module).values()):
-            if not isinstance(step, FunctionType) or step.__module__ != module.__name__ or step in seen:
-                continue
+        functions = (
+            item for item in tuple(vars(module).values())
+            if isinstance(item, FunctionType) and item.__module__ == module.__name__ and item not in seen
+        )
+        for step in functions:
             kind = getattr(step, "_record_migration_kind", None)
-            if kind is not None:
-                seen.add(step)
-                yield module, step, kind
+            if kind is None:
+                continue
+            seen.add(step)
+            yield module, step, kind
 
 
 async def replay_steps(query, steps, *, phase="migrate", validate=True):
