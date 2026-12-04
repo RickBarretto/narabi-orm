@@ -90,22 +90,29 @@ def scan_markdown(path, text):
     pending = None
     for line_number, raw_line in lines:
         depth, line = quote_depth(raw_line)
-        fence = FENCE.match(line)
-        valid_fence = fence and ("`" not in fence[3] or fence[2].startswith("~"))
-        if pending and not (valid_fence and depth == pending[0]):
-            raise ValueError(f"{path}:{line_number - 1}: directive must precede a code fence")
-        if valid_fence:
+        fence = opening_fence(line, depth, pending, path, line_number)
+        if fence:
             _, _, info = fence.groups()
             language = info.strip().split()[0] if info.strip() else ""
             kind, argument = pending[1:] if pending else ("", "")
             body = read_fence(lines, path, line_number, depth, fence)
             yield CodeBlock(path, line_number, language, body, kind, argument)
             pending = None
-        elif line.lstrip().startswith("<!-- narabi-example:"):
+            continue
+        if line.lstrip().startswith("<!-- narabi-example:"):
             kind, argument = parse_directive(line.strip(), f"{path}:{line_number}")
             pending = depth, kind, argument
     if pending:
         raise ValueError(f"{path}:{line_number}: directive must precede a code fence")
+
+
+def opening_fence(line, depth, pending, path, line_number):
+    fence = FENCE.match(line)
+    if fence and "`" in fence[3] and not fence[2].startswith("~"):
+        fence = None
+    if pending and not (fence and depth == pending[0]):
+        raise ValueError(f"{path}:{line_number - 1}: directive must precede a code fence")
+    return fence
 
 
 def markdown_blocks(root=ROOT):
@@ -117,7 +124,16 @@ def unclassified_fences(root=ROOT):
     return Counter(block.fingerprint for block in markdown_blocks(root) if not block.kind)
 
 
-def scenarios(blocks):
+def add_output(block, runs, outputs):
+    key = (block.path, block.argument)
+    if key not in runs:
+        raise ValueError(f"{block.location}: output must follow its runnable blocks")
+    if key in outputs:
+        raise ValueError(f"{block.location}: scenario has more than one output block")
+    outputs[key] = block
+
+
+def index_scenarios(blocks):
     runs = {}
     outputs = {}
     for block in blocks:
@@ -125,14 +141,14 @@ def scenarios(blocks):
             if block.language not in COMMANDS:
                 raise ValueError(f"{block.location}: runnable blocks must use python, sh, or sql")
             runs.setdefault((block.path, block.argument), []).append(block)
-        elif block.kind == "output":
-            key = (block.path, block.argument)
-            if key not in runs:
-                raise ValueError(f"{block.location}: output must follow its runnable blocks")
-            if key in outputs:
-                raise ValueError(f"{block.location}: scenario has more than one output block")
-            outputs[key] = block
+            continue
+        if block.kind == "output":
+            add_output(block, runs, outputs)
+    return runs, outputs
 
+
+def scenarios(blocks):
+    runs, outputs = index_scenarios(blocks)
     for key, steps in runs.items():
         if key not in outputs:
             raise ValueError(f"{steps[0].location}: scenario needs an output block")
