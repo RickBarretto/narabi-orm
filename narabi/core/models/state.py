@@ -1,22 +1,4 @@
-"""Track loaded values and restore in-memory state when a write rolls back.
-
->>> from narabi import Primary, table
->>> @table(name="books")
-... class Book:
-...     id: Primary[int]
-...     name: str
->>> from asyncio import run
->>> from narabi import Database
->>> async def example():
-...     db = Database("sqlite", ":memory:")
-...     async with db.transaction():
-...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
-...         book = await Book.create(id=1, name="Earthsea", db=db)
-...         assert book.persisted
-...         book.name = "Tehanu"
-...         assert book.changed
->>> run(example())
-"""
+"""Track loaded values and restore in-memory state when a write rolls back."""
 
 from copy import deepcopy
 

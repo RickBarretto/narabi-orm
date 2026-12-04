@@ -1,14 +1,7 @@
 """Compile SELECT clauses and filters for immutable relations.
 
->>> from narabi import Database, Primary, table
->>> @table
-... class Entry:
-...     id: Primary[int]
-...     label: str
->>> db = Database("sqlite", ":memory:")
-
->>> Entry.where(db=db, label="Ada").to_sql()
-'SELECT "id", "label" FROM "entry" WHERE "label" = ? ORDER BY "id" ASC'
+Build SQL and bound parameters for the selected driver. Query compilation
+does not perform database I/O.
 """
 
 from functools import partial

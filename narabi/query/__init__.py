@@ -1,9 +1,6 @@
 """Compatibility imports for `narabi.query`.
 
 Implementation lives in `narabi.core.query`.
-
->>> from narabi.core.query import Relation as original
->>> assert Relation is original
 """
 
 from narabi.core.query import Relation as Relation

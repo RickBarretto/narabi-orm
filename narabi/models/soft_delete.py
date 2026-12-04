@@ -1,9 +1,6 @@
 """Compatibility imports for `narabi.models.soft_delete`.
 
 Implementation lives in `narabi.core.models.soft_delete`.
-
->>> from narabi.core.models.soft_delete import DELETED_AT as original
->>> assert DELETED_AT is original
 """
 
 from narabi.core.models.soft_delete import DELETED_AT as DELETED_AT

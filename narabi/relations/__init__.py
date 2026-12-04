@@ -1,9 +1,6 @@
 """Compatibility imports for `narabi.relations`.
 
 Implementation lives in `narabi.core.relations`.
-
->>> from narabi.core.relations import Ref as original
->>> assert Ref is original
 """
 
 from narabi.core.relations import Ref as Ref

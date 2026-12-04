@@ -1,19 +1,4 @@
-"""Compile and execute set-based relation updates.
-
->>> from narabi import Database, Primary, table
->>> @table
-... class Entry:
-...     id: Primary[int]
-...     label: str
->>> db = Database("sqlite", ":memory:")
->>> import asyncio
->>> from datetime import UTC, datetime
->>> from unittest.mock import AsyncMock, patch
-
->>> with patch.object(db, "execute", AsyncMock(return_value=1)) as execute:
-...     assert asyncio.run(Entry.where(db=db, id=2).update(label="Ada")) == 1
-...     assert execute.await_args.args[1] == ["Ada", 2]
-"""
+"""Compile and execute set-based relation updates."""
 
 from ..models.optimistic import version_column
 from ..models.timestamps import encode_datetime

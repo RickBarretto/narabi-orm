@@ -1,12 +1,7 @@
 """Manage task-owned transactions, savepoints, and driver cancellation.
 
->>> from narabi import Database
->>> db = Database("sqlite", ":memory:")
->>> from asyncio import run
->>> async def example():
-...     async with run_transaction(db):
-...         assert db._active.get().owner is current_task()
->>> run(example())
+Transaction state belongs to the owning asyncio task. Savepoints record
+rollback work locally and transfer it to the parent on release.
 """
 
 from asyncio import CancelledError, Task, current_task, ensure_future, shield

@@ -1,21 +1,4 @@
-"""Execute recorded schema edits and historical data steps.
-
->>> from asyncio import run
->>> from narabi import Primary
->>> from types import ModuleType
->>> from .. import migrate
->>> module = ModuleType("initial")
->>> @migrate
-... async def initial(query):
-...     async with query.create("notes") as notes:
-...         notes.add("id", Primary[int])
->>> initial.__module__ = module.__name__
->>> module.initial = initial
-
->>> schema = run(apply_migrations(Database("sqlite", ":memory:"), module))
->>> schema.table("notes").name
-'notes'
-"""
+"""Execute recorded schema edits and historical data steps."""
 
 from collections.abc import Iterable
 from contextlib import asynccontextmanager

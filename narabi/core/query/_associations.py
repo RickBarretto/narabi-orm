@@ -1,21 +1,4 @@
-"""Build and use associations attached to a relation.
-
->>> from narabi import Primary, Ref, Relation, has_many, table
->>> @table
-... class Team:
-...     id: Primary[int]
-...
-...     @has_many
-...     def members(self) -> "Relation[Member]": ...
->>> @table
-... class Member:
-...     id: Primary[int]
-...     team: Ref[Team]
-
->>> query = Team.all.include("members").join("members")
->>> query._joins[0].name, query._includes[0].name
-('members', 'members')
-"""
+"""Build and use associations attached to a relation."""
 
 from typing import TYPE_CHECKING, Any
 

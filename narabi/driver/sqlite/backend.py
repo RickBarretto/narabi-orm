@@ -1,8 +1,4 @@
-"""SQLite connections, SQL dialect, and schema operations.
-
->>> driver.placeholder
-'?'
-"""
+"""SQLite connections, SQL dialect, and schema operations."""
 
 from contextlib import asynccontextmanager
 from functools import partial

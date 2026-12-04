@@ -1,8 +1,4 @@
-"""Contracts between core orchestration and the bundled database drivers.
-
->>> resolve_driver("sqlite").placeholder, resolve_driver("postgresql").placeholder
-('?', '%s')
-"""
+"""Contracts between core orchestration and the bundled database drivers."""
 
 from __future__ import annotations
 

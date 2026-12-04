@@ -1,20 +1,7 @@
 """Coordinate validation, lifecycle hooks, and table writes.
 
->>> from narabi import Primary, table
->>> @table(name="books")
-... class Book:
-...     id: Primary[int]
-...     name: str
->>> from asyncio import run
->>> from narabi import Database
->>> async def example():
-...     db = Database("sqlite", ":memory:")
-...     async with db.transaction():
-...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
-...         book = Book(id=1, name="Earthsea")
-...         await book.save(db=db)
-...         assert book.persisted and not book.changed
->>> run(example())
+Model writes coordinate database changes with in-memory snapshots.
+Transaction completion determines when commit and rollback hooks run.
 """
 
 from contextlib import nullcontext

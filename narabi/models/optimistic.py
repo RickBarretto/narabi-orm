@@ -1,9 +1,6 @@
 """Compatibility imports for `narabi.models.optimistic`.
 
 Implementation lives in `narabi.core.models.optimistic`.
-
->>> from narabi.core.models.optimistic import VERSION as original
->>> assert VERSION is original
 """
 
 from narabi.core.models.optimistic import VERSION as VERSION

@@ -1,8 +1,4 @@
-"""Public project configuration imports.
-
->>> from narabi.core.project.config import Project as original
->>> assert Project is original
-"""
+"""Public project configuration imports."""
 
 from .core.project.config import Project
 

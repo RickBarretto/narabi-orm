@@ -1,9 +1,6 @@
 """Compatibility imports for `narabi.models.validation`.
 
 Implementation lives in `narabi.core.models.validation`.
-
->>> from narabi.core.models.validation import FieldError as original
->>> assert FieldError is original
 """
 
 from narabi.core.models.validation import FieldError as FieldError

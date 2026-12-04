@@ -1,6 +1,7 @@
 """Register the Narabi command tree and report CLI failures.
 
->>> assert app["migration"]["create"].help == "Generate the next migration file from the model diff."
+Cyclopts dispatches commands to project, schema, and migration handlers.
+Expected failures are reported on standard error with a nonzero exit status.
 """
 
 import sys

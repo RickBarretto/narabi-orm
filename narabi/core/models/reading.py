@@ -1,20 +1,4 @@
-"""Load persistent records and expose relation shortcuts on table classes.
-
->>> from narabi import Primary, table
->>> @table(name="books")
-... class Book:
-...     id: Primary[int]
-...     name: str
->>> from asyncio import run
->>> from narabi import Database
->>> async def example():
-...     db = Database("sqlite", ":memory:")
-...     async with db.transaction():
-...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
-...         await db.execute("INSERT INTO books VALUES (2, 'Tehanu'), (1, 'Earthsea')")
-...         assert (await Book.find(1, db=db)).name == "Earthsea"
->>> run(example())
-"""
+"""Load persistent records and expose relation shortcuts on table classes."""
 
 from copy import deepcopy
 

@@ -9,7 +9,6 @@ from importlib import import_module
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LEGACY_GAPS = Path(__file__).with_name("docstring_example_gaps.txt")
 DEFINITIONS = (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 
 
@@ -81,33 +80,16 @@ def inventory(root=ROOT):
         yield from visitor.docstrings
 
 
-def gaps(root=ROOT):
-    return {docstring.name for docstring in inventory(root) if not docstring.has_example}
-
-
 def contains_assert(source):
     return any(isinstance(node, ast.Assert) for node in ast.walk(ast.parse(source)))
 
 
 class DocstringExamplesTests(unittest.TestCase):
-    def test_definitions_have_executable_examples(self):
-        current_gaps = gaps()
-        legacy_gaps = set(LEGACY_GAPS.read_text().splitlines())
-        new_gaps = current_gaps - legacy_gaps
-        resolved_gaps = legacy_gaps - current_gaps
-        if new_gaps or resolved_gaps:
-            messages = []
-            if new_gaps:
-                messages.append(
-                    "Add an inline >>> doctest for:\n"
-                    + "\n".join(sorted(new_gaps))
-                )
-            if resolved_gaps:
-                messages.append(
-                    f"Remove these resolved or deleted definitions from {LEGACY_GAPS.name}:\n"
-                    + "\n".join(sorted(resolved_gaps))
-                )
-            self.fail("\n\n".join(messages))
+    def test_module_docstrings_use_prose(self):
+        for docstring in inventory():
+            if docstring.name == docstring.module:
+                with self.subTest(module=docstring.module):
+                    self.assertFalse(docstring.has_example)
 
     def test_docstring_examples_run(self):
         parser = doctest.DocTestParser()

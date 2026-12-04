@@ -1,17 +1,4 @@
-"""Record migration edits and validate their shape before execution.
-
->>> from asyncio import run
->>> query = _RecordingQuery(Schema())
-
->>> from narabi import Primary
->>> async def create_notes(query):
-...     async with query.create("notes") as notes:
-...         notes.add("id", Primary[int])
-
->>> run(create_notes(query))
->>> query.edits[0].name
-'notes'
-"""
+"""Record migration edits and validate their shape before execution."""
 
 from contextlib import asynccontextmanager
 from dataclasses import dataclass

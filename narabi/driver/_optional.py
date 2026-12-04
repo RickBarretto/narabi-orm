@@ -1,8 +1,4 @@
-"""Load optional database packages only when a connection needs them.
-
->>> load_driver("math", "sqlite").sqrt(4)
-2.0
-"""
+"""Load optional database packages only when a connection needs them."""
 
 from importlib import import_module
 

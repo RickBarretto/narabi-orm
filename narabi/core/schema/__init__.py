@@ -1,8 +1,4 @@
-"""Schemas declared in TOML.
-
->>> schema_statements({"tables": []}, "sqlite")
-()
-"""
+"""Schemas declared in TOML."""
 
 from .definitions import generate_sql, schema_statements
 

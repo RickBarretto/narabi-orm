@@ -1,9 +1,4 @@
-"""Project configuration.
-
->>> from pathlib import Path
->>> Project(Path("."), {}).backend
-'sqlite'
-"""
+"""Project configuration."""
 
 from .config import Project
 
