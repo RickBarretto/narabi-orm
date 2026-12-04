@@ -7,6 +7,8 @@ True
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from attrs import define, field
+
 from ...core._sql import execute_statement
 from .._optional import load_driver
 
@@ -84,6 +86,7 @@ async def _sqlite_connection(target, *, migration=False, write=False, settings=N
         yield connection
 
 
+@define(eq=False, repr=False, slots=False)
 class SQLiteConnection:
     """Hold the target and options for a SQLite database handle.
 
@@ -94,14 +97,29 @@ class SQLiteConnection:
     allows_write_lock = True
     execute = staticmethod(execute_statement)
 
-    def __init__(self, target, settings):
-        """Store the target and settings for future checkouts.
+    target: str | Path
+    settings: dict = field()
 
-        >>> SQLiteConnection(":memory:", {}).target
-        ':memory:'
+    @settings.validator
+    def _validate_settings(self, attribute, settings):
+        """Check connection settings before SQLite is loaded.
+
+        >>> SQLiteConnection(":memory:", {"journal_mode": "wal"})
+        Traceback (most recent call last):
+        ...
+        ValueError: WAL requires a file-backed SQLite database
         """
-        self.target = target
-        self.settings = settings
+        match settings:
+            case {"journal_mode": mode} if mode not in (None, "wal"):
+                raise ValueError("journal_mode must be wal")
+            case {"journal_mode": "wal"} if str(self.target) == ":memory:":
+                raise ValueError("WAL requires a file-backed SQLite database")
+            case {"synchronous": mode} if mode not in (None, "normal", "full"):
+                raise ValueError("synchronous must be normal or full")
+            case {"busy_timeout_ms": timeout} if timeout is not None and (
+                type(timeout) is not int or not 0 <= timeout <= 2_147_483_647
+            ):
+                raise ValueError("busy_timeout_ms must be an integer from 0 through 2147483647")
 
     @property
     def missing_file(self):

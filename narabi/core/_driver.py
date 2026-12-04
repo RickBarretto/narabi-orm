@@ -101,12 +101,14 @@ def resolve_driver(name: str, *, kind: str = "backend") -> Driver:
     >>> resolve_driver("postgresql").label
     'PostgreSQL'
     """
-    if name == "sqlite":
-        from ..driver.sqlite import driver
+    match name:
+        case "sqlite":
+            from ..driver.sqlite import driver
 
-        return driver
-    if name == "postgresql":
-        from ..driver.postgresql import driver as postgres_driver
+            return driver
+        case "postgresql":
+            from ..driver.postgresql import driver as postgres_driver
 
-        return postgres_driver
-    raise ValueError(f"Unsupported {kind}: {name}")
+            return postgres_driver
+        case _:
+            raise ValueError(f"Unsupported {kind}: {name}")
