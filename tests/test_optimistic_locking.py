@@ -95,6 +95,11 @@ class OptimisticLockingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(events[-1], ("rollback", 3))
         self.assertEqual((await Article.require(saved_id, db=db)).title, "Reapplied")
 
+        await self.exercise_deletion(Article, db, winner, loser)
+        await self.exercise_bulk_updates(Article, db)
+
+    async def exercise_deletion(self, Article, db, winner, loser):
+        saved_id = loser.id
         await loser.refresh()
         self.assertTrue(await loser.delete())
         self.assertEqual(loser.version, 4)
@@ -117,6 +122,7 @@ class OptimisticLockingTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(StaleRecordError):
             await deleted.save()
 
+    async def exercise_bulk_updates(self, Article, db):
         await Article.bulk_insert([{"id": 10, "title": "Batch"}], db=db)
         batch = await Article.require(10, db=db)
         self.assertEqual(batch.version, 1)

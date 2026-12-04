@@ -99,48 +99,53 @@ class PersistentEnumTests(unittest.IsolatedAsyncioTestCase):
             await Article.where(db=db, status=Status.PUBLISHED).update(status=Status.DRAFT)
             self.assertEqual(await Article.where(db=db, status=Status.DRAFT).count(), 2)
 
-            change = root / "0002_swap.py"
-            declaration = """from narabi import migrate
+            await self.exercise_enum_migrations(db, first, article)
+
+    async def exercise_enum_migrations(self, db, first, article):
+        change = first.with_name("0002_swap.py")
+        declaration = """from narabi import migrate
 
 @migrate
 async def swap(query):
     async with query.table("statuses") as table:
         table.enum_values({0: ("DRAFT", %d), 1: ("PUBLISHED", %d)})
 """
-            change.write_text(declaration % (2, 2))
-            with self.assertRaisesRegex((ValueError, RuntimeError), "duplicate"):
-                await apply_pending(db, first, change)
-            self.assertEqual(await db.execute("SELECT value FROM statuses ORDER BY id", fetch=True), [(1,), (2,)])
-            change.write_text(declaration % (2, 1))
+        change.write_text(declaration % (2, 2))
+        with self.assertRaisesRegex((ValueError, RuntimeError), "duplicate"):
             await apply_pending(db, first, change)
-            self.assertEqual(await db.execute("SELECT value FROM statuses ORDER BY id", fetch=True), [(2,), (1,)])
-            self.assertEqual(await db.execute("SELECT status_id FROM articles ORDER BY id", fetch=True), [(0,), (0,)])
-            with self.assertRaisesRegex(EnumMappingError, "Status.DRAFT"):
-                await Article.require(article.id, db=db)
-            await rollback_migrations(db, first, change)
-            self.assertIs((await Article.require(article.id, db=db)).status, Status.DRAFT)
+        self.assertEqual(await db.execute("SELECT value FROM statuses ORDER BY id", fetch=True), [(1,), (2,)])
+        change.write_text(declaration % (2, 1))
+        await apply_pending(db, first, change)
+        self.assertEqual(await db.execute("SELECT value FROM statuses ORDER BY id", fetch=True), [(2,), (1,)])
+        self.assertEqual(await db.execute("SELECT status_id FROM articles ORDER BY id", fetch=True), [(0,), (0,)])
+        with self.assertRaisesRegex(EnumMappingError, "Status.DRAFT"):
+            await Article.require(article.id, db=db)
+        await rollback_migrations(db, first, change)
+        self.assertIs((await Article.require(article.id, db=db)).status, Status.DRAFT)
+        await self.check_retargeted_enum(db, article)
 
-            @table(name="other_statuses")
-            class OtherStatus(IntEnum):
-                DRAFT = 1
-                PUBLISHED = 2
+        change.write_text(declaration.replace(
+            '{0: ("DRAFT", %d), 1: ("PUBLISHED", %d)}', '{0: ("DRAFT", 1)}',
+        ))
+        await apply_pending(db, first, change)
+        restore = first.with_name("0003_reuse.py")
+        restore.write_text(declaration % (1, 2))
+        with self.assertRaisesRegex((ValueError, RuntimeError), "cannot be reused"):
+            await apply_pending(db, first, change, restore)
+        await rollback_migrations(db, first, change)
+        self.assertEqual(await db.execute("SELECT id, value FROM statuses ORDER BY id", fetch=True),
+                         [(0, 1), (1, 2)])
 
-            @table(name="articles")
-            class SwitchedArticle:
-                id: Primary[int]
-                status: OtherStatus
+    async def check_retargeted_enum(self, db, article):
+        @table(name="other_statuses")
+        class OtherStatus(IntEnum):
+            DRAFT = 1
+            PUBLISHED = 2
 
-            with self.assertRaisesRegex(EnumMappingError, "foreign key to other_statuses"):
-                await SwitchedArticle.require(article.id, db=db)
+        @table(name="articles")
+        class SwitchedArticle:
+            id: Primary[int]
+            status: OtherStatus
 
-            change.write_text(declaration.replace(
-                '{0: ("DRAFT", %d), 1: ("PUBLISHED", %d)}', '{0: ("DRAFT", 1)}',
-            ))
-            await apply_pending(db, first, change)
-            restore = root / "0003_reuse.py"
-            restore.write_text(declaration % (1, 2))
-            with self.assertRaisesRegex((ValueError, RuntimeError), "cannot be reused"):
-                await apply_pending(db, first, change, restore)
-            await rollback_migrations(db, first, change)
-            self.assertEqual(await db.execute("SELECT id, value FROM statuses ORDER BY id", fetch=True),
-                             [(0, 1), (1, 2)])
+        with self.assertRaisesRegex(EnumMappingError, "foreign key to other_statuses"):
+            await SwitchedArticle.require(article.id, db=db)

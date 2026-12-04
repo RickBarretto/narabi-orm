@@ -259,6 +259,9 @@ class IntegrationTests(unittest.IsolatedAsyncioTestCase):
         await self.exercise_through_associations(database)
         self.assertTrue(await post.delete())
 
+        await self.exercise_user_rollback(database, user)
+
+    async def exercise_user_rollback(self, database, user):
         rolled_back = User(email="rollback@example.com")
         with self.assertRaisesRegex(RuntimeError, "rollback"):
             async with database.transaction():

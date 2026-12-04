@@ -22,6 +22,13 @@ def _trim_title(title):
     return title.strip()
 
 
+def _record_event(events, event, attribute):
+    def capture(entry):
+        events.append((event, getattr(entry, attribute)))
+
+    return capture
+
+
 def _entry_with_lifecycle(database, events):
     @table(name="entries")
     class Entry:
@@ -30,34 +37,22 @@ def _entry_with_lifecycle(database, events):
 
         trim = normalize("title")(_trim_title)
 
-        @before.save
-        def before_save(self):
-            events.append(("before.save", self.title))
+        before_save = before.save(_record_event(events, "before.save", "title"))
 
         @before.create
         async def before_create(self):
             events.append(("before.create", self.title))
             self.title += "!"
 
-        @after.create
-        def after_create(self):
-            events.append(("after.create", self.persisted))
+        after_create = after.create(_record_event(events, "after.create", "persisted"))
 
-        @before.update
-        def before_update(self):
-            events.append(("before.update", self.title))
+        before_update = before.update(_record_event(events, "before.update", "title"))
 
-        @after.update
-        def after_update(self):
-            events.append(("after.update", self.changed))
+        after_update = after.update(_record_event(events, "after.update", "changed"))
 
-        @before.delete
-        def before_delete(self):
-            events.append(("before.delete", self.persisted))
+        before_delete = before.delete(_record_event(events, "before.delete", "persisted"))
 
-        @after.delete
-        def after_delete(self):
-            events.append(("after.delete", self.persisted))
+        after_delete = after.delete(_record_event(events, "after.delete", "persisted"))
 
         @after.save
         async def after_save(self):
