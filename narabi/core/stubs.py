@@ -2,15 +2,21 @@
 
 import ast
 import inspect
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from copy import deepcopy
-from typing import get_args, get_origin
+from types import ModuleType
+from typing import Any, cast, get_args, get_origin
 
 import attrs
 
+from .fields import Field
 from .query.relation import Relation
 from .query.scopes import Scope
 from .relations.relationships import HasMany
+
+type _Render = Callable[[object], str]
+type _Method = ast.FunctionDef | ast.AsyncFunctionDef
+type _ScopeDeclarations = Sequence[tuple[ast.FunctionDef, Scope]]
 
 _API = """
 from decimal import Decimal as _RecordDecimal
@@ -85,19 +91,19 @@ async def destroy(self, *, db: _RecordDatabase | None = None) -> bool: ...
 
 
 class _Declarations(ast.NodeTransformer):
-    def visit_FunctionDef(self, node):
+    def visit_FunctionDef[T: _Method](self, node: T) -> T:
         node.body = [ast.Expr(value=ast.Constant(value=Ellipsis))]
         return node
 
     visit_AsyncFunctionDef = visit_FunctionDef
 
 
-def _annotation(field, render: Callable[[object], str], *, nullable=False) -> str:
+def _annotation(field: Field, render: _Render, *, nullable: bool = False) -> str:
     annotation = render(field.type)
     return f"{annotation} | None" if field.nullable or nullable else annotation
 
 
-def _scope_method(member, relation, *, receiver, decorator):
+def _scope_method[T: _Method](member: T, relation: str, *, receiver: str, decorator: str | None) -> T:
     result = deepcopy(member)
     first = (result.args.posonlyargs or result.args.args)[0]
     first.arg, first.annotation = receiver, None
@@ -111,7 +117,9 @@ def _scope_method(member, relation, *, receiver, decorator):
     return result
 
 
-def _field_declarations(cls, fields, render):
+def _field_declarations(
+    cls: type[Any], fields: Iterable[str], render: _Render,
+) -> tuple[list[str], dict[str, str]]:
     """Render model fields and the annotations reused in its constructor.
 
     Examples
@@ -150,7 +158,9 @@ def _field_declarations(cls, fields, render):
     return declarations, annotations
 
 
-def _constructor(cls, fields, annotations):
+def _constructor(
+    cls: type, fields: Mapping[str, attrs.Attribute], annotations: Mapping[str, str],
+) -> str:
     """Render constructor aliases, annotations and defaults in signature order.
 
     Examples
@@ -178,7 +188,7 @@ def _constructor(cls, fields, annotations):
     return f"def __init__({', '.join(parameters)}) -> None: ..."
 
 
-def _relationship_declaration(member, actual, cls, render):
+def _relationship_declaration(member: _Method, actual: object, cls: type, render: _Render) -> _Method:
     """Emit the declaration for a relationship property or async method.
 
     Examples
@@ -205,7 +215,7 @@ def _relationship_declaration(member, actual, cls, render):
     return member
 
 
-def _has_many_relation(member, actual, cls, render):
+def _has_many_relation(member: _Method, actual: object, cls: type, render: _Render) -> ast.FunctionDef | None:
     r"""Render a relation property when a member is a HasMany descriptor.
 
     Examples
@@ -224,10 +234,10 @@ def _has_many_relation(member, actual, cls, render):
         isinstance(value, Scope) for value in vars(target).values()
     )
     relation = f"_RecordRelationFor{target.__name__}" if scoped else f"_RecordRelation[{render(target)}]"
-    return ast.parse(f"@property\ndef {member.name}(self) -> {relation}: ...").body[0]
+    return cast(ast.FunctionDef, ast.parse(f"@property\ndef {member.name}(self) -> {relation}: ...").body[0])
 
 
-def _preserved_members(node, cls, render, replaced):
+def _preserved_members(node: ast.ClassDef, cls: type, render: _Render, replaced: set[str]) -> Iterator[ast.stmt]:
     r"""Keep declarations that the generated model API does not replace.
 
     Examples
@@ -249,7 +259,10 @@ def _preserved_members(node, cls, render, replaced):
         yield member
 
 
-def _model_body(node, cls, render, scope_declarations, relation_name):
+def _model_body(
+    node: ast.ClassDef, cls: type[Any], render: _Render,
+    scope_declarations: _ScopeDeclarations, relation_name: str | None,
+) -> list[ast.stmt]:
     metadata = cls._record_metadata
     fields = {field.name: field for field in attrs.fields(cls) if field.init}
     declarations, annotations = _field_declarations(cls, fields, render)
@@ -259,14 +272,17 @@ def _model_body(node, cls, render, scope_declarations, relation_name):
     if "_record_key" in vars(cls):
         generated.extend(_table_declarations(cls, metadata, render, scope_declarations, relation_name))
     replaced = {
-        member.name if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef) else member.target.id
+        member.name if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef) else cast(ast.Name, cast(ast.AnnAssign, member).target).id
         for member in generated
     }
     generated.extend(_preserved_members(node, cls, render, replaced))
     return generated
 
 
-def _table_declarations(cls, metadata, render, scope_declarations, relation_name):
+def _table_declarations(
+    cls: type[Any], metadata: Mapping[str, Field], render: _Render,
+    scope_declarations: _ScopeDeclarations, relation_name: str | None,
+) -> list[ast.stmt]:
     r"""Render persistence methods for a table.
 
     Examples
@@ -292,17 +308,17 @@ def _table_declarations(cls, metadata, render, scope_declarations, relation_name
         if scope.is_property:
             generated.extend(ast.parse(f"{member.name}: _RecordClassVar[{relation_name}]").body)
         else:
-            generated.append(_scope_method(member, relation_name, receiver="cls", decorator="classmethod"))
+            generated.append(_scope_method(member, cast(str, relation_name), receiver="cls", decorator="classmethod"))
     return generated
 
 
-def generate_stub(module) -> str:
+def generate_stub(module: ModuleType) -> str:
     """Return a sibling .pyi declaration for a trusted, importable source module."""
     tree = ast.parse(inspect.getsource(module))
     imports = {}
 
     class QualifiedTypes(ast.NodeTransformer):
-        def visit_Attribute(self, node):
+        def visit_Attribute(self, node: ast.Attribute) -> ast.AST:
             owner = ast.unparse(node.value)
             if owner == module.__name__:
                 return ast.Name(id=node.attr)
@@ -310,7 +326,7 @@ def generate_stub(module) -> str:
                 return ast.Attribute(value=ast.Name(id=imports[owner]), attr=node.attr)
             return self.generic_visit(node)
 
-    def render(annotation):
+    def render(annotation: object) -> str:
         return _render_annotation(annotation, module, imports, QualifiedTypes)
 
     _render_models(tree, module, render)
@@ -322,7 +338,9 @@ def generate_stub(module) -> str:
     return "# Generated by python -m narabi stubs.\n" + ast.unparse(_Declarations().visit(tree)) + "\n"
 
 
-def _render_annotation(annotation, module, imports, transformer):
+def _render_annotation(
+    annotation: object, module: ModuleType, imports: dict[str, str], transformer: type[ast.NodeTransformer],
+) -> str:
     r"""Render an annotation while recording its import dependencies.
 
     Examples
@@ -341,7 +359,7 @@ def _render_annotation(annotation, module, imports, transformer):
     return ast.unparse(transformer().visit(expression))
 
 
-def _collect_annotation_imports(item, module_name, imports):
+def _collect_annotation_imports(item: object, module_name: str, imports: dict[str, str]) -> None:
     """Record external modules referenced by a type and its arguments.
 
     Examples
@@ -360,7 +378,7 @@ def _collect_annotation_imports(item, module_name, imports):
         _collect_annotation_imports(argument, module_name, imports)
 
 
-def _render_models(tree, module, render):
+def _render_models(tree: ast.Module, module: ModuleType, render: _Render) -> None:
     r"""Replace record bodies and append relation subclasses for their scopes.
 
     Examples
@@ -387,7 +405,9 @@ def _render_models(tree, module, render):
     tree.body.extend(scoped_relations)
 
 
-def _render_model(node, module, render, scoped_relations):
+def _render_model(
+    node: ast.stmt, module: ModuleType, render: _Render, scoped_relations: list[ast.ClassDef],
+) -> bool:
     r"""Rewrite a declared Narabi model, if present.
 
     Examples
@@ -405,7 +425,7 @@ def _render_model(node, module, render, scoped_relations):
     scope_declarations = _scope_declarations(node, cls)
     relation_name = f"_RecordRelationFor{node.name}" if scope_declarations else None
     if relation_name:
-        relation = ast.parse(f"class {relation_name}(_RecordRelation[{node.name}]): ...").body[0]
+        relation = cast(ast.ClassDef, ast.parse(f"class {relation_name}(_RecordRelation[{node.name}]): ...").body[0])
         relation.body = [
             _scope_method(member, relation_name, receiver="self", decorator="property" if scope.is_property else None)
             for member, scope in scope_declarations
@@ -416,7 +436,7 @@ def _render_model(node, module, render, scoped_relations):
     return True
 
 
-def _scope_declarations(node, cls):
+def _scope_declarations(node: ast.ClassDef, cls: type) -> list[tuple[ast.FunctionDef, Scope]]:
     r"""Read scopes declared by a persistent model.
 
     Examples
@@ -438,7 +458,7 @@ def _scope_declarations(node, cls):
     ]
 
 
-def _insert_prelude(tree, imports):
+def _insert_prelude(tree: ast.Module, imports: Mapping[str, str]) -> None:
     r"""Insert Narabi's stub declarations after the docstring and future imports.
 
     Examples
