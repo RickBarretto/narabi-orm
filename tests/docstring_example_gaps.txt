@@ -233,15 +233,11 @@ narabi.core.models.privacy:redact_fields
 narabi.core.models.privacy:redact_fields.<locals>.transform
 narabi.core.models.serialization
 narabi.core.models.serialization:configure_serialization
-narabi.core.models.serialization:configure_serialization.<locals>.from_record
-narabi.core.models.serialization:configure_serialization.<locals>.matches
-narabi.core.models.serialization:configure_serialization.<locals>.unstructure
 narabi.core.models.serialization:from_values
 narabi.core.models.soft_delete
 narabi.core.models.soft_delete:WithDeleted
 narabi.core.models.soft_delete:WithDeleted.__get__
 narabi.core.models.soft_delete:set_deleted
-narabi.core.models.soft_delete:set_deleted.<locals>.restore
 narabi.core.models.timestamps
 narabi.core.models.timestamps:add_managed_datetimes
 narabi.core.models.timestamps:decode_datetime
@@ -257,8 +253,6 @@ narabi.core.models.validation:_constraint_error
 narabi.core.models.validation:_rule
 narabi.core.models.validation:_rule.<locals>.decorate
 narabi.core.models.validation:configure_validation
-narabi.core.models.validation:configure_validation.<locals>.prepare
-narabi.core.models.validation:configure_validation.<locals>.validate_instance
 narabi.core.models.validation:convert
 narabi.core.models.validation:normalize
 narabi.core.models.validation:prefix_errors
@@ -448,7 +442,6 @@ narabi.core.stubs:generate_stub
 narabi.core.stubs:generate_stub.<locals>.QualifiedTypes
 narabi.core.stubs:generate_stub.<locals>.QualifiedTypes.visit_Attribute
 narabi.core.stubs:generate_stub.<locals>.render
-narabi.core.stubs:generate_stub.<locals>.render.<locals>.collect
 narabi.driver.postgresql.catalog:_postgres_catalog
 narabi.driver.postgresql.catalog:_postgres_catalog.<locals>.read
 narabi.driver.postgresql.drift

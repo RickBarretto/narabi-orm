@@ -72,18 +72,36 @@ def _constraint_error(name, field, value):
 
 
 def _reference_error(name, field, value):
+    """Report an absent required reference.
+
+    >>> from types import SimpleNamespace
+    >>> _reference_error("author", SimpleNamespace(markers=[(Ref,)]), None).code
+    'required'
+    """
     if value is None and (Ref,) in field.markers:
         return FieldError(name, "required", "Reference is required")
     return None
 
 
 def _enum_error(name, field, value):
+    """Reject an enum value of a different type.
+
+    >>> from types import SimpleNamespace
+    >>> _enum_error("pages", SimpleNamespace(type=int), 12) is None
+    True
+    """
     if hasattr(field.type, "_record_enum") and type(value) is not field.type:
         return FieldError(name, "type", f"Expected {field.type.__name__}")
     return None
 
 
 def _range_error(name, field, value):
+    """Check declared length and numeric ranges.
+
+    >>> from types import SimpleNamespace
+    >>> _range_error("pages", SimpleNamespace(type=int, markers=[(Range, 1, 500)]), 12) is None
+    True
+    """
     for marker in field.markers:
         kind = marker[0]
         if kind not in (Length, Range):
@@ -116,6 +134,11 @@ def validation_rules(cls, fields):
 
 @dataclass
 class _Preparation:
+    """Track values and errors during preparation.
+
+    >>> _Preparation({}, {"pages": "12"}, None, set(), set(), []).failed
+    set()
+    """
     fields: dict
     values: dict
     automatic_key: str | None
@@ -129,7 +152,7 @@ def _apply_preparation_rules(rules, preparation):
 
     >>> rules = {"convert": [("pages", int, None)], "normalize": []}
     >>> values = {"pages": "12"}
-    >>> _apply_preparation_rules(rules, {}, values, None, set(), set(), [])
+    >>> _apply_preparation_rules(rules, _Preparation({}, values, None, set(), set(), []))
     >>> values
     {'pages': 12}
     """
@@ -178,6 +201,14 @@ def configure_validation(cls, metadata, *, automatic_key=None):
 
 
 async def _prepare_instance(instance, *, fields, rules, automatic_key, prepared=None):
+    """Prepare field values and collect validation errors.
+
+    >>> from asyncio import run
+    >>> rules = {"convert": (), "normalize": (), "validate": ()}
+    >>> values, _ = run(_prepare_instance(object(), fields={}, rules=rules, automatic_key=None))
+    >>> values
+    {}
+    """
     values = {name: field_value(instance, name) for name in fields}
     unchanged = {name for name in values if prepared is not None and values[name] == prepared[name]}
     errors = []
@@ -190,6 +221,12 @@ async def _prepare_instance(instance, *, fields, rules, automatic_key, prepared=
 
 
 async def _custom_errors(instance, values, rules, failed):
+    """Run custom rules on a copy populated with prepared values.
+
+    >>> from asyncio import run
+    >>> run(_custom_errors(object(), {}, (), set()))
+    ()
+    """
     if not rules:
         return ()
     candidate = copy(instance)
@@ -202,6 +239,12 @@ async def _custom_errors(instance, values, rules, failed):
 
 
 async def _custom_error(candidate, name, method, failed):
+    """Evaluate a synchronous or asynchronous custom rule.
+
+    >>> from asyncio import run
+    >>> run(_custom_error(12, "pages", lambda value: value > 0, set()))
+    False
+    """
     if name in failed or (name is None and failed):
         return False
     result = method(candidate)
@@ -211,7 +254,22 @@ async def _custom_error(candidate, name, method, failed):
 
 
 def _validation_method(prepare):
+    """Build a model method that returns its validation result.
+
+    >>> from asyncio import run
+    >>> from unittest.mock import AsyncMock
+    >>> validate = _validation_method(AsyncMock(return_value=({}, "valid")))
+    >>> run(validate(object()))
+    'valid'
+    """
     async def validate_instance(self):
+        """Return validation results for the current instance.
+
+        >>> from asyncio import run
+        >>> from unittest.mock import AsyncMock
+        >>> run(_validation_method(AsyncMock(return_value=({}, "valid")))(object()))
+        'valid'
+        """
         _, result = await prepare(self)
         return result
     return validate_instance
