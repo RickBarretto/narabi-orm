@@ -2,7 +2,7 @@ from datetime import datetime
 from graphlib import TopologicalSorter
 from math import isfinite
 
-from .._driver import resolve_driver
+from .._driver import Driver, resolve_driver
 from ..database import identifier
 from ..models.timestamps import decode_datetime
 
@@ -68,12 +68,11 @@ def _default_sql(default, kind, expected):
     return _literal(default)
 
 
-def _field_sql(field, dialect):
+def _field_sql(field, driver: Driver):
     name = _name(field)
     kind = field["type"]
     expected = _TYPES[kind]
     primary, automatic, nullable = _field_options(field, kind)
-    driver = resolve_driver(dialect, kind="dialect")
     parts = [identifier(name), driver.column_type(kind)]
     if automatic and driver.identity_before_primary:
         parts.append(driver.identity_before_primary)
@@ -108,9 +107,9 @@ def generate_sql(schema, dialect):
 
 
 def schema_statements(schema, dialect):
-    resolve_driver(dialect, kind="dialect")
+    driver = resolve_driver(dialect, kind="dialect")
     tables, fields = _schema_catalog(schema)
-    definitions, order = _ordered_fields(fields, dialect)
+    definitions, order = _ordered_fields(fields, driver)
     return _emit_schema(tables, fields, definitions, order)
 
 
@@ -138,11 +137,11 @@ def _schema_catalog(schema):
     return tables, fields
 
 
-def _ordered_fields(fields, dialect):
+def _ordered_fields(fields, driver: Driver):
     """Compile fields and build the table order implied by foreign keys.
 
     >>> fields = {"books": {"id": {"name": "id", "type": "integer"}}}
-    >>> _, order = _ordered_fields(fields, "sqlite")
+    >>> _, order = _ordered_fields(fields, resolve_driver("sqlite"))
     >>> list(order.static_order())
     ['books']
     """
@@ -162,7 +161,7 @@ def _ordered_fields(fields, dialect):
                         raise ValueError("Referenced field must be primary or unique")
                     if target_table != name:
                         order.add(name, target_table)
-                definitions[name].append(_field_sql(field, dialect))
+                definitions[name].append(_field_sql(field, driver))
             except (KeyError, TypeError, ValueError) as error:
                 raise ValueError(f"{name}.{key}: {error}") from error
 

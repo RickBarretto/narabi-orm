@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from graphlib import CycleError, TopologicalSorter
 from itertools import groupby
 
-from .._driver import resolve_driver
+from .._driver import Driver, resolve_driver
 from ..database import identifier
 from ..schema.definitions import _field_sql, _lookup_statements
 from .diff import Change
@@ -38,9 +38,9 @@ def _index_sql(table: str, index: Index, *, name: str) -> str:
     return f"CREATE {unique}INDEX {identifier(name)} ON {identifier(table)} ({columns});"
 
 
-def _table_sql(table: Table, dialect: str) -> tuple[str, ...]:
+def _table_sql(table: Table, driver: Driver) -> tuple[str, ...]:
     fields = [
-        *(_field_sql(column._definition(), dialect) for column in table.columns),
+        *(_field_sql(column._definition(), driver) for column in table.columns),
         *(f"CHECK ({check})" for check in table.checks),
     ]
     definitions = ",\n    ".join(fields)
@@ -69,17 +69,16 @@ def _order_tables(changes: list[Change], *, adding: bool) -> list[Change]:
     return [definitions[name] for name in (names if adding else reversed(names))]
 
 
-def _column_sql(change: Change, dialect: str, table: str):
+def _column_sql(change: Change, driver: Driver, table: str):
     """Render a column change or report why it needs further planning.
 
     >>> from narabi.migrations.schema import Column
     >>> change = Change("drop_column", "items", before=Column("code", "text"))
-    >>> _column_sql(change, "sqlite", 'ALTER TABLE "items"')
+    >>> _column_sql(change, resolve_driver("sqlite"), 'ALTER TABLE "items"')
     ((), 'requires SQLite table rebuild planning')
-    >>> _column_sql(change, "postgresql", 'ALTER TABLE "items"')
+    >>> _column_sql(change, resolve_driver("postgresql"), 'ALTER TABLE "items"')
     (('ALTER TABLE "items" DROP COLUMN "code";',), None)
     """
-    driver = resolve_driver(dialect, kind="dialect")
     old, new = change.before, change.after
     match change.kind:
         case "rename_column":
@@ -87,24 +86,24 @@ def _column_sql(change: Change, dialect: str, table: str):
         case "add_column":
             if (reason := driver.preview_add_column(new)) is not None:
                 return (), reason
-            return (f"{table} ADD COLUMN {_field_sql(new._definition(), dialect)};",), None
+            return (f"{table} ADD COLUMN {_field_sql(new._definition(), driver)};",), None
         case "drop_column":
             return driver.preview_drop_column(table, old)
         case "change_column":
             return driver.preview_change_column(table, old, new)
 
 
-def _sql(change: Change, dialect: str):
+def _sql(change: Change, driver: Driver):
     old, new = change.before, change.after
     name = identifier(change.table)
     table = f"ALTER TABLE {name}"
     match change.kind:
         case "add_table":
-            return (*_table_sql(new, dialect), *_lookup_statements(new.name, new.lookup or ())), None
+            return (*_table_sql(new, driver), *_lookup_statements(new.name, new.lookup or ())), None
         case "drop_table":
             return (f"DROP TABLE {name};",), None
         case "rename_column" | "add_column" | "drop_column" | "change_column":
-            return _column_sql(change, dialect, table)
+            return _column_sql(change, driver, table)
         case "drop_index" | "change_index":
             return (f"DROP INDEX {identifier(old.name)};",), None
         case "add_index":
@@ -112,13 +111,13 @@ def _sql(change: Change, dialect: str):
         case "drop_check":
             return (), "requires finding or rebuilding the existing check constraint"
         case "add_check":
-            return resolve_driver(dialect, kind="dialect").preview_add_check(table, new)
+            return driver.preview_add_check(table, new)
     raise ValueError(f"Unsupported migration change {change.kind!r}")
 
 
 def preview_sql(changes: Iterable[Change], dialect: str) -> SQLPreview:
     """Preview native statements and identify changes still requiring planning."""
-    resolve_driver(dialect, kind="dialect")
+    driver = resolve_driver(dialect, kind="dialect")
     steps = ordered_changes(changes)
     statements, blocked, reviews = [], [], []
     for phase, group in groupby(steps, key=lambda change: _PHASES[change.kind]):
@@ -130,7 +129,7 @@ def preview_sql(changes: Iterable[Change], dialect: str) -> SQLPreview:
                 blocked.extend((change, "cyclic table references require separate planning") for change in changes_in_phase)
                 continue
         for change in changes_in_phase:
-            sql, reason = _sql(change, dialect)
+            sql, reason = _sql(change, driver)
             statements.extend(sql)
             if reason is not None:
                 blocked.append((change, reason))

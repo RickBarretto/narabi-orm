@@ -2,9 +2,11 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import ModuleType
+from unittest.mock import patch
 
 from examples.domain.library_lending import catalog_locations, initial_migration
 from narabi import Database
+from narabi.core._driver import resolve_driver
 from narabi.migrations import (
     diff,
     generate_migration,
@@ -23,6 +25,28 @@ def generated_module(name, changes):
 
 
 class MigrationGenerationTests(unittest.IsolatedAsyncioTestCase):
+    def test_offline_renderers_resolve_the_dialect_once(self):
+        target = Schema((Table("events", (
+            Column("id", "integer", primary=True, auto_increment=True),
+            Column("recorded_at", "datetime"),
+        )),))
+        changes = diff(Schema(), target)
+        for dialect, datetime_type in (("sqlite", "TEXT"), ("postgresql", "TIMESTAMPTZ")):
+            with (
+                self.subTest(dialect=dialect),
+                patch("narabi.core.schema.definitions.resolve_driver", wraps=resolve_driver) as schema_driver,
+                patch("narabi.core.migrations.preview.resolve_driver", wraps=resolve_driver) as preview_driver,
+            ):
+                schema_sql = target.to_sql(dialect)
+                schema_driver.assert_called_once_with(dialect, kind="dialect")
+                schema_driver.reset_mock()
+
+                preview = preview_sql(changes, dialect)
+                preview_driver.assert_called_once_with(dialect, kind="dialect")
+                schema_driver.assert_not_called()
+                self.assertEqual(preview.statements, (schema_sql,))
+                self.assertIn(f'"recorded_at" {datetime_type}', schema_sql)
+
     async def test_generates_the_second_library_migration(self):
         original = await replay(initial_migration)
         target = await replay(initial_migration, catalog_locations)
