@@ -147,10 +147,10 @@ def _preview_lines(pending_paths, actions):
     for action in actions:
         if isinstance(action, _DataStep):
             yield f"  @{action.kind}: {action.function.__name__}"
-        else:
-            verb = "create" if action.before is None else "drop" if action.after is None else "alter"
-            warning = " (destructive; requires --allow-destructive)" if action.destructive else ""
-            yield f"  {verb} {action.name}{warning}"
+            continue
+        verb = "create" if action.before is None else "drop" if action.after is None else "alter"
+        warning = " (destructive; requires --allow-destructive)" if action.destructive else ""
+        yield f"  {verb} {action.name}{warning}"
     if not pending_paths:
         yield "No pending migrations."
 

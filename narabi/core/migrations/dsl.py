@@ -131,14 +131,11 @@ class TableEditor(TableBuilder):
 
     def _check_dependencies(self, name: str) -> None:
         for check in self._checks:
-            names = set()
-            for token in _SQL_NAMES.findall(check):
-                if token.startswith("'"):
-                    continue
-                if token[0] in '"`[':
-                    quote = token[-1]
-                    token = token[1:-1].replace(quote * 2, quote)
-                names.add(token.casefold())
+            names = {
+                (token[1:-1].replace(token[-1] * 2, token[-1]) if token[0] in '"`[' else token).casefold()
+                for token in _SQL_NAMES.findall(check)
+                if not token.startswith("'")
+            }
             if name.casefold() in names:
                 raise ValueError(
                     f"{self._name}.{name}: remove the dependent CHECK with drop_check() first"
