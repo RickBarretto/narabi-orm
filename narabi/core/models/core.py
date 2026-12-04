@@ -1,13 +1,4 @@
-"""Decorate records and attach persistence behavior to table models.
-
->>> from narabi import Primary, table
->>> @table
-... class Book:
-...     id: Primary[int]
-...     name: str
->>> Book(id=1, name="Earthsea").persisted
-False
-"""
+"""Decorate records and attach persistence behavior to table models."""
 
 from enum import Enum
 

@@ -1,9 +1,6 @@
 """Compatibility imports for `narabi.fields`.
 
 Implementation lives in `narabi.core.fields`.
-
->>> from narabi.core.fields import UUID4 as original
->>> assert UUID4 is original
 """
 
 from narabi.core.fields import UUID4 as UUID4

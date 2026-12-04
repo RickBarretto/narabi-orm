@@ -1,5 +1,1 @@
-"""Compatibility package for model declarations.
-
->>> import narabi.models
->>> assert narabi.models.__doc__
-"""
+"""Compatibility package for model declarations."""

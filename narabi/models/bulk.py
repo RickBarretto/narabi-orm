@@ -1,9 +1,6 @@
 """Compatibility imports for `narabi.models.bulk`.
 
 Implementation lives in `narabi.core.models.bulk`.
-
->>> from narabi.core.models.bulk import Upsert as original
->>> assert Upsert is original
 """
 
 from narabi.core.models.bulk import Upsert as Upsert

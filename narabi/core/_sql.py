@@ -1,8 +1,4 @@
-"""Quote SQL identifiers and execute statements with redacted bindings.
-
->>> identifier("order items")
-'"order items"'
-"""
+"""Quote SQL identifiers and execute statements with redacted bindings."""
 
 
 def identifier(name):

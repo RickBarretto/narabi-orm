@@ -1,17 +1,4 @@
-"""Fetch records, projections, and scalar values from relations.
-
->>> from narabi import Database, Primary, table
->>> @table
-... class Entry:
-...     id: Primary[int]
-...     label: str
->>> db = Database("sqlite", ":memory:")
->>> import asyncio
->>> from unittest.mock import AsyncMock, patch
-
->>> with patch.object(db, "execute", AsyncMock(return_value=[("Ada",)])):
-...     assert asyncio.run(Entry.where(db=db).rows(label="label")) == [{"label": "Ada"}]
-"""
+"""Fetch records, projections, and scalar values from relations."""
 
 from collections.abc import Callable, Coroutine, Generator
 from typing import Any, Generic, TypeVar

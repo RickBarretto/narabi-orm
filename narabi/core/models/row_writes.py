@@ -1,21 +1,4 @@
-"""Insert and update individual rows and track their saved snapshots.
-
->>> from narabi import Primary, table
->>> @table(name="books")
-... class Book:
-...     id: Primary[int]
-...     name: str
->>> from asyncio import run
->>> from narabi import Database
->>> async def example():
-...     db = Database("sqlite", ":memory:")
-...     async with db.transaction():
-...         await db.execute("CREATE TABLE books (id INTEGER PRIMARY KEY, name TEXT)")
-...         book = await Book.create(id=1, name="Earthsea", db=db)
-...         await book.update(name="Tehanu")
-...         assert book.persisted and not book.changed
->>> run(example())
-"""
+"""Insert and update individual rows and track their saved snapshots."""
 
 from copy import deepcopy
 from dataclasses import dataclass

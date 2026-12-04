@@ -1,8 +1,4 @@
-"""Public schema generation imports.
-
->>> from narabi.core.schema import generate_sql as original
->>> assert generate_sql is original
-"""
+"""Public schema generation imports."""
 
 from .core.schema import generate_sql, schema_statements
 

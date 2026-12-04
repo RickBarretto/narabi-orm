@@ -1,8 +1,4 @@
-"""Manage PostgreSQL connections and optional pools.
-
->>> PostgreSQLConnections("dbname=books", pool=False).target
-'dbname=books'
-"""
+"""Manage PostgreSQL connections and optional pools."""
 
 from asyncio import Lock
 from contextlib import asynccontextmanager

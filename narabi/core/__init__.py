@@ -1,9 +1,4 @@
-"""Narabi's ORM and built-in driver contract.
-
->>> from narabi.core import Driver
->>> Driver.__name__
-'Driver'
-"""
+"""Narabi's ORM and built-in driver contract."""
 
 from ._driver import Driver
 

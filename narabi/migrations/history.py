@@ -1,9 +1,6 @@
 """Compatibility imports for `narabi.migrations.history`.
 
 Implementation lives in `narabi.core.migrations.execution.history`.
-
->>> from narabi.core.migrations.execution.history import AppliedMigration as original
->>> assert AppliedMigration is original
 """
 
 from narabi.core.migrations.execution.history import (

@@ -1,8 +1,4 @@
-"""Read the PostgreSQL catalog.
-
->>> _POSTGRES_KINDS["timestamp with time zone"]
-'datetime'
-"""
+"""Read the PostgreSQL catalog."""
 
 import re
 

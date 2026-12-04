@@ -1,8 +1,4 @@
-"""Entry point for the bundled sqlite driver. Implementation lives in `backend`.
-
->>> from .backend import driver as implementation
->>> assert driver is implementation
-"""
+"""Entry point for the bundled sqlite driver. Implementation lives in `backend`."""
 
 from .backend import SQLiteDriver, driver
 from .connection import SQLiteConnection

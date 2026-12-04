@@ -1,8 +1,4 @@
-"""Public database handles and database selection.
-
->>> from narabi import Database as PublicDatabase
->>> assert Database is PublicDatabase
-"""
+"""Public database handles and database selection."""
 
 from .core.database import (
     Database as Database,

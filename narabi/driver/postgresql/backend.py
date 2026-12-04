@@ -1,8 +1,4 @@
-"""Supply PostgreSQL-specific SQL, connections, and migration behavior.
-
->>> driver.name, driver.placeholder
-('postgresql', '%s')
-"""
+"""Supply PostgreSQL-specific SQL, connections, and migration behavior."""
 
 from contextlib import asynccontextmanager
 from functools import partial

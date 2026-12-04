@@ -1,19 +1,4 @@
-"""Apply recorded schema edits using SQLite DDL.
-
->>> from asyncio import run
->>> from ...core.database import Database
->>> from ...core.migrations.planning import _Edit
->>> from ...core.migrations.schema import Column, Table
->>> db = Database("sqlite", ":memory:")
->>> notes = Table("notes", (Column("id", "integer", primary=True),))
-
->>> async def create_notes():
-...     async with db.transaction():
-...         await apply_sqlite_edit(db, _Edit(None, notes))
-...         return await db.execute("PRAGMA table_info(notes)", fetch=True)
->>> run(create_notes())[0][1]
-'id'
-"""
+"""Apply recorded schema edits using SQLite DDL."""
 
 from dataclasses import replace
 from uuid import uuid4

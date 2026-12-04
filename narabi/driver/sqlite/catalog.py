@@ -1,8 +1,4 @@
-"""Inspect model inference facts from the SQLite catalog.
-
->>> _sqlite_kind("varchar(60)")
-'str'
-"""
+"""Inspect model inference facts from the SQLite catalog."""
 
 import re
 from pathlib import Path

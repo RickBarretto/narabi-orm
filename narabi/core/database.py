@@ -1,9 +1,7 @@
 """Select a database and execute statements through its transactions.
 
->>> from asyncio import run
->>> db = Database("sqlite", ":memory:")
->>> run(db.execute("SELECT ? + ?", (2, 3), fetch=True))
-[(5,)]
+Resolve explicit, transaction-bound, and configured database handles. The
+selected driver owns connection setup and SQL execution.
 """
 
 import os

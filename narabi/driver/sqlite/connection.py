@@ -1,8 +1,4 @@
-"""Open SQLite connections and apply their configured settings.
-
->>> _sqlite_wal_fixed((3, 51, 3))
-True
-"""
+"""Open SQLite connections and apply their configured settings."""
 
 from contextlib import asynccontextmanager
 from pathlib import Path

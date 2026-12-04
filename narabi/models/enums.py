@@ -1,9 +1,6 @@
 """Compatibility imports for `narabi.models.enums`.
 
 Implementation lives in `narabi.core.models.enums`.
-
->>> from narabi.core.models.enums import EnumBinding as original
->>> assert EnumBinding is original
 """
 
 from narabi.core.models.enums import EnumBinding as EnumBinding

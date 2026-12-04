@@ -181,3 +181,12 @@ runtime, or optional tool before submission.
     and report what passed or remains blocked.
 
 Record durable API, schema, or scope decisions in <DECISIONS.md>.
+
+Write docstrings
+----------------
+
+Follow the [docstring style guide](style/DOCSTRING_STYLE.md). Use module
+docstrings to explain responsibilities and boundaries. Document CLI handlers
+with terminal commands and put longer workflows in the guides. Add a runnable
+Python example when it clarifies API behavior. The documentation checks run
+the doctests that are present.
