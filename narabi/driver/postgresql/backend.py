@@ -119,6 +119,18 @@ class PostgreSQLDriver:
             or old.references != new.references or (old.unique and not new.unique)
         ):
             return (), "requires planning identity or database constraint changes"
+        statements = self._preview_column_options(table, column, old, new)
+        if new.unique and not old.unique:
+            statements.append(f"{table} ADD UNIQUE ({column});")
+        return tuple(statements), None
+
+    def _preview_column_options(self, table, column, old, new):
+        """Render type, nullability, and default changes in PostgreSQL order.
+
+        >>> from narabi.core.migrations.schema import Column
+        >>> driver._preview_column_options("ALTER TABLE books", '"id"', Column("id", "integer"), Column("id", "integer"))
+        []
+        """
         statements = []
         if old.default is not None and new.default is None:
             statements.append(f"{table} ALTER COLUMN {column} DROP DEFAULT;")
@@ -129,9 +141,7 @@ class PostgreSQLDriver:
             statements.append(f"{table} ALTER COLUMN {column} {action} NOT NULL;")
         if new.default is not None and old.default != new.default:
             statements.append(f"{table} ALTER COLUMN {column} SET DEFAULT {new.default};")
-        if new.unique and not old.unique:
-            statements.append(f"{table} ADD UNIQUE ({column});")
-        return tuple(statements), None
+        return statements
 
     async def inspect_catalog(self, database):
         """Inspect PostgreSQL's live catalog in a read-only transaction.
