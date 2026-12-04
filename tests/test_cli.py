@@ -85,6 +85,10 @@ class CLITests(unittest.TestCase):
                     connection.execute("INSERT INTO entry (title) VALUES ('')")
                 connection.execute("ALTER TABLE entry ADD COLUMN unexpected TEXT")
             self.assertIn("Drift: add_column on entry", cli("status", code=1))
+            self.assertIn(
+                "Error: Live schema differs from applied migration history.",
+                cli("migrate", "--dry-run", code=1),
+            )
 
     def test_preview_and_apply_a_destructive_pending_migration(self):
         with TemporaryDirectory() as directory:
@@ -96,15 +100,23 @@ class CLITests(unittest.TestCase):
             applied = cli("history")
 
             (root / "migrations" / "000002_drop_entries.py").write_text(
-                "from narabi import migrate\n"
+                "from narabi import migrate, verify\n"
+                "@verify\n"
+                "async def check_entries(query):\n"
+                "    return True\n"
                 "@migrate\n"
                 "async def drop_entries(query):\n"
                 "    query.drop('entries')\n"
             )
             preview = cli("migrate", "--dry-run")
-            self.assertIn("Pending: 000002_drop_entries", preview)
-            self.assertIn("drop entries (destructive; requires --allow-destructive)", preview)
+            self.assertEqual(preview, (
+                "Pending: 000002_drop_entries\n"
+                "  @verify: check_entries\n"
+                "  drop entries (destructive; requires --allow-destructive)\n"
+            ))
             self.assertEqual(cli("history"), applied)
+            with sqlite3.connect(root / "narabi.sqlite3") as connection:
+                self.assertEqual(connection.execute("SELECT COUNT(*) FROM entries").fetchone(), (0,))
 
             self.assertIn(
                 "destructive migration requires allow_destructive=True", cli("migrate", code=1),

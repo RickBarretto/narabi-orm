@@ -136,6 +136,25 @@ def create(name: str = "schema", *, rename: tuple[str, ...] = (), allow_drop_add
     print(path)
 
 
+def _preview_lines(pending_paths, actions):
+    """Yield pending migration names followed by their planned actions.
+
+    >>> list(_preview_lines((), ()))
+    ['No pending migrations.']
+    """
+    for path in pending_paths:
+        yield f"Pending: {path.stem}"
+    for action in actions:
+        if isinstance(action, _DataStep):
+            yield f"  @{action.kind}: {action.function.__name__}"
+        else:
+            verb = "create" if action.before is None else "drop" if action.after is None else "alter"
+            warning = " (destructive; requires --allow-destructive)" if action.destructive else ""
+            yield f"  {verb} {action.name}{warning}"
+    if not pending_paths:
+        yield "No pending migrations."
+
+
 def migrate(*, dry_run: bool = False, allow_destructive: bool = False, database_config: Path | None = None, profile: str | None = None):
     r"""Apply pending migrations or preview their structural and data steps.
 
@@ -163,17 +182,8 @@ def migrate(*, dry_run: bool = False, allow_destructive: bool = False, database_
     paths = project.migrations()
     if dry_run:
         applied, actions, drift = run(pending_plan(_read_database(project), *paths))
-        for path in paths[len(applied):]:
-            print(f"Pending: {path.stem}")
-        for action in actions:
-            if isinstance(action, _DataStep):
-                print(f"  @{action.kind}: {action.function.__name__}")
-            else:
-                verb = "create" if action.before is None else "drop" if action.after is None else "alter"
-                warning = " (destructive; requires --allow-destructive)" if action.destructive else ""
-                print(f"  {verb} {action.name}{warning}")
-        if not paths[len(applied):]:
-            print("No pending migrations.")
+        for line in _preview_lines(paths[len(applied):], actions):
+            print(line)
         if drift:
             raise MigrationError("Live schema differs from applied migration history.")
         return
