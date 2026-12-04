@@ -1,6 +1,5 @@
 """Application-side defaults evaluated for each new model instance."""
 
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
 from secrets import randbits
@@ -11,7 +10,7 @@ from uuid import UUID, uuid4
 import attrs
 
 
-@dataclass(frozen=True)
+@attrs.frozen(slots=False)
 class Factory:
     """Call a zero-argument function when a field is omitted."""
 
