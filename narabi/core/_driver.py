@@ -103,10 +103,12 @@ def resolve_driver(name: str, *, kind: str = "backend") -> Driver:
     """
     match name:
         case "sqlite":
+            # tach-ignore(Load the bundled adapter at backend selection.) driver
             from ..driver.sqlite import driver
 
             return driver
         case "postgresql":
+            # tach-ignore(Load the bundled adapter at backend selection.) driver
             from ..driver.postgresql import driver as postgres_driver
 
             return postgres_driver

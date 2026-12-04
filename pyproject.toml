@@ -39,14 +39,13 @@ test = ["aiosqlite", "pytest", "narabi-orm[console]"]
 
 [dependency-groups]
 dev = [
-    "bandit",
+    "complexipy",
     "coverage",
-    "lizard",
     "mutmut",
-    "pylint",
-    "radon",
     "ruff>=0.17.6",
-    "vulture",
+    "tach",
+    "ty>=1.0,<2",
+    "unref",
     "zensical>=0.1.5",
 ]
 examples = ["fastapi", "httpx", "pydantic>=2", "uvicorn"]
@@ -62,6 +61,14 @@ select = ["E4", "E7", "E9", "F", "I", "B", "C901"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
+
+[tool.ty.environment]
+python-version = "3.12"
+
+[tool.coverage.run]
+branch = true
+source = ["narabi"]
+patch = ["subprocess"]
 
 [tool.mutmut]
 source_paths = ["narabi/"]

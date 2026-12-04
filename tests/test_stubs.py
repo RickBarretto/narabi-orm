@@ -1,5 +1,4 @@
 import ast
-import json
 import os
 import shutil
 import subprocess
@@ -154,13 +153,14 @@ class StubTests(unittest.TestCase):
         self.assertNotIn("Length[str, 1, 100]", stub)
         self.assertEqual(self.generate(), stub)
 
-    @unittest.skipUnless(shutil.which("pyright"), "requires Pyright")
-    def test_pyright_checks_the_imported_model_api(self):
+    @unittest.skipUnless(shutil.which("ty"), "requires ty")
+    def test_ty_checks_the_imported_model_api(self):
         self.generate()
         caller = self.directory / "caller.py"
-        config = self.directory / "pyrightconfig.json"
-        config.write_text(json.dumps({"extraPaths": [str(ROOT)]}), encoding="utf-8")
-        command = ["pyright", "--pythonpath", sys.executable, "--pythonversion", "3.12", caller.name]
+        command = [
+            "ty", "check", "--python", sys.executable, "--python-version", "3.12",
+            "--extra-search-path", str(ROOT), "--output-format", "concise", caller.name,
+        ]
         caller.write_text(CALLER, encoding="utf-8")
         result = subprocess.run(command, cwd=self.directory, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -168,5 +168,6 @@ class StubTests(unittest.TestCase):
         caller.write_text(CALLER + '\n    Summary(1)\n    Entry("first", 1)\n    Entry.enabled.since("bad")\n', encoding="utf-8")
         result = subprocess.run(command, cwd=self.directory, capture_output=True, text=True)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("reportArgumentType", result.stdout)
-        self.assertIn("reportCallIssue", result.stdout)
+        self.assertIn("error[invalid-argument-type] Argument to `Summary.__init__`", result.stdout)
+        self.assertIn("error[too-many-positional-arguments] Too many positional arguments to `Entry.__init__`", result.stdout)
+        self.assertIn("error[invalid-argument-type] Argument to bound method `_RecordRelationForEntry.since`", result.stdout)

@@ -1,6 +1,6 @@
-"""Compare Pyright diagnostics before and after generating fixture stubs."""
+"""Compare ty diagnostics before and after generating fixture stubs."""
 import inspect
-import json
+import re
 import shutil
 import subprocess
 import sys
@@ -81,7 +81,7 @@ class FunctionDecorated:
 FunctionDecorated(name="Ada")
 FunctionDecorated(name=42)
 
-# A model author sees the wrapper type and Pyright rejects literal bounds.
+# Probe how the checker handles wrapper types and literal bounds.
 from .prototype import Length
 
 @table
@@ -95,21 +95,21 @@ def source_probe(author: Author) -> str:
 
 def check(package, filename, label):
     command = [
-        "pyright", "--pythonpath", sys.executable, "--pythonversion", "3.12",
-        "--outputjson", str(package / filename),
+        "ty", "check", "--python", sys.executable, "--python-version", "3.12",
+        "--output-format", "concise", str(package / filename),
     ]
     result = subprocess.run(command, cwd=package.parent, text=True, capture_output=True, check=False)
     if result.returncode not in (0, 1) or not result.stdout:
         raise RuntimeError(result.stderr or result.stdout)
-    diagnostics = json.loads(result.stdout)["generalDiagnostics"]
+    diagnostics = re.findall(r"^.+?:(\d+):\d+: error\[([^\]]+)\] (.+)$", result.stdout, re.MULTILINE)
     print(label, flush=True)
-    for error in diagnostics:
-        print(f"  {error['range']['start']['line'] + 1}: {error['rule']}: {error['message']}")
+    for line, rule, message in diagnostics:
+        print(f"  {line}: {rule}: {message}")
     return diagnostics
 
 
 def main():
-    subprocess.run(["pyright", "--version"], check=True)
+    subprocess.run(["ty", "--version"], check=True)
     with TemporaryDirectory() as temporary:
         package = Path(temporary) / "fixture"
         package.mkdir()
@@ -118,19 +118,18 @@ def main():
         (package / "consumer.py").write_text(CONSUMER)
         (package / "authored.py").write_text((package / "models.py").read_text() + SOURCE)
         source = check(package, "authored.py", "Authored model source")
-        assert sum(entry["rule"] == "reportGeneralTypeIssues" for entry in source) == 2
-        assert any(entry["rule"] == "reportCallIssue" for entry in source)
-        assert any(entry["rule"] == "reportArgumentType" for entry in source)
-        assert any(entry["rule"] == "reportReturnType" for entry in source)
+        source_rules = [rule for _, rule, _ in source]
+        assert source_rules.count("invalid-type-form") == 2, source
+        assert {"unknown-argument", "invalid-argument-type", "invalid-explicit-return"} <= set(source_rules), source
         raw = check(package, "consumer.py", "Caller without generated stub")
-        assert any("find" in entry["message"] for entry in raw)
+        assert any(rule == "missing-attribute" and "`find`" in message for _, rule, message in raw), raw
         (package / "models.pyi").write_text(generate_stub(Author, Book))
         typed = check(package, "consumer.py", "Caller with generated stub")
         expected = {
-            (13, "reportArgumentType"),
-            (14, "reportAttributeAccessIssue"),
+            (13, "invalid-argument-type"),
+            (14, "missing-attribute"),
         }
-        actual = {(entry["range"]["start"]["line"] + 1, entry["rule"]) for entry in typed}
+        actual = {(int(line), rule) for line, rule, _ in typed}
         assert actual == expected, actual
 
 
