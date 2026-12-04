@@ -53,7 +53,38 @@ def normalize_check(expression: str) -> str:
         for token in _CHECK_TOKENS.findall(expression)
         if not token.startswith(("--", "/*"))
     ]
-    while len(tokens) > 2 and tokens[0] == "(" and tokens[-1] == ")":
+    tokens = _strip_outer_parentheses(tokens)
+    # PostgreSQL also groups each simple comparison within AND and OR expressions.
+    comparisons = {"=", "<", ">", "<=", ">=", "<>", "!="}
+    combined = []
+    position = 0
+    comparison_size = len(('(', 'left', 'operator', 'right', ')'))
+    while position < len(tokens):
+        group = tokens[position:position + comparison_size]
+        before = tokens[position - 1].upper() if position else ""
+        following = position + comparison_size
+        after = tokens[following].upper() if following < len(tokens) else ""
+        if (
+            len(group) == comparison_size and group[0] == "(" and group[-1] == ")"
+            and group[2] in comparisons and group[1] not in "()" and group[3] not in "()"
+            and before in ("", "(", "AND", "OR") and after in ("", ")", "AND", "OR")
+        ):
+            combined.extend(group[1:-1])
+            position = following
+        else:
+            combined.append(tokens[position])
+            position += 1
+    return " ".join(combined)
+
+
+def _strip_outer_parentheses(tokens):
+    """Remove enclosing pairs while preserving neighboring expression groups.
+
+    >>> _strip_outer_parentheses(["(", "(", "x", ")", ")"])
+    ['x']
+    """
+    pair_size = len("()")
+    while len(tokens) > pair_size and tokens[0] == "(" and tokens[-1] == ")":
         depth = 0
         for token in tokens[:-1]:
             depth += (token == "(") - (token == ")")
@@ -63,55 +94,74 @@ def normalize_check(expression: str) -> str:
             tokens = tokens[1:-1]
             continue
         break
-    # PostgreSQL also groups each simple comparison within AND and OR expressions.
-    comparisons = {"=", "<", ">", "<=", ">=", "<>", "!="}
-    combined = []
-    position = 0
-    while position < len(tokens):
-        group = tokens[position:position + 5]
-        before = tokens[position - 1].upper() if position else ""
-        after = tokens[position + 5].upper() if position + 5 < len(tokens) else ""
-        if (
-            len(group) == 5 and group[0] == "(" and group[-1] == ")"
-            and group[2] in comparisons and group[1] not in "()" and group[3] not in "()"
-            and before in ("", "(", "AND", "OR") and after in ("", ")", "AND", "OR")
-        ):
-            combined.extend(group[1:-1])
-            position += 5
-        else:
-            combined.append(tokens[position])
-            position += 1
-    return " ".join(combined)
+    return tokens
 
 
 async def constraints(database: Database, table: str) -> tuple[_Constraint, ...]:
     """Read supported constraints in the current schema, retaining their names."""
     rows = await database.execute(_CONSTRAINTS, (table,), fetch=True)
-    result = []
-    for row in rows:
-        (
-            name, kind, fields, same_schema, target, target_fields, check,
-            deferrable, validated, inherited, no_inherit, on_update, on_delete, match,
-        ) = row
-        location = f"{table}: constraint {name!r}"
-        if deferrable or not validated or inherited:
-            raise ValueError(f"{location} has unsupported PostgreSQL options")
-        if kind == "n":
-            # PostgreSQL 18 also stores not-null constraints in pg_constraint.
-            continue
-        if kind == "c" and check is not None and not no_inherit:
-            result.append(_Constraint(name, kind, tuple(fields), check=check))
-        elif kind in ("p", "u") and len(fields) == 1:
-            result.append(_Constraint(name, kind, tuple(fields)))
-        elif (kind == "f" and len(fields) == len(target_fields) == 1
-                and (on_update, match) == ("a", "s") and on_delete in ("a", "r")):
-            if not same_schema or target is None:
-                raise ValueError(f"{location} has a PostgreSQL reference outside the current schema")
-            reference = Reference(target, target_fields[0], "restrict" if on_delete == "r" else None)
-            result.append(_Constraint(name, kind, tuple(fields), reference))
-        else:
-            raise ValueError(f"{location} has an unsupported PostgreSQL definition")
-    return tuple(result)
+    return tuple(constraint for row in rows if (constraint := _read_constraint(table, row)) is not None)
+
+
+def _read_constraint(table, row):
+    """Read a single catalog constraint and validate its PostgreSQL options.
+
+    >>> row = ("books_pkey", "p", ["id"], True, None, [], None, False, True, False, False, "a", "a", "s")
+    >>> _read_constraint("books", row).fields
+    ('id',)
+    """
+    (
+        name, kind, fields, same_schema, target, target_fields, check,
+        deferrable, validated, inherited, no_inherit, on_update, on_delete, match,
+    ) = row
+    location = f"{table}: constraint {name!r}"
+    if deferrable or not validated or inherited:
+        raise ValueError(f"{location} has unsupported PostgreSQL options")
+    if kind == "n":
+        # PostgreSQL 18 also stores not-null constraints in pg_constraint.
+        return None
+    if kind == "f":
+        return _read_foreign_key(row, location)
+    return _read_simple_constraint(row, location)
+
+
+def _read_simple_constraint(row, location):
+    """Read a PostgreSQL check, primary-key, or unique constraint.
+
+    >>> _read_simple_constraint(("books_pkey", "p", ["id"], True, None, [], None, False, True, False, False, "a", "a", "s"), "books")
+    _Constraint(name='books_pkey', kind='p', fields=('id',), reference=None, check=None)
+    """
+    name, kind, fields, _, _, _, check, _, _, _, no_inherit, _, _, _ = row
+    if kind == "c" and check is not None and not no_inherit:
+        return _Constraint(name, kind, tuple(fields), check=check)
+    if kind in ("p", "u") and len(fields) == 1:
+        return _Constraint(name, kind, tuple(fields))
+    raise ValueError(f"{location} has an unsupported PostgreSQL definition")
+
+
+def _read_foreign_key(row, location):
+    """Read a supported single-column PostgreSQL foreign key.
+
+    >>> _read_foreign_key(("books_author_id_fkey", "f", ["author_id"], True, "authors", ["id"], None, False, True, False, False, "a", "r", "s"), "books")
+    _Constraint(name='books_author_id_fkey', kind='f', fields=('author_id',), reference=Reference(table='authors', field='id', on_delete='restrict'), check=None)
+    """
+    name, _, fields, same_schema, target, target_fields, _, _, _, _, _, on_update, on_delete, match = row
+    if (len(fields) != len(target_fields) or len(fields) != 1
+            or (on_update, match) != ("a", "s") or on_delete not in ("a", "r")):
+        raise ValueError(f"{location}: constraint {name!r} has an unsupported PostgreSQL definition")
+    reference = _constraint_reference(location, same_schema, target, target_fields[0], on_delete)
+    return _Constraint(name, "f", tuple(fields), reference)
+
+
+def _constraint_reference(location, same_schema, target, field, on_delete):
+    """Read an in-schema PostgreSQL reference and its delete behavior.
+
+    >>> _constraint_reference("books", True, "authors", "id", "r").on_delete
+    'restrict'
+    """
+    if not same_schema or target is None:
+        raise ValueError(f"{location} has a PostgreSQL reference outside the current schema")
+    return Reference(target, field, "restrict" if on_delete == "r" else None)
 
 
 async def _indexes(database: Database, table: str) -> tuple[Index, ...]:
@@ -128,9 +178,14 @@ async def _indexes(database: Database, table: str) -> tuple[Index, ...]:
     return tuple(indexes)
 
 
-async def _table(database: Database, name: str) -> Table:
+def _group_constraints(name, constraints):
+    """Collect the primary, unique, foreign-key, and check constraints for a table.
+
+    >>> _group_constraints("books", (_Constraint("pkey", "p", ("id",)),))
+    ({'id'}, set(), {}, [])
+    """
     primary, uniques, references, checks = set(), set(), {}, []
-    for constraint in await constraints(database, name):
+    for constraint in constraints:
         if constraint.kind == "p":
             primary.update(constraint.fields)
         elif constraint.kind == "u":
@@ -138,10 +193,27 @@ async def _table(database: Database, name: str) -> Table:
         elif constraint.kind == "c":
             checks.append(constraint.check)
         else:
-            column, = constraint.fields
-            if column in references:
-                raise ValueError(f"{name}.{column}: multiple PostgreSQL references")
-            references[column] = constraint.reference
+            _register_reference(references, name, constraint)
+    return primary, uniques, references, checks
+
+
+def _register_reference(references, table, constraint):
+    """Assign a catalog reference to its source column.
+
+    >>> references = {}
+    >>> constraint = _Constraint("fk", "f", ("author_id",), Reference("authors", "id"))
+    >>> _register_reference(references, "books", constraint)
+    >>> references["author_id"].table
+    'authors'
+    """
+    column, = constraint.fields
+    if column in references:
+        raise ValueError(f"{table}.{column}: multiple PostgreSQL references")
+    references[column] = constraint.reference
+
+
+async def _table(database: Database, name: str) -> Table:
+    primary, uniques, references, checks = _group_constraints(name, await constraints(database, name))
 
     columns = []
     for column, declared, not_null, identity, default, generated, ordinary_collation, default_sequence in (

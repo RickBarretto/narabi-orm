@@ -35,12 +35,6 @@
         "lineCount": 1
       },
       {
-        "rule": "missing-union-attribute",
-        "startColumn": 22,
-        "endColumn": 40,
-        "lineCount": 1
-      },
-      {
         "rule": "invalid-argument-type",
         "startColumn": 51,
         "endColumn": 56,
@@ -158,8 +152,8 @@
     "narabi/core/migrations/models.py": [
       {
         "rule": "missing-union-attribute",
-        "startColumn": 32,
-        "endColumn": 45,
+        "startColumn": 24,
+        "endColumn": 37,
         "lineCount": 1
       }
     ],
@@ -188,18 +182,6 @@
         "rule": "missing-union-attribute",
         "startColumn": 82,
         "endColumn": 90,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 52,
-        "endColumn": 55,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 53,
-        "endColumn": 68,
         "lineCount": 1
       },
       {
@@ -236,54 +218,6 @@
         "rule": "missing-union-attribute",
         "startColumn": 76,
         "endColumn": 86,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 45,
-        "endColumn": 53,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 45,
-        "endColumn": 48,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 50,
-        "endColumn": 63,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 55,
-        "endColumn": 63,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 51,
-        "endColumn": 54,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 51,
-        "endColumn": 72,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 77,
-        "endColumn": 97,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-union-attribute",
-        "startColumn": 67,
-        "endColumn": 84,
         "lineCount": 1
       }
     ],
@@ -409,15 +343,15 @@
         "lineCount": 1
       },
       {
-        "rule": "invalid-argument-type",
-        "startColumn": 52,
-        "endColumn": 61,
+        "rule": "missing-attribute",
+        "startColumn": 57,
+        "endColumn": 84,
         "lineCount": 1
       },
       {
-        "rule": "missing-attribute",
-        "startColumn": 24,
-        "endColumn": 51,
+        "rule": "invalid-argument-type",
+        "startColumn": 56,
+        "endColumn": 65,
         "lineCount": 1
       }
     ],
@@ -481,24 +415,6 @@
     ],
     "narabi/core/relations/relationships.py": [
       {
-        "rule": "missing-union-attribute",
-        "startColumn": 16,
-        "endColumn": 25,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 33,
-        "endColumn": 39,
-        "lineCount": 1
-      },
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 41,
-        "endColumn": 47,
-        "lineCount": 1
-      },
-      {
         "rule": "missing-attribute",
         "startColumn": 8,
         "endColumn": 34,
@@ -514,16 +430,8 @@
     "narabi/core/stubs.py": [
       {
         "rule": "missing-attribute",
-        "startColumn": 12,
-        "endColumn": 25,
-        "lineCount": 1
-      }
-    ],
-    "narabi/driver/postgresql/edits.py": [
-      {
-        "rule": "invalid-argument-type",
-        "startColumn": 41,
-        "endColumn": 57,
+        "startColumn": 8,
+        "endColumn": 21,
         "lineCount": 1
       }
     ]
