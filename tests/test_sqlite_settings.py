@@ -95,8 +95,9 @@ class SQLiteSettingsTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(f"SQLite {sqlite3.sqlite_version} cannot enable WAL", result.stderr)
             self.assertFalse(self.path.exists())
 
-    @unittest.skipUnless(_sqlite_wal_fixed(sqlite3.sqlite_version_info), "requires fixed SQLite")
     async def test_wal_migration_round_trip(self):
+        if not _sqlite_wal_fixed(sqlite3.sqlite_version_info):
+            self.skipTest("requires fixed SQLite")
         from test_migration_rollback import INITIAL, LOCATIONS
 
         from narabi.migrations import apply_pending, rollback_migrations

@@ -71,5 +71,6 @@ source = ["narabi"]
 patch = ["subprocess"]
 
 [tool.mutmut]
+process_isolation = "spawn"
 source_paths = ["narabi/"]
 pytest_add_cli_args_test_selection = ["tests/test_sqlite_settings.py::SQLiteSettingsTests::test_wal_version_gate"]
