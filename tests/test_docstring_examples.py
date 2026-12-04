@@ -116,5 +116,5 @@ class DocstringExamplesTests(unittest.TestCase):
                     docstring.text,
                 )
                 output = []
-                result = doctest.DocTestRunner().run(test, out=output.append)
+                result = doctest.DocTestRunner().run(test, compileflags=0, out=output.append)
                 self.assertEqual(result.failed, 0, "".join(output))
