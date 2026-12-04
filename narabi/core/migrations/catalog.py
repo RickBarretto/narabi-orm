@@ -1,5 +1,12 @@
 """Catalog facts shared by drivers and model inference."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ..database import Database
+
 from dataclasses import dataclass
 
 
@@ -24,6 +31,6 @@ class CatalogTable:
     unsupported: bool = False
 
 
-async def inspect_catalog(database):
+async def inspect_catalog(database: Database) -> list[CatalogTable]:
     """Inspect one snapshot without applying application connection settings."""
     return await database._driver.inspect_catalog(database)

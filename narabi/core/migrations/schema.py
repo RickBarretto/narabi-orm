@@ -1,12 +1,14 @@
 """Immutable schema declarations produced by migration replay."""
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from typing import cast
 
 from ..schema.definitions import _TYPES, generate_sql
 
 HISTORY_TABLE = "_narabi_migrations"
-COLUMN_KINDS = {annotation: kind for kind, annotation in _TYPES.items()}
+COLUMN_KINDS: dict[object, str] = {annotation: kind for kind, annotation in _TYPES.items()}
 
 
 def _integer_default(expression: str, kind: str | None, location: str) -> int:
@@ -182,7 +184,7 @@ class Table:
         return result
 
 
-def _validate_reference(columns, table, column):
+def _validate_reference(columns: Mapping[tuple[str, str], Column], table: Table, column: Column) -> None:
     """Check that a foreign key points to a compatible unique column.
 
     Examples
@@ -193,7 +195,7 @@ def _validate_reference(columns, table, column):
         >>> _validate_reference({("team", "id"): target}, Table("member", (member,)), member) is None
         True
     """
-    reference = column.references
+    reference = cast(Reference, column.references)
     target = columns.get((reference.table, reference.field))
     location = f"{table.name}.{column.name}"
     if target is None:

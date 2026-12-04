@@ -1,18 +1,18 @@
 """Record structural changes without opening a database connection."""
 
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, Iterable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import datetime
 
-from ..fields import Indexed, Primary, Unique, describe
+from ..fields import Field, Indexed, Primary, Unique, describe
 from .schema import COLUMN_KINDS, Column, Index, Reference, Schema, Table
 
 _UNCHANGED = object()
 
 
-def _reference(value):
+def _reference(value: object) -> Reference | None:
     if value is None:
         return None
     if not isinstance(value, tuple) or len(value) not in (2, 3):
@@ -27,7 +27,7 @@ _SQL_NAMES = re.compile(r"""'(?:''|[^'])*'|"(?:""|[^"])*"|\[(?:\]\]|[^\]])*\]|`(
 class TableBuilder:
     """Collect a single table's historical columns, indexes, and checks."""
 
-    def __init__(self, name: str):
+    def __init__(self, name: str) -> None:
         self._name = name
         self._columns: list[Column] = []
         self._indexes: list[Index] = []
@@ -59,7 +59,7 @@ class TableBuilder:
         if (Indexed,) in field.markers:
             self.index(name)
 
-    def _describe(self, name, annotation):
+    def _describe(self, name: str, annotation: object) -> Field:
         field = describe(annotation)
         if field.type not in COLUMN_KINDS or any(marker not in _COLUMN_MARKERS for marker in field.markers):
             raise TypeError(f"Unsupported migration column annotation for {self._name}.{name}")
@@ -69,7 +69,7 @@ class TableBuilder:
         self.add("created_at", datetime)
         self.add("updated_at", datetime)
 
-    def _default_index_name(self, number):
+    def _default_index_name(self, number: int) -> str:
         return f"{self._name}_idx_{number}"
 
     def index(self, *fields: str, name: str | None = None, unique: bool = False) -> None:
@@ -88,7 +88,7 @@ class TableBuilder:
     def check(self, expression: str) -> None:
         self._checks.append(expression)
 
-    def enum_values(self, mapping, *, retired=None):
+    def enum_values(self, mapping: Mapping[int, tuple[str, int | str]], *, retired: Iterable[int] | None = None) -> None:
         """Set the active lookup rows while retaining their storage IDs."""
         from .lookup import lookup_rows
 
@@ -110,9 +110,11 @@ class TableBuilder:
 
 
 class TableEditor(TableBuilder):
+    _restoring_enums: bool
+
     """Record changes to a table already present in the replayed schema."""
 
-    def __init__(self, table: Table):
+    def __init__(self, table: Table) -> None:
         super().__init__(table.name)
         self._columns = list(table.columns)
         self._indexes = list(table.indexes)
@@ -245,7 +247,7 @@ class TableEditor(TableBuilder):
 class StructuralQuery:
     """The schema-only operations available to a structural migration step."""
 
-    def __init__(self, schema: Schema):
+    def __init__(self, schema: Schema) -> None:
         self._schema = schema
 
     @property
@@ -253,7 +255,7 @@ class StructuralQuery:
         return self._schema
 
     @asynccontextmanager
-    async def create(self, name: str) -> AsyncIterator[TableBuilder]:
+    async def create(self, name: str) -> AsyncGenerator[TableBuilder]:
         builder = TableBuilder(name)
         yield builder
         self._schema = self._schema.add_table(builder._build())
@@ -265,7 +267,7 @@ class StructuralQuery:
         self._schema = replace(self._schema, tables=tables)
 
     @asynccontextmanager
-    async def table(self, name: str) -> AsyncIterator[TableEditor]:
+    async def table(self, name: str) -> AsyncGenerator[TableEditor]:
         try:
             original = self._schema.table(name)
         except KeyError as error:

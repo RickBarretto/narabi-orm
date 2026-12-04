@@ -5,12 +5,16 @@ written before a rename can still refer to the old table or column name,
 even if the application model now uses a different name.
 """
 
+from collections.abc import Awaitable, Generator, Sequence
 from dataclasses import dataclass, replace
+from typing import Any, Literal, overload
 
 from ...database import Database, _owned_transaction, _Transaction, identifier
 from ...models.timestamps import decode_datetime, encode_datetime
 from ..errors import MigrationError
 from ..schema import Schema, Table
+
+type _Rows = list[tuple[object, ...]]
 
 
 @dataclass(slots=True)
@@ -20,7 +24,11 @@ class _Step:
     readonly: bool
     closed: bool = False
 
-    async def execute(self, sql, parameters, *, fetch=False):
+    @overload
+    async def execute(self, sql: str, parameters: Sequence[object], *, fetch: Literal[True]) -> _Rows: ...
+    @overload
+    async def execute(self, sql: str, parameters: Sequence[object], *, fetch: Literal[False] = False) -> int: ...
+    async def execute(self, sql: str, parameters: Sequence[object], *, fetch: bool = False) -> _Rows | int:
         if _owned_transaction(self.database._active) is not self.transaction:
             raise MigrationError("Historical queries require their active migration transaction")
         if self.closed:
@@ -60,7 +68,7 @@ class HistoricalRelation:
     def _columns_sql(self) -> str:
         return ", ".join(identifier(column.name) for column in self._table.columns)
 
-    def _row(self, values) -> dict[str, object]:
+    def _row(self, values: Sequence[object]) -> dict[str, object]:
         result = {}
         for column, value in zip(self._table.columns, values, strict=True):
             if value is not None:
@@ -89,11 +97,11 @@ class HistoricalRelation:
         )
         return [self._row(row) for row in rows]
 
-    def __await__(self):
+    def __await__(self) -> Generator[Any, None, list[dict[str, object]]]:
         return self.all().__await__()
 
     @property
-    def exists(self):
+    def exists(self) -> Awaitable[bool]:
         return self._exists()
 
     async def _exists(self) -> bool:
@@ -140,7 +148,7 @@ class HistoricalRelation:
 class HistoricalQuery:
     """Resolve data operations against a historical schema snapshot."""
 
-    def __init__(self, database: Database, schema: Schema, *, readonly: bool = False):
+    def __init__(self, database: Database, schema: Schema, *, readonly: bool = False) -> None:
         transaction = _owned_transaction(database._active)
         if transaction is None:
             raise MigrationError("Historical queries require an active migration transaction")

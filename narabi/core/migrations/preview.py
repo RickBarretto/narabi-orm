@@ -4,13 +4,14 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from graphlib import CycleError, TopologicalSorter
 from itertools import groupby
+from typing import cast
 
-from .._driver import Driver, resolve_driver
+from .._driver import Driver, Preview, resolve_driver
 from ..database import identifier
 from ..schema.definitions import _field_sql, _lookup_statements
 from .diff import Change
 from .generate import _PHASES, destructive, ordered_changes
-from .schema import Index, Table
+from .schema import Column, Index, Table
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,7 +58,7 @@ def _order_tables(changes: list[Change], *, adding: bool) -> list[Change]:
     definitions = {change.table: change for change in changes}
     graph = TopologicalSorter()
     for name, change in definitions.items():
-        table = change.after if adding else change.before
+        table = cast(Table, change.after if adding else change.before)
         graph.add(name, *dict.fromkeys(
             column.references.table
             for column in table.columns
@@ -69,7 +70,7 @@ def _order_tables(changes: list[Change], *, adding: bool) -> list[Change]:
     return [definitions[name] for name in (names if adding else reversed(names))]
 
 
-def _column_sql(change: Change, driver: Driver, table: str):
+def _column_sql(change: Change, driver: Driver, table: str) -> Preview | None:
     """Render a column change or report why it needs further planning.
 
     Examples
@@ -82,7 +83,7 @@ def _column_sql(change: Change, driver: Driver, table: str):
         >>> _column_sql(change, resolve_driver("postgresql"), 'ALTER TABLE "items"')
         (('ALTER TABLE "items" DROP COLUMN "code";',), None)
     """
-    old, new = change.before, change.after
+    old, new = cast(Column, change.before), cast(Column, change.after)
     match change.kind:
         case "rename_column":
             return (f"{table} RENAME COLUMN {identifier(old.name)} TO {identifier(new.name)};",), None
@@ -94,7 +95,7 @@ def _column_sql(change: Change, driver: Driver, table: str):
             return driver.preview_change_column(table, old, new)
 
 
-def _add_column_sql(column, driver, table):
+def _add_column_sql(column: Column, driver: Driver, table: str) -> Preview:
     """Render ADD COLUMN if the driver can execute it directly.
 
     Examples
@@ -109,21 +110,21 @@ def _add_column_sql(column, driver, table):
     return (f"{table} ADD COLUMN {_field_sql(column._definition(), driver)};",), None
 
 
-def _sql(change: Change, driver: Driver):
-    new = change.after
+def _sql(change: Change, driver: Driver) -> Preview:
     name = identifier(change.table)
     table = f"ALTER TABLE {name}"
     match change.kind:
         case "add_table":
+            new = cast(Table, change.after)
             return (*_table_sql(new, driver), *_lookup_statements(new.name, new.lookup or ())), None
         case "drop_table":
             return (f"DROP TABLE {name};",), None
         case "rename_column" | "add_column" | "drop_column" | "change_column":
-            return _column_sql(change, driver, table)
+            return cast(Preview, _column_sql(change, driver, table))
     return _auxiliary_sql(change, driver, table)
 
 
-def _auxiliary_sql(change, driver, table):
+def _auxiliary_sql(change: Change, driver: Driver, table: str) -> Preview:
     """Render native index and check operations when a dialect permits it.
 
     Examples
@@ -132,20 +133,20 @@ def _auxiliary_sql(change, driver, table):
         >>> _auxiliary_sql(Change("drop_check", "items"), None, 'ALTER TABLE "items"')
         ((), 'requires finding or rebuilding the existing check constraint')
     """
-    old, new = change.before, change.after
     match change.kind:
         case "drop_index" | "change_index":
-            return (f"DROP INDEX {identifier(old.name)};",), None
+            return (f"DROP INDEX {identifier(cast(str, cast(Index, change.before).name))};",), None
         case "add_index":
-            return (_index_sql(change.table, new, name=new.name),), None
+            new = cast(Index, change.after)
+            return (_index_sql(change.table, new, name=cast(str, new.name)),), None
         case "drop_check":
             return (), "requires finding or rebuilding the existing check constraint"
         case "add_check":
-            return driver.preview_add_check(table, new)
+            return driver.preview_add_check(table, cast(str, change.after))
     raise ValueError(f"Unsupported migration change {change.kind!r}")
 
 
-def _phase_changes(phase, changes):
+def _phase_changes(phase: int, changes: list[Change]) -> list[Change]:
     """Order table additions and removals by their references.
 
     Examples
@@ -159,7 +160,7 @@ def _phase_changes(phase, changes):
     return changes
 
 
-def _review_change(change, reviews):
+def _review_change(change: Change, reviews: list[str]) -> None:
     """Flag required columns that may need to be backfilled.
 
     Examples
@@ -171,8 +172,9 @@ def _review_change(change, reviews):
         >>> reviews
         ["Required column 'items'.'code' may need a backfill."]
     """
-    if change.kind == "add_column" and not change.after.nullable and change.after.default is None:
-        reviews.append(f"Required column {change.table!r}.{change.after.name!r} may need a backfill.")
+    column = cast(Column, change.after)
+    if change.kind == "add_column" and not column.nullable and column.default is None:
+        reviews.append(f"Required column {change.table!r}.{column.name!r} may need a backfill.")
 
 
 def preview_sql(changes: Iterable[Change], dialect: str) -> SQLPreview:

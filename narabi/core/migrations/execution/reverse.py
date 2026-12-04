@@ -1,13 +1,17 @@
 """Reverse recorded structural migrations without discarding data implicitly."""
 
+from collections.abc import Iterator, Sequence
 from inspect import iscoroutinefunction
 from pathlib import Path
+from types import FunctionType, ModuleType
+from typing import cast
 
 from ...database import Database, identifier
 from ..diff import diff
 from ..errors import MigrationError
-from ..replay import migration_steps, replay_steps
-from ..schema import Schema
+from ..planning import _Action
+from ..replay import _Declaration, migration_steps, replay_steps
+from ..schema import Schema, Table
 from .executor import (
     _DataStep,
     _Edit,
@@ -20,7 +24,7 @@ from .executor import (
 from .history import _TABLE, _load, _read, _sources, _verify
 
 
-def _inverse(edits, name):
+def _inverse(edits: Sequence[_Edit], name: str) -> list[_Edit]:
     result = []
     for edit in reversed(edits):
         changes_identity = False
@@ -36,7 +40,7 @@ def _inverse(edits, name):
     return result
 
 
-async def _protect_data(database, edit, name):
+async def _protect_data(database: Database, edit: _Edit, name: str) -> None:
     if edit.before is None:
         return
     table = identifier(edit.name)
@@ -48,7 +52,7 @@ async def _protect_data(database, edit, name):
     await _protect_columns(database, edit, name, table)
 
 
-async def _protect_columns(database, edit, name, table):
+async def _protect_columns(database: Database, edit: _Edit, name: str, table: str) -> None:
     """Reject dropping populated columns during automatic rollback.
 
     Examples
@@ -59,7 +63,7 @@ async def _protect_columns(database, edit, name, table):
         >>> assert run(_protect_columns(None, SimpleNamespace(origins=(), before=SimpleNamespace(columns=())), "initial", "notes")) is None
     """
     retained = {source for _, source in edit.origins}
-    for column in (column for column in edit.before.columns if column.name not in retained):
+    for column in (column for column in cast(Table, edit.before).columns if column.name not in retained):
         field = identifier(column.name)
         rows = await database.execute(f"SELECT 1 FROM {table} WHERE {field} IS NOT NULL LIMIT 1", fetch=True)
         if rows:
@@ -69,19 +73,19 @@ async def _protect_columns(database, edit, name, table):
 
 
 class _RollbackQuery(_RecordingQuery):
-    def __init__(self, schema, name):
+    def __init__(self, schema: Schema, name: str) -> None:
         super().__init__(schema)
         self._location = name
         self._restoring_enums = True
         self._data = []
 
-    def data(self, function):
+    def data(self, function: FunctionType) -> None:
         if not iscoroutinefunction(function):
             raise TypeError("Rollback data steps must be async functions")
         step = _DataStep(function, "rollback", self.schema, f"{self._location}.{function.__name__}")
         self._data.append((len(self.edits), step))
 
-    def actions(self):
+    def actions(self) -> Iterator[_Action]:
         boundary = 0
         for stop, step in self._data:
             yield from self.edits[boundary:stop]
@@ -91,7 +95,10 @@ class _RollbackQuery(_RecordingQuery):
 
 
 # The rollback needs both schemas, the recorded declarations, and the forward edits.
-async def _reverse_file(database, schemas, name, declarations, forward_edits, *, allow_destructive):  # noqa: PLR0913
+async def _reverse_file(  # noqa: PLR0913
+    database: Database, schemas: tuple[Schema, Schema], name: str, declarations: Sequence[_Declaration],
+    forward_edits: Sequence[_Edit], *, allow_destructive: bool,
+) -> None:
     """Apply the explicit rollback or derive a data-preserving inverse.
 
     Examples
@@ -126,7 +133,9 @@ async def _reverse_file(database, schemas, name, declarations, forward_edits, *,
         )
 
 
-async def _replay_boundaries(modules):
+async def _replay_boundaries(
+    modules: Sequence[ModuleType],
+) -> tuple[_RecordingQuery, list[tuple[Schema, int]], list[tuple[_Declaration, ...]]]:
     """Record the schema and edit boundary after every applied file.
 
     Examples

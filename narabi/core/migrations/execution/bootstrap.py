@@ -1,11 +1,17 @@
 """Create an initial schema atomically in an empty database."""
 
+from collections.abc import Awaitable, Callable
+
+from ...database import Database
 from ...schema import schema_statements
 from ..errors import MigrationError
+from ..schema import Schema
 from .executor import _migration_transaction, _validate_edits
 
 
-async def load_schema(database, schema, *, record_baseline=None):
+async def load_schema(
+    database: Database, schema: Schema, *, record_baseline: Callable[[Database], Awaitable[None]] | None = None,
+) -> None:
     schema.validate()
     _validate_edits(schema, (), allow_destructive=False)
     statements = schema_statements(
