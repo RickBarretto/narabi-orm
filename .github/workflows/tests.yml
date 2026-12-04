@@ -56,6 +56,21 @@ jobs:
           import sys
 
           import narabi
+          from narabi.core import Driver
+          from narabi.database import Database
+          from narabi.driver import postgresql, sqlite
+          from narabi.migrations import Schema
+          from narabi.core.migrations import Schema as CoreSchema
+          from narabi.schema import generate_sql
+
+          sqlite_driver: Driver = sqlite.driver
+          postgres_driver: Driver = postgresql.driver
+          assert Database is narabi.Database
+          assert Schema is CoreSchema
+          assert (sqlite_driver.placeholder, postgres_driver.placeholder) == ("?", "%s")
+          definitions = {"tables": [{"name": "events", "fields": [{"name": "at", "type": "datetime"}]}]}
+          assert '"at" TEXT' in generate_sql(definitions, "sqlite")
+          assert '"at" TIMESTAMPTZ' in generate_sql(definitions, "postgresql")
 
           extra = os.environ["NARABI_WHEEL_EXTRA"]
           has_sqlite = extra in {"sqlite", "all"}
