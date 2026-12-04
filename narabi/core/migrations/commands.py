@@ -26,8 +26,8 @@ from . import (
 from . import (
     diff as schema_diff,
 )
-from .executor import _DataStep
-from .history import _replay, pending_plan
+from .execution.executor import _DataStep
+from .execution.history import _replay, pending_plan
 
 
 def _changes(project, rename, allow_drop_add):

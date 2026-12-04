@@ -16,7 +16,7 @@ from asyncio import run
 from pathlib import Path
 
 from ..migrations import schema_from_models
-from ..migrations.history import _replay
+from ..migrations.execution.history import _replay
 from ..project.config import Project, _selected_project
 from .definitions import generate_sql
 
@@ -89,7 +89,7 @@ def load_models(*, database_config: Path | None = None, profile: str | None = No
     ...     names = run(db.execute("SELECT name FROM sqlite_schema WHERE type = 'table'", fetch=True))
     ...     assert len(names) == 1
     """
-    from ..migrations.bootstrap import load_schema
+    from ..migrations.execution.bootstrap import load_schema
 
     project = _selected_project(database_config, profile)
     run(load_schema(project.database(), _model_schema(project)))
@@ -107,7 +107,7 @@ def dump_schema(path: Path):
     ...         dump_schema(snapshot)
     ...     assert json.loads(snapshot.read_text()) == {"version": 1, "migrations": [], "tables": []}
     """
-    from ..migrations.snapshot import dump_snapshot
+    from ..migrations.execution.snapshot import dump_snapshot
 
     run(dump_snapshot(path, Project.load().migrations()))
 
@@ -126,7 +126,7 @@ def load_schema(path: Path, *, database_config: Path | None = None, profile: str
     ...     load_schema(snapshot, database_config=config)
     ...     assert Path(directory, "notes.sqlite3").is_file()
     """
-    from ..migrations.snapshot import load_snapshot
+    from ..migrations.execution.snapshot import load_snapshot
 
     project = _selected_project(database_config, profile)
     run(load_snapshot(project.database(), path, project.migrations()))

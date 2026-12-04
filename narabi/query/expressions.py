@@ -1,5 +1,7 @@
 """Compatibility imports for `narabi.query.expressions`.
 
+Implementation lives in `narabi.core.query.expressions`.
+
 >>> from narabi.core.query.expressions import Aggregate as original
 >>> assert Aggregate is original
 """

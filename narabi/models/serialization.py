@@ -1,5 +1,7 @@
 """Compatibility imports for `narabi.models.serialization`.
 
+Implementation lives in `narabi.core.models.serialization`.
+
 >>> from narabi.core.models.serialization import T as original
 >>> assert T is original
 """

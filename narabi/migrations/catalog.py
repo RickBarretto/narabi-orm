@@ -1,5 +1,7 @@
 """Compatibility imports for `narabi.migrations.catalog`.
 
+Implementation lives in `narabi.core.migrations.catalog`.
+
 >>> from narabi.core.migrations.catalog import CatalogColumn as original
 >>> assert CatalogColumn is original
 """

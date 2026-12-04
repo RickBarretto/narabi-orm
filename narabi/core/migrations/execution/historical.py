@@ -2,10 +2,10 @@
 
 from dataclasses import dataclass, replace
 
-from ..database import Database, _owned_transaction, _Transaction, identifier
-from ..models.timestamps import decode_datetime, encode_datetime
-from .errors import MigrationError
-from .schema import Schema, Table
+from ...database import Database, _owned_transaction, _Transaction, identifier
+from ...models.timestamps import decode_datetime, encode_datetime
+from ..errors import MigrationError
+from ..schema import Schema, Table
 
 
 @dataclass(slots=True)

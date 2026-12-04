@@ -9,9 +9,11 @@ from pathlib import Path
 from types import ModuleType
 from uuid import uuid4
 
-from ..database import Database, identifier
-from ..models.timestamps import decode_datetime, utc_now
-from .errors import MigrationError
+from ...database import Database, identifier
+from ...models.timestamps import decode_datetime, utc_now
+from ..errors import MigrationError
+from ..replay import replay
+from ..schema import HISTORY_TABLE, Schema
 from .executor import (
     _drift,
     _execute,
@@ -19,8 +21,6 @@ from .executor import (
     _prepare,
     _require_backend,
 )
-from .replay import replay
-from .schema import HISTORY_TABLE, Schema
 
 _TABLE = identifier(HISTORY_TABLE)
 
@@ -140,6 +140,9 @@ async def _ensure_history(database):
 @asynccontextmanager
 async def _pending_migrations(database, sources, *, allow_destructive):
     """Prepare pending migrations and keep their modules loaded for execution.
+
+    Historical data steps can resolve their module through sys.modules
+    until the caller finishes applying the plan.
 
     >>> from asyncio import run
     >>> async def empty_plan():

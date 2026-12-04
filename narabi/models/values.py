@@ -1,5 +1,7 @@
 """Compatibility imports for `narabi.models.values`.
 
+Implementation lives in `narabi.core.models.values`.
+
 >>> from narabi.core.models.values import VALUE_CHECK_PREFIX as original
 >>> assert VALUE_CHECK_PREFIX is original
 """

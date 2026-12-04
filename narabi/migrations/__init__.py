@@ -1,5 +1,7 @@
 """Compatibility imports for `narabi.migrations`.
 
+Implementation lives in `narabi.core.migrations`.
+
 >>> from narabi.core.migrations import AppliedMigration as original
 >>> assert AppliedMigration is original
 """

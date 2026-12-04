@@ -1,5 +1,7 @@
 """Compatibility imports for `narabi.migrations.postgres_executor`.
 
+Implementation lives in `narabi.driver.postgresql.edits`.
+
 >>> from narabi.driver.postgresql.edits import apply_postgresql_edit as original
 >>> assert apply_postgresql_edit is original
 """

@@ -2,11 +2,11 @@
 
 import json
 
-from ..models.timestamps import utc_now
+from ...models.timestamps import utc_now
+from ..errors import MigrationError
+from ..replay import migration_steps, replay
 from .bootstrap import load_schema
-from .errors import MigrationError
 from .history import _TABLE, _ensure_history, _load, _sources
-from .replay import migration_steps, replay
 
 
 async def _snapshot(sources):

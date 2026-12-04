@@ -2,7 +2,7 @@ import unittest
 from contextlib import asynccontextmanager
 
 from narabi import Database
-from narabi.core.migrations.executor import _migration_transaction
+from narabi.core.migrations.execution.executor import _migration_transaction
 
 
 class PostgreSQLLockTests(unittest.IsolatedAsyncioTestCase):

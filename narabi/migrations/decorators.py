@@ -1,5 +1,7 @@
 """Compatibility imports for `narabi.migrations.decorators`.
 
+Implementation lives in `narabi.core.migrations.decorators`.
+
 >>> from narabi.core.migrations.decorators import migrate as original
 >>> assert migrate is original
 """

@@ -1,5 +1,7 @@
 """Compatibility imports for `narabi.fields.markers`.
 
+Implementation lives in `narabi.core.fields.markers`.
+
 >>> from narabi.core.fields.markers import CLASSIFICATIONS as original
 >>> assert CLASSIFICATIONS is original
 """
