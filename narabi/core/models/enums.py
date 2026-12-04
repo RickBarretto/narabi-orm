@@ -66,6 +66,23 @@ async def _check_reference(database: Database, model: Any, field: str, lookup: E
         raise EnumMappingError(f"{model.__name__}.{field}: expected a foreign key to {lookup.table}.id")
 
 
+async def _load_enum_ids(database: Database, enum: type[Enum], lookup: EnumLookup) -> dict[Enum, int]:
+    rows = await database.execute(
+        f"SELECT id, name, value FROM {identifier(lookup.table)}", fetch=True,
+    )
+    live = {name: (key, value) for key, name, value in rows}
+    mapping = {}
+    for name, value in lookup.members:
+        found = live.get(name)
+        if found is None or found[1] != value:
+            stored = "missing" if found is None else repr(found[1])
+            raise EnumMappingError(
+                f"{enum.__name__}.{name}: declares {value!r}, but {lookup.table} stores {stored}"
+            )
+        mapping[enum[name]] = found[0]
+    return mapping
+
+
 async def enum_ids(database: Database, model: Any, field: str) -> Mapping[Enum, int]:
     enum = model._record_enum_fields[field]
     lookup = enum._record_enum
@@ -75,20 +92,7 @@ async def enum_ids(database: Database, model: Any, field: str) -> Mapping[Enum, 
     if target not in cache:
         await _check_reference(database, model, field, lookup)
         if enum not in cache:
-            rows = await database.execute(
-                f"SELECT id, name, value FROM {identifier(lookup.table)}", fetch=True,
-            )
-            live = {name: (key, value) for key, name, value in rows}
-            mapping = {}
-            for name, value in lookup.members:
-                found = live.get(name)
-                if found is None or found[1] != value:
-                    stored = "missing" if found is None else repr(found[1])
-                    raise EnumMappingError(
-                        f"{enum.__name__}.{name}: declares {value!r}, but {lookup.table} stores {stored}"
-                    )
-                mapping[enum[name]] = found[0]
-            cache[enum] = mapping
+            cache[enum] = await _load_enum_ids(database, enum, lookup)
         cache[target] = cache[enum]
     return cache[target]
 

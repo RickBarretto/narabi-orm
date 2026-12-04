@@ -18,6 +18,24 @@ from ..stubs import generate_stub
 from .config import Project, _selected_project
 
 
+def _scaffold_models(root: Path) -> None:
+    if (root / "models.py").exists():
+        return
+    package = root / "models"
+    package.mkdir(exist_ok=True)
+    entry = package / "__init__.py"
+    if entry.exists():
+        return
+    with entry.open("x") as file:
+        file.write(
+            "from narabi import Increment, Primary, table\n\n\n"
+            "@table(timestamps=True)\n"
+            "class Entry:\n"
+            "    id: Primary[int] = Increment()\n"
+            "    title: str\n"
+        )
+
+
 def init(*, config: Path | None = None) -> None:
     """Configure Narabi and scaffold a model package.
 
@@ -34,19 +52,7 @@ def init(*, config: Path | None = None) -> None:
     project_file = path.name == "pyproject.toml"
     configured = "narabi" in parsed.get("tool", {}) if project_file else bool(parsed)
     if not configured:
-        package = path.parent / "models"
-        if not (path.parent / "models.py").exists():
-            package.mkdir(exist_ok=True)
-            entry = package / "__init__.py"
-            if not entry.exists():
-                with entry.open("x") as file:
-                    file.write(
-                        "from narabi import Increment, Primary, table\n\n\n"
-                        "@table(timestamps=True)\n"
-                        "class Entry:\n"
-                        "    id: Primary[int] = Increment()\n"
-                        "    title: str\n"
-                    )
+        _scaffold_models(path.parent)
         header = "[tool.narabi]\n" if project_file else ""
         database = "[tool.narabi.database]" if project_file else "[database]"
         separator = "\n\n" if content else ""
