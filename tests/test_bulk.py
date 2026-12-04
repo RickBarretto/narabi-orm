@@ -63,9 +63,8 @@ class BulkTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await Stock.bulk_insert([]), 0)
         self.assertEqual(await Stock.bulk_upsert([], conflict="sku", update="quantity"), 0)
         for conflict, update in [(None, "label"), ("missing", "label"), ("sku", "id"), ("sku", "sku")]:
-            with self.subTest(conflict=conflict, update=update):
-                with self.assertRaises((TypeError, ValueError)):
-                    await Stock.bulk_upsert([], conflict=conflict, update=update)
+            with self.subTest(conflict=conflict, update=update), self.assertRaises((TypeError, ValueError)):
+                await Stock.bulk_upsert([], conflict=conflict, update=update)
 
     async def test_sqlite(self):
         with TemporaryDirectory() as directory:

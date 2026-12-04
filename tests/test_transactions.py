@@ -297,12 +297,14 @@ class PooledCancellationTests(CancellationTests):
                 raise RuntimeError("rollback failed")
             await rollback(connection)
 
-        with patch.object(self.db, "_execute", capture):
-            with patch.object(self.connection_type, "rollback", fail_rollback):
-                with self.assertRaisesRegex(ValueError, "abort"):
-                    async with self.db.transaction():
-                        await self.entry.save()
-                        raise ValueError("abort")
+        with (
+            patch.object(self.db, "_execute", capture),
+            patch.object(self.connection_type, "rollback", fail_rollback),
+            self.assertRaisesRegex(ValueError, "abort"),
+        ):
+            async with self.db.transaction():
+                await self.entry.save()
+                raise ValueError("abort")
 
         self.assertTrue(connection_used.closed)
         self.assertFalse(self.entry.persisted)
