@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import partial
 from itertools import chain
 
 from ..database import database_for, identifier
@@ -141,6 +142,73 @@ def _register_conflict_key(upsert, bound, seen):
         seen.add(key)
 
 
+async def _flush_bulk_rows(database, columns, sql, shape, batch):
+    """Write one batch of rows with the same physical columns.
+
+    >>> from asyncio import run
+    >>> from types import SimpleNamespace
+    >>> async def execute(sql):
+    ...     return sql
+    >>> run(_flush_bulk_rows(SimpleNamespace(execute=execute), {}, ("INSERT INTO items", ""), (), [()]))
+    'INSERT INTO items DEFAULT VALUES'
+    """
+    insert_into, suffix = sql
+    if not shape:
+        return await database.execute(f"{insert_into} DEFAULT VALUES")
+    names = ", ".join(identifier(columns[path]) for path in shape)
+    row_sql = "(" + ", ".join([database.placeholder] * len(shape)) + ")"
+    bindings = tuple(value for row in batch for value in row)
+    values_sql = ", ".join([row_sql] * len(batch))
+    return await database.execute(
+        f"{insert_into} ({names}) VALUES {values_sql}{suffix}", bindings,
+    )
+
+
+async def _bulk_batches(rows, parameter_limit):
+    """Group consecutive rows by column shape and the driver's parameter limit.
+
+    >>> from asyncio import run
+    >>> async def rows():
+    ...     for row in ({"id": 1}, {"id": 2}, {"name": "Ada"}):
+    ...         yield row
+    >>> async def batches():
+    ...     return [batch async for batch in _bulk_batches(rows(), 2)]
+    >>> run(batches())
+    [(('id',), [(1,), (2,)]), (('name',), [('Ada',)])]
+    """
+    shape = ()
+    batch = []
+    async for bound in rows:
+        row_shape = tuple(bound)
+        capacity = min(500, max(1, parameter_limit // len(row_shape))) if row_shape else 1
+        if batch and (row_shape != shape or len(batch) >= capacity):
+            yield shape, batch
+            batch = []
+        shape = row_shape
+        batch.append(tuple(bound.values()))
+    if batch:
+        yield shape, batch
+
+
+async def _bind_bulk_rows(rows, bind, upsert):
+    """Bind streaming rows and reject repeated upsert conflict keys.
+
+    >>> from asyncio import run
+    >>> async def bind(row):
+    ...     return {"id": row}
+    >>> async def bound():
+    ...     return [row async for row in _bind_bulk_rows([1], bind, None)]
+    >>> run(bound())
+    [{'id': 1}]
+    """
+    seen = set()
+    for row in rows:
+        bound = await bind(row)
+        if upsert is not None:
+            _register_conflict_key(upsert, bound, seen)
+        yield bound
+
+
 async def bulk_write(model, rows, validate, *, db=None, upsert=None):
     source = iter(rows)
     sentinel = object()
@@ -150,36 +218,14 @@ async def bulk_write(model, rows, validate, *, db=None, upsert=None):
     database = database_for(None, db)
     columns = model._record_columns
     now = utc_now() if "updated_at" in model._record_managed_fields else None
-    insert_into, suffix = _bulk_insert_sql(model, upsert)
+    sql = _bulk_insert_sql(model, upsert)
+    parameter_limit = database._driver.parameter_limit
 
-    async def flush(shape, batch):
-        if not shape:
-            return await database.execute(f"{insert_into} DEFAULT VALUES")
-        names = ", ".join(identifier(columns[path]) for path in shape)
-        row_sql = "(" + ", ".join([database.placeholder] * len(shape)) + ")"
-        bindings = tuple(value for row in batch for value in row)
-        values_sql = ", ".join([row_sql] * len(batch))
-        return await database.execute(
-            f"{insert_into} ({names}) VALUES {values_sql}{suffix}", bindings,
-        )
+    bind = partial(_bind_bulk_row, model, validate=validate, database=database, now=now)
+    bound_rows = _bind_bulk_rows(chain((first,), source), bind, upsert)
 
     affected = 0
-    shape = ()
-    batch = []
-    seen = set()
-    parameter_limit = database._driver.parameter_limit
     async with database.transaction():
-        for row in chain((first,), source):
-            bound = await _bind_bulk_row(model, row, validate, database, now)
-            if upsert is not None:
-                _register_conflict_key(upsert, bound, seen)
-            row_shape = tuple(bound)
-            capacity = min(500, max(1, parameter_limit // len(row_shape))) if row_shape else 1
-            if batch and (row_shape != shape or len(batch) >= capacity):
-                affected += await flush(shape, batch)
-                batch.clear()
-            shape = row_shape
-            batch.append(tuple(bound.values()))
-        if batch:
-            affected += await flush(shape, batch)
+        async for shape, batch in _bulk_batches(bound_rows, parameter_limit):
+            affected += await _flush_bulk_rows(database, columns, sql, shape, batch)
     return affected

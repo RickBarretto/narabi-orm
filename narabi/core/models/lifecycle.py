@@ -1,6 +1,7 @@
 """Lifecycle notifications for model writes and field assignments."""
 
 from contextvars import ContextVar
+from functools import partial
 from inspect import isawaitable, iscoroutine, iscoroutinefunction
 
 from ..relations.references import field_value
@@ -70,13 +71,8 @@ class Lifecycle:
                     await result
 
     def schedule_completion(self, database, instance):
-        commit = rollback = None
-        if self.has("after", "commit"):
-            async def commit():
-                await self.run(instance, "after", "commit")
-        if self.has("after", "rollback"):
-            async def rollback():
-                await self.run(instance, "after", "rollback")
+        commit = partial(self.run, instance, "after", "commit") if self.has("after", "commit") else None
+        rollback = partial(self.run, instance, "after", "rollback") if self.has("after", "rollback") else None
         if commit is not None or rollback is not None:
             database._on_completion(id(instance), commit=commit, rollback=rollback)
 
@@ -117,7 +113,32 @@ def _install_change_tracking(cls, changes):
     if not changes and not any(getattr(base.__setattr__, "_record_lifecycle_setter", False) for base in cls.__mro__):
         return
 
-    original_setter = cls.__setattr__
+    cls.__setattr__ = _tracking_setter(cls.__setattr__, changes)
+
+
+def _notify_change(self, methods):
+    """Run change observers synchronously after field assignment.
+
+    >>> observed = []
+    >>> _notify_change("Earthsea", [observed.append])
+    >>> observed
+    ['Earthsea']
+    """
+    for method in methods:
+        result = method(self)
+        if isawaitable(result):
+            if iscoroutine(result):
+                result.close()
+            raise TypeError("@on.change requires a synchronous method")
+
+
+def _tracking_setter(original_setter, changes):
+    """Build a setter that preserves quiet writes and invokes field observers.
+
+    >>> setter = _tracking_setter(object.__setattr__, {})
+    >>> setter._record_lifecycle_setter
+    True
+    """
 
     def tracked_setattr(self, name, value):
         """Notify observers after a watched field changes.
@@ -147,12 +168,7 @@ def _install_change_tracking(cls, changes):
         finally:
             _quiet_receiver.reset(token)
         if watched and field_value(self, name) != previous:
-            for method in changes[name]:
-                result = method(self)
-                if isawaitable(result):
-                    if iscoroutine(result):
-                        result.close()
-                    raise TypeError("@on.change requires a synchronous method")
+            _notify_change(self, changes[name])
 
     tracked_setattr._record_lifecycle_setter = True
-    cls.__setattr__ = tracked_setattr
+    return tracked_setattr

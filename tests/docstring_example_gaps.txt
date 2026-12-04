@@ -191,7 +191,6 @@ narabi.core.models
 narabi.core.models.bulk
 narabi.core.models.bulk:Upsert
 narabi.core.models.bulk:bulk_write
-narabi.core.models.bulk:bulk_write.<locals>.flush
 narabi.core.models.bulk:physical_values
 narabi.core.models.bulk:upsert_columns
 narabi.core.models.bulk:upsert_columns.<locals>.expand
@@ -215,8 +214,6 @@ narabi.core.models.lifecycle:Lifecycle.__init__
 narabi.core.models.lifecycle:Lifecycle.has
 narabi.core.models.lifecycle:Lifecycle.run
 narabi.core.models.lifecycle:Lifecycle.schedule_completion
-narabi.core.models.lifecycle:Lifecycle.schedule_completion.<locals>.commit
-narabi.core.models.lifecycle:Lifecycle.schedule_completion.<locals>.rollback
 narabi.core.models.lifecycle:_After
 narabi.core.models.lifecycle:_Before
 narabi.core.models.lifecycle:_On
@@ -276,7 +273,6 @@ narabi.core.models.values:ValueColumns.unpack
 narabi.core.models.values:ValueColumns.unpack_component
 narabi.core.models.values:table_columns
 narabi.core.models.values:value
-narabi.core.models.values:value.<locals>.validate_components
 narabi.core.project.config
 narabi.core.project.config:Project
 narabi.core.project.config:Project.backend
