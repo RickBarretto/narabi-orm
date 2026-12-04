@@ -116,6 +116,27 @@ def _pagination_sql(relation, database, bind):
     return sql
 
 
+def _from_sql(relation):
+    """Render the table and joins along with the joins' default ordering keys.
+
+    >>> from narabi import Primary, table
+    >>> @table
+    ... class Entry:
+    ...     id: Primary[int]
+    >>> _from_sql(Entry.all)
+    (' FROM "entry"', [])
+    """
+    sql = f" FROM {relation.model._record_table}"
+    if relation._joins:
+        sql += ' AS "_narabi_root"'
+    join_keys = []
+    for index, join in enumerate(relation._joins):
+        clause, keys = _join_sql(relation, index, join)
+        sql += clause
+        join_keys.extend(keys)
+    return sql, join_keys
+
+
 def select_sql(relation, database, columns=None, *, aggregate_rows=False, generic_plan=False):
     """Compile a SELECT statement and its parameter list.
 
@@ -131,14 +152,8 @@ def select_sql(relation, database, columns=None, *, aggregate_rows=False, generi
     """
     if columns is None:
         columns = ", ".join(map(relation._field, relation.model._record_columns))
-    sql = f"SELECT {columns} FROM {relation.model._record_table}"
-    if relation._joins:
-        sql += ' AS "_narabi_root"'
-    join_keys = []
-    for index, join in enumerate(relation._joins):
-        clause, keys = _join_sql(relation, index, join)
-        sql += clause
-        join_keys.extend(keys)
+    source, join_keys = _from_sql(relation)
+    sql = f"SELECT {columns}{source}"
     params = []
 
     def bind(value):
@@ -178,7 +193,8 @@ def select_sql(relation, database, columns=None, *, aggregate_rows=False, generi
     return sql, params
 
 
-def _value_comparison(relation, database, bind, path, operator, value):
+# The compiler binds its context and passes the comparison's path, operator, and value.
+def _value_comparison(relation, database, bind, path, operator, value):  # noqa: PLR0913, PLR0917
     """Expand filters for persistent enums and fields stored in multiple columns.
 
     >>> from narabi import Database, Primary, table, value
@@ -205,17 +221,41 @@ def _value_comparison(relation, database, bind, path, operator, value):
         name = next((logical for logical, physical in model._record_columns.items() if physical == name), name)
     enum = model._record_enum_fields.get(name)
     if enum is not None:
-        if operator not in ("=", "<>") or isinstance(value, Operand):
-            raise ValueError("Enum filters require equality or inequality with a member or None")
-        if value is None:
-            return None
-        parameter = bind(bind_enum(model, name, value, lookup_name=True))
-        lookup = identifier(enum._record_enum.table)
-        return f"{relation._field(path)} {operator} (SELECT id FROM {lookup} WHERE name = {parameter})"
+        return _enum_comparison(relation, bind, (model, name, enum), (path, operator, value))
 
     mapping = relation._value_columns(path)
     if mapping is None:
         return None
+    return _mapped_comparison(relation, database, bind, mapping, (path, operator, value))
+
+
+def _enum_comparison(relation, bind, enum_field, comparison):
+    """Render an enum lookup by name, or pass a null comparison through.
+
+    >>> _enum_comparison(None, None, (None, "status", None), ("status", "=", None)) is None
+    True
+    """
+    model, name, enum = enum_field
+    path, operator, value = comparison
+    if operator not in ("=", "<>") or isinstance(value, Operand):
+        raise ValueError("Enum filters require equality or inequality with a member or None")
+    if value is None:
+        return None
+    parameter = bind(bind_enum(model, name, value, lookup_name=True))
+    lookup = identifier(enum._record_enum.table)
+    return f"{relation._field(path)} {operator} (SELECT id FROM {lookup} WHERE name = {parameter})"
+
+
+def _mapped_comparison(relation, database, bind, mapping, comparison):
+    """Compare all component columns of a value together.
+
+    >>> from types import SimpleNamespace
+    >>> relation = SimpleNamespace(_field=str)
+    >>> mapping = SimpleNamespace(name="point", paths=("point.x",))
+    >>> _mapped_comparison(relation, None, None, mapping, ("point", "=", None))
+    '(point.x IS NULL)'
+    """
+    path, operator, value = comparison
     if operator not in ("=", "<>") or isinstance(value, Operand):
         raise ValueError("Whole-value predicates require equality or inequality with a value or None")
     qualifier = path[:-len(mapping.name)]
@@ -246,14 +286,9 @@ def where_sql(relation, database, bind):
     field_parameter = partial(relation._field_parameter, database)
     compare_value = partial(_value_comparison, relation, database, bind)
     predicates = []
-    for name, value in relation.filters:
-        expanded = compare_value(name, "=", value)
-        if expanded is not None:
-            predicates.append(expanded)
-        elif value is None:
-            predicates.append(f"{relation._field(name)} IS NULL")
-        else:
-            predicates.append(f"{relation._field(name)} = {bind(field_parameter(name, value))}")
+    predicates.extend(
+        _keyword_filter(relation._field, bind, field_parameter, compare_value, pair) for pair in relation.filters
+    )
     predicates.extend(
         compile_predicate(expression, relation._operand, bind, database.backend, field_parameter, compare_value)
         for expression in relation.expressions
@@ -265,6 +300,21 @@ def where_sql(relation, database, bind):
     if getattr(relation.model, "_record_soft_delete", False) and not relation._show_deleted:
         predicates.append(f"{relation._field('deleted_at')} IS NULL")
     return " WHERE " + " AND ".join(predicates) if predicates else ""
+
+
+def _keyword_filter(field, bind, field_parameter, compare_value, pair):
+    """Compile a keyword equality filter without binding SQL NULL.
+
+    >>> _keyword_filter(str, str, None, lambda *_: None, ("label", None))
+    'label IS NULL'
+    """
+    name, value = pair
+    expanded = compare_value(name, "=", value)
+    if expanded is not None:
+        return expanded
+    if value is None:
+        return f"{field(name)} IS NULL"
+    return f"{field(name)} = {bind(field_parameter(name, value))}"
 
 
 def field_owner(relation, path):

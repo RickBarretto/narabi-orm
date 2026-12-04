@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
+from functools import partial
 
 from .._driver import resolve_driver
 
@@ -183,7 +184,7 @@ class _Fields:
 it = _Fields()
 
 
-def _compile_comparison(operand, operator, value, column, bind, field_value, compare_value):
+def _compile_comparison(comparison, column, bind, field_value, compare_value):
     """Compile a comparison, giving mapped fields first chance to expand it.
 
     >>> def expand(path, operator, value):
@@ -191,9 +192,10 @@ def _compile_comparison(operand, operator, value, column, bind, field_value, com
     ...     return '"aisle" = ?'
     >>> def render(field):
     ...     raise AssertionError("The mapped comparison already rendered SQL")
-    >>> _compile_comparison(it.location, "=", "A", render, str, None, expand)
+    >>> _compile_comparison(it.location == "A", render, str, None, expand)
     '"aisle" = ?'
     """
+    operand, operator, value = comparison.field, comparison.operator, comparison.value
     if isinstance(operand, Field):
         expanded = compare_value(operand._path, operator, value)
         if expanded is not None:
@@ -202,16 +204,44 @@ def _compile_comparison(operand, operator, value, column, bind, field_value, com
     if isinstance(operand, Field) and not isinstance(value, Operand):
         value = field_value(operand._path, value)
     if value is None:
-        if operator == "=":
-            return f"{left} IS NULL"
-        if operator == "<>":
-            return f"{left} IS NOT NULL"
-        raise ValueError("Null comparisons require equality or inequality")
+        return _compile_null_comparison(left, operator)
     right = column(value) if isinstance(value, Operand) else bind(value)
     return f"{left} {operator} {right}"
 
 
-def compile_predicate(
+def _compile_null_comparison(column, operator):
+    """Render a comparison against SQL NULL.
+
+    >>> _compile_null_comparison('"label"', "<>")
+    '"label" IS NOT NULL'
+    """
+    if operator == "=":
+        return f"{column} IS NULL"
+    if operator == "<>":
+        return f"{column} IS NOT NULL"
+    raise ValueError("Null comparisons require equality or inequality")
+
+
+def _compile_term(node, column, bind, backend, comparison):
+    """Render a predicate term without descending into boolean operators.
+
+    >>> _compile_term(it.label, lambda field: field._path, str, "sqlite", None)
+    'label'
+    """
+    match node:
+        case Operand():
+            return column(node)
+        case _Comparison():
+            return comparison(node)
+        case _Contains(field, text):
+            function = resolve_driver(backend).contains_function
+            return f"{function}({column(field)}, {bind(text)}) > 0"
+        case _:
+            raise TypeError("Expected a query predicate")
+
+
+# Callers select the dialect, SQL callbacks, and the two distinct field conversion hooks.
+def compile_predicate(  # noqa: PLR0913, PLR0917
     predicate: Predicate,
     column: Callable[[Operand], str],
     bind: Callable[[object], str],
@@ -219,20 +249,16 @@ def compile_predicate(
     field_value: Callable[[str, object], object],
     compare_value: Callable[[str, str, object], str | None],
 ) -> str:
+    comparison = partial(_compile_comparison, column=column, bind=bind,
+                         field_value=field_value, compare_value=compare_value)
+
     def compile_node(node):
         match node:
-            case Operand():
-                return column(node)
-            case _Comparison(operand, operator, value):
-                return _compile_comparison(operand, operator, value, column, bind, field_value, compare_value)
-            case _Contains(field, text):
-                function = resolve_driver(backend).contains_function
-                return f"{function}({column(field)}, {bind(text)}) > 0"
             case _Boolean(left, operator, right):
                 return f"({compile_node(left)} {operator} {compile_node(right)})"
             case _Not(operand):
                 return f"NOT ({compile_node(operand)})"
             case _:
-                raise TypeError("Expected a query predicate")
+                return _compile_term(node, column, bind, backend, comparison)
 
     return compile_node(predicate)

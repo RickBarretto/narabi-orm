@@ -105,13 +105,11 @@ async def fetch_rows(relation, database, sql, params, paths):
     ...     assert asyncio.run(fetch_rows(query, db, 'SELECT "label" FROM entry', [], ("label",))) == [("Ada",)]
     ...     execute.assert_awaited_once_with('SELECT "label" FROM entry', [], fetch=True)
     """
-    codecs = []
-    for index, path in enumerate(paths):
-        if path is None:
-            continue
-        model, field, _ = relation._field_owner(path)
-        if field in model._record_enum_fields:
-            codecs.append((index, model, field))
+    owners = ((index, relation._field_owner(path)) for index, path in enumerate(paths) if path is not None)
+    codecs = [
+        (index, model, field) for index, (model, field, _) in owners
+        if field in model._record_enum_fields
+    ]
     if not codecs:
         return await database.execute(sql, params, fetch=True)
     async with database._operation():
@@ -183,7 +181,8 @@ async def project_records(relation, target):
     if not isinstance(target, type) or "_record_metadata" not in vars(target) or hasattr(target, "_record_key"):
         raise TypeError("select() expects a non-persistent @record class")
     names = tuple(field.name for field in attrs.fields(target) if field.init)
-    mappings = relation.model._record_value_fields
+    value_fields = relation.model._record_value_fields
+    mappings = {name: value_fields[name] for name in names if name in value_fields}
     paths = tuple(path for name in names for path in (mappings[name].paths if name in mappings else (name,)))
     columns = ", ".join(map(relation._field, paths)) or "1"
     if relation._unbound:
@@ -191,15 +190,19 @@ async def project_records(relation, target):
     database = relation._query_database()
     sql, params = relation._select(database, columns)
     rows = await relation._fetch(database, sql, params, paths)
-    results = []
-    for row in rows:
-        values = dict(zip(paths, row, strict=False))
-        for name in names:
-            if name in mappings:
-                mapping = mappings[name]
-                values[name] = mapping.load({path: values.pop(path) for path in mapping.paths})
-        results.append(from_values(target, values))
-    return results
+    return [from_values(target, _projected_values(paths, row, mappings)) for row in rows]
+
+
+def _projected_values(paths, row, mappings):
+    """Reassemble mapped values from a projected row's physical columns.
+
+    >>> _projected_values(("label",), ("Ada",), {})
+    {'label': 'Ada'}
+    """
+    values = dict(zip(paths, row, strict=False))
+    for name, mapping in mappings.items():
+        values[name] = mapping.load({path: values.pop(path) for path in mapping.paths})
+    return values
 
 
 async def project_rows(relation, expressions):
