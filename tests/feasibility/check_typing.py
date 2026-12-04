@@ -15,31 +15,35 @@ from .prototype import HasMany, Primary, fields, resolve
 def generate_stub(*models):
     lines = ["from typing import ClassVar, Self", "from .prototype import Relation", ""]
     for model in models:
-        metadata = fields(model)
-        parameters = inspect.signature(model).parameters
-        lines.extend(["", f"class {model.__name__}:"])
-        constructor = []
-        for name, info in metadata.items():
-            annotation = info.type.__name__
-            if info.nullable:
-                annotation += " | None"
-            lines.append(f"    {name}: {annotation}")
-            default = " = ..." if parameters[name].default is not inspect.Parameter.empty else ""
-            constructor.append(f"{name}: {annotation}{default}")
-        lines.append(f"    def __init__(self, {', '.join(constructor)}) -> None: ...")
-        primary = next(info.type.__name__ for info in metadata.values() if Primary in info.metadata)
-        lines.extend([
-            f"    all: ClassVar[Relation[{model.__name__}]]",
-            "    @classmethod",
-            f"    async def find(cls, value: {primary}) -> Self | None: ...",
-            "    async def save(self) -> None: ...",
-        ])
-        for name, member in vars(model).items():
-            if isinstance(member, HasMany):
-                hint = resolve(model, name, member.method, member.method.__annotations__["return"])
-                target, = get_args(hint)
-                lines.append(f"    @property\n    def {name}(self) -> Relation[{target.__name__}]: ...")
+        _append_model_stub(lines, model)
     return "\n".join(lines) + "\n"
+
+
+def _append_model_stub(lines, model):
+    metadata = fields(model)
+    parameters = inspect.signature(model).parameters
+    lines.extend(["", f"class {model.__name__}:"])
+    constructor = []
+    for name, info in metadata.items():
+        annotation = info.type.__name__
+        if info.nullable:
+            annotation += " | None"
+        lines.append(f"    {name}: {annotation}")
+        default = " = ..." if parameters[name].default is not inspect.Parameter.empty else ""
+        constructor.append(f"{name}: {annotation}{default}")
+    lines.append(f"    def __init__(self, {', '.join(constructor)}) -> None: ...")
+    primary = next(info.type.__name__ for info in metadata.values() if Primary in info.metadata)
+    lines.extend([
+        f"    all: ClassVar[Relation[{model.__name__}]]",
+        "    @classmethod",
+        f"    async def find(cls, value: {primary}) -> Self | None: ...",
+        "    async def save(self) -> None: ...",
+    ])
+    for name, member in vars(model).items():
+        if isinstance(member, HasMany):
+            hint = resolve(model, name, member.method, member.method.__annotations__["return"])
+            target, = get_args(hint)
+            lines.append(f"    @property\n    def {name}(self) -> Relation[{target.__name__}]: ...")
 
 
 CONSUMER = """from typing import assert_type

@@ -91,12 +91,15 @@ class _Catalog:
             if params != ("_narabi_migrations",):
                 raise AssertionError(params)
             return self.tables
+        return self._table_catalog(sql, params[0])
+
+    def _table_catalog(self, sql, table):
         if "FROM pg_catalog.pg_constraint AS con" in sql and "SELECT con.conname" in sql:
-            return self.constraints[params[0]]
+            return self.constraints[table]
         if "SELECT attribute.attname," in sql:
-            return self.columns[params[0]]
+            return self.columns[table]
         if "SELECT idx.relname" in sql:
-            return self.indexes[params[0]]
+            return self.indexes[table]
         raise AssertionError(sql)
 
 
