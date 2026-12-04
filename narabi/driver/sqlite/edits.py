@@ -23,6 +23,7 @@ from ...core.migrations.diff import _indexes
 from ...core.migrations.errors import MigrationError
 from ...core.migrations.preview import _index_sql, _table_sql
 from ...core.schema.definitions import _field_sql
+from . import driver
 
 
 def _renamed_table(edit):
@@ -86,7 +87,7 @@ async def _native_alter(database, before, after, edit):
         if desired_indexes.get(name) != index:
             await database.execute(f"DROP INDEX {identifier(name)}")
     for column in new_columns:
-        definition = _field_sql(column._definition(), "sqlite")
+        definition = _field_sql(column._definition(), driver)
         await database.execute(f"ALTER TABLE {identifier(after.name)} ADD COLUMN {definition}")
     for name, index in desired_indexes.items():
         if existing_indexes.get(name) != index:
@@ -134,7 +135,7 @@ async def _rebuild(database, edit):
 
     temporary_name = f"_narabi_rebuild_{uuid4().hex}"
     temporary = identifier(temporary_name)
-    create, = _table_sql(replace(after, name=temporary_name, indexes=()), "sqlite")
+    create, = _table_sql(replace(after, name=temporary_name, indexes=()), driver)
     await database.execute(create)
     retained = [identifier(column.name) for column in after.columns if column.name in origins]
     if retained:
@@ -191,7 +192,7 @@ async def apply_sqlite_edit(database, edit):
     []
     """
     if edit.before is None:
-        for statement in _table_sql(edit.after, "sqlite"):
+        for statement in _table_sql(edit.after, driver):
             await database.execute(statement)
         return
     if edit.after is None:

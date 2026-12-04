@@ -150,7 +150,7 @@ async def apply_postgresql_edit(database, edit, *, deferred=None):
 
     if before is None:
         columns = tuple(replace(column, references=None) for column in after.columns)
-        for statement in _table_sql(replace(after, columns=columns), "postgresql"):
+        for statement in _table_sql(replace(after, columns=columns), driver):
             await database.execute(statement)
         deferred.extend(
             _ForeignKey(table, column.name, column.references)
@@ -225,7 +225,7 @@ async def _apply_columns(database, table, changes, additions, deferred):
             deferred.append(_ForeignKey(table, current.name, current.references))
     alter = f"ALTER TABLE {identifier(table)}"
     for column in additions:
-        definition = _field_sql(replace(column, references=None)._definition(), "postgresql")
+        definition = _field_sql(replace(column, references=None)._definition(), driver)
         await database.execute(f"{alter} ADD COLUMN {definition}")
         if column.references is not None:
             deferred.append(_ForeignKey(table, column.name, column.references))
