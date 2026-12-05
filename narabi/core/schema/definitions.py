@@ -118,6 +118,11 @@ def _field_constraints(field: _Definition, kind: str, expected: type) -> list[st
 
 
 def _lookup_statements(name: str, rows: Iterable[tuple[int, str, int | str]]) -> Iterator[str]:
+    """Render enum lookup rows for standalone SQL output.
+
+    Ruff S608 flags the statement template. The table name is quoted as an
+    identifier and each type-checked row value is rendered as a SQL literal.
+    """
     for key, member, value in rows:
         if type(key) is not int or type(member) is not str or type(value) not in (int, str):
             raise ValueError(f"{name}: invalid enum lookup row")

@@ -66,6 +66,11 @@ def _sources(paths: Iterable[str | Path]) -> list[_Source]:
 
 @contextmanager
 def _load(sources: Iterable[_Source]) -> Generator[list[ModuleType]]:
+    """Execute trusted project migrations from the same bytes used for checksums.
+
+    Ruff S102 flags exec(). Migration declarations are registered by running
+    each Python file in its own temporary module namespace.
+    """
     modules = []
     try:
         for source in sources:

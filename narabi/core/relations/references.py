@@ -118,6 +118,11 @@ class ReferenceField:
         self._target = None
 
     def target(self) -> type[Any]:
+        """Resolve a reference from a trusted application model declaration.
+
+        Ruff S307 flags eval(). String annotations are Python expressions
+        evaluated in the declaring model's module and model namespace.
+        """
         if self._target is not None:
             return self._target
         target = self.info.type

@@ -3,6 +3,11 @@
 Keep identifiers and bound values separate. Identifiers are quoted as SQL
 syntax, while data values travel through driver bindings. Redacted error
 reporting keeps those values out of the statement wrapper.
+
+Ruff S608 flags interpolated statements. When reviewing those sites, check
+that names pass through identifier(), SQL fragments come from the statement
+compiler, and runtime values are passed separately as bindings. Offline
+schema generation emits SQL text and renders its values as SQL literals.
 """
 
 from collections.abc import Collection
