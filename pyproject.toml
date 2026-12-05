@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "narabi-orm"
-version = "0.2.0"
+version = "0.2.1"
 description = "An asynchronous Active Record ORM for Python."
 readme = "README.md"
 keywords = ["orm", "active-record", "async", "sqlite", "postgresql"]

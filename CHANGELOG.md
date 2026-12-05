@@ -1,6 +1,22 @@
 Changelog
 =========
 
+0.2.1 · 2026-12-04
+------------------
+
+### Fixed
+
+ -  Run rollback hooks before delivering cancellation so application cleanup
+    finishes before the cancelled transaction returns control to its caller.
+ -  Validate SQLite connection settings consistently before opening a database.
+
+### Changed
+
+ -  Separate the SQLite and PostgreSQL drivers from the ORM core while
+    preserving existing imports and CLI commands.
+ -  Expand package type annotations and executable documentation examples.
+    The package now passes ty without a baseline.
+
 0.2.0 · 2026-12-03
 ------------------
 
