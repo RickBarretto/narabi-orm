@@ -148,6 +148,8 @@ def _render_model(  # noqa: PLR0913, PLR0917
     for column in table.columns:
         field = _field_name(column.name, field_names)
         annotation = column.kind
+        # Ruff S101 flags this invariant. _supported_tables has already
+        # rejected catalog tables with an unknown column kind.
         assert annotation is not None
         physical = field
         if column.name in references:

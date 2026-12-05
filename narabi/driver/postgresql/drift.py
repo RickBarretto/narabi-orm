@@ -95,6 +95,7 @@ def _strip_outer_parentheses(tokens: list[str]) -> list[str]:
     while len(tokens) > pair_size and tokens[0] == "(" and tokens[-1] == ")":
         depth = 0
         for token in tokens[:-1]:
+            # Ruff S105 flags these SQL punctuation tokens.
             depth += (token == "(") - (token == ")")
             if depth == 0:
                 break
