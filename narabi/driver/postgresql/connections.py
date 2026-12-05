@@ -13,6 +13,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import attrs
+
 from ...core._sql import execute_statement
 from .._optional import load_driver
 
@@ -48,32 +50,29 @@ async def _postgresql_connection(target: str | Path) -> AsyncGenerator[Any]:
         await connection.close()
 
 
+@attrs.define(eq=False, repr=False, slots=False, match_args=False)
 class PostgreSQLConnections:
     """Hold the target and optional pool for a PostgreSQL database handle.
 
     Examples
     --------
 
-        >>> PostgreSQLConnections("dbname=books", pool=True).allows_write_lock
+        >>> handle = PostgreSQLConnections("dbname=books", pool=True)
+        >>> handle.allows_write_lock
         False
+        >>> assert handle._pool is None
     """
+
+    target: str | Path
+    _pool_enabled: bool = attrs.field(alias="pool", kw_only=True)
+    _pool: Any = attrs.field(default=None, init=False)
+    _pool_lock: Lock | None = attrs.field(init=False)
 
     allows_write_lock = False
     execute = staticmethod(execute_statement)
 
-    def __init__(self, target: str | Path, *, pool: bool) -> None:
-        """Create a handle whose pool starts when explicitly opened.
-
-        Examples
-        --------
-
-            >>> handle = PostgreSQLConnections("dbname=books", pool=True)
-            >>> assert handle._pool is None
-        """
-        self.target = target
-        self._pool_enabled = pool
-        self._pool = None
-        self._pool_lock = Lock() if pool else None
+    def __attrs_post_init__(self) -> None:
+        self._pool_lock = Lock() if self._pool_enabled else None
 
     @property
     def missing_file(self) -> bool:
