@@ -19,6 +19,8 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Self, cast
 
+import attrs
+
 from ._driver import resolve_driver
 from ._sql import SQLBindings
 from ._sql import identifier as identifier
@@ -35,6 +37,25 @@ from ._transactions import (
 )
 
 
+@attrs.frozen
+class SqliteSettings:
+    """Connection options for SQLite."""
+
+    journal_mode: str | None = None
+    synchronous: str | None = None
+    busy_timeout_ms: int | None = None
+
+
+@attrs.frozen
+class PostgresSettings:
+    """Connection options for PostgreSQL."""
+
+    pool: bool = False
+
+
+type DatabaseSettings = SqliteSettings | PostgresSettings
+
+
 class Database:
     """Own connections and transaction state for one configured backend.
 
@@ -45,14 +66,15 @@ class Database:
         >>> db.backend, db.placeholder
         ('sqlite', '?')
     """
-    def __init__(self, 
-        backend: str, 
-        database: str | Path, 
-        *, 
-        pool: bool = False, 
-        journal_mode: str | None = None,  # noqa: PLR0913
-        synchronous: str | None = None, 
-        busy_timeout_ms: int | None = None
+    def __init__(  # noqa: PLR0913
+        self,
+        backend: str,
+        database: str | Path,
+        *,
+        pool: bool = False,
+        journal_mode: str | None = None,
+        synchronous: str | None = None,
+        busy_timeout_ms: int | None = None,
     ) -> None:
         """Validate backend options and initialize a database handle.
 
@@ -65,10 +87,18 @@ class Database:
         if type(pool) is not bool:
             raise ValueError("pool must be a boolean and requires PostgreSQL when enabled")
         self._driver = resolve_driver(backend)
-        self._connection = self._driver.bind(
-            database, pool=pool, journal_mode=journal_mode,
-            synchronous=synchronous, busy_timeout_ms=busy_timeout_ms,
-        )
+        settings: DatabaseSettings
+        if backend == "sqlite":
+            if pool:
+                raise ValueError("pool must be a boolean and requires PostgreSQL when enabled")
+            settings = SqliteSettings(
+                journal_mode=journal_mode, synchronous=synchronous, busy_timeout_ms=busy_timeout_ms,
+            )
+        else:
+            if any(value is not None for value in (journal_mode, synchronous, busy_timeout_ms)):
+                raise ValueError("journal_mode, synchronous and busy_timeout_ms require SQLite")
+            settings = PostgresSettings(pool=pool)
+        self._connection = self._driver.bind(database, settings)
         self.backend = backend
         self.database = database
         self.placeholder = self._driver.placeholder

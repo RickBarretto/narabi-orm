@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
-    from .database import Database
+    from .database import Database, DatabaseSettings
     from .migrations.catalog import CatalogTable
     from .migrations.diff import Change
     from .migrations.planning import _Edit
@@ -78,10 +78,7 @@ class Driver(Protocol):
     identity_before_primary: str
     identity_after_primary: str
 
-    def bind(
-        self, target: str | Path, *, pool: bool, journal_mode: str | None,
-        synchronous: str | None, busy_timeout_ms: int | None,
-    ) -> BoundConnection: ...
+    def bind(self, target: str | Path, settings: DatabaseSettings) -> BoundConnection: ...
 
     def configured_target(self, root: Path, target: str) -> str | Path: ...
     def encode_datetime(self, value: datetime) -> datetime | str: ...
