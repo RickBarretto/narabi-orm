@@ -6,14 +6,9 @@ model and the fact that the field permits a missing value.
 """
 
 from types import UnionType
-from typing import TypeVar, Union, get_args, get_origin
+from typing import Union, get_args, get_origin
 
 from attrs import evolve, frozen
-
-# Compatibility exports from narabi.fields.markers.
-T = TypeVar("T")
-Minimum = TypeVar("Minimum")
-Maximum = TypeVar("Maximum")
 
 _NULLABLE_UNION_SIZE = 2
 

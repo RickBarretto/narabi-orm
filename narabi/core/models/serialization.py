@@ -12,7 +12,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
-from typing import Any, Never, TypeVar, get_args
+from typing import Any, Never, get_args
 
 import attrs
 from cattrs.preconf.json import make_converter
@@ -27,7 +27,6 @@ from .validation import FieldError, ValidationError, prefix_errors
 _converter = make_converter()
 _missing = object()
 _include_private = ContextVar("record_include_private", default=False)
-T = TypeVar("T")
 
 
 @dataclass(frozen=True)
@@ -47,7 +46,7 @@ class _StructureContext:
     value_object: bool
 
 
-def from_values(target: type[T], values: Mapping[str, object]) -> T:
+def from_values[T](target: type[T], values: Mapping[str, object]) -> T:
     token = _include_private.set(True)
     try:
         data = {

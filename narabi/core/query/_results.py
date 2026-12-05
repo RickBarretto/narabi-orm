@@ -6,7 +6,7 @@ of the kind of Python object returned to the caller.
 """
 
 from collections.abc import Callable, Coroutine, Generator, Iterable, Mapping, Sequence
-from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import attrs
 
@@ -19,11 +19,8 @@ if TYPE_CHECKING:
     from ..models.values import ValueColumns
     from .relation import Relation
 
-S = TypeVar("S")
-
-
 @attrs.frozen
-class _Scalar(Generic[S]):
+class _Scalar[S]:
     """Expose a scalar query by direct await or explicit call.
 
     Examples

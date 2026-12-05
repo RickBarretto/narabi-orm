@@ -7,7 +7,7 @@ is selected when Narabi compiles the relation for an operation.
 
 from collections.abc import Callable, Generator, Iterable, Sequence
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any, Generic, Protocol, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Protocol, Self, cast
 
 import attrs
 
@@ -27,16 +27,12 @@ if TYPE_CHECKING:
     from ..relations.relationships import HasMany
 
 
-T = TypeVar("T")
-P = TypeVar("P")
-
-
 class _KeyedModel(Protocol):
     _record_key: str
 
 
 @attrs.frozen
-class Relation(Generic[T]):
+class Relation[T]:
     """An immutable query that fetches rows when awaited."""
 
     model: type[T]
@@ -259,7 +255,7 @@ class Relation(Generic[T]):
     async def all(self) -> list[T]:
         return await _results.all_records(self)
 
-    async def select(self, target: type[P]) -> list[P]:
+    async def select[P](self, target: type[P]) -> list[P]:
         """Fetch just the columns declared by a data record."""
         return await _results.project_records(self, target)
 

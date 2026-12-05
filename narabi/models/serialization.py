@@ -3,7 +3,6 @@
 Implementation lives in `narabi.core.models.serialization`.
 """
 
-from narabi.core.models.serialization import T as T
 from narabi.core.models.serialization import (
     configure_serialization as configure_serialization,
 )

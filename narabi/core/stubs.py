@@ -22,15 +22,12 @@ _API = """
 from decimal import Decimal as _RecordDecimal
 from collections.abc import Iterable as _RecordIterable, Mapping as _RecordMapping
 from typing import Any as _RecordAny, ClassVar as _RecordClassVar, Self as _RecordSelf
-from typing import TypeVar as _RecordTypeVar
 from narabi import Database as _RecordDatabase, Relation as _RecordRelation
 from narabi import ValidationResult as _RecordValidation
 from narabi.query.expressions import Descending as _RecordDescending, Field as _RecordField
 from narabi.query.expressions import Predicate as _RecordPredicate
 from narabi.relations.references import Reference as _RecordReference
 from narabi.query.relation import _Scalar as _RecordScalar
-
-_RecordProjection = _RecordTypeVar("_RecordProjection")
 """
 
 _RECORD_METHODS = """
@@ -56,7 +53,7 @@ def where(cls, *predicates: _RecordPredicate, db: _RecordDatabase | None = None,
 @classmethod
 def order_by(cls, name: str | _RecordField | _RecordDescending, *, descending: bool = False, db: _RecordDatabase | None = None) -> {method_relation}: ...
 @classmethod
-async def select(cls, target: type[_RecordProjection], *, db: _RecordDatabase | None = None) -> list[_RecordProjection]: ...
+async def select[Projection](cls, target: type[Projection], *, db: _RecordDatabase | None = None) -> list[Projection]: ...
 @classmethod
 async def find(cls, value: {key_type}, *, db: _RecordDatabase | None = None) -> _RecordSelf | None: ...
 @classmethod

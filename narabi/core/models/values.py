@@ -12,7 +12,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence, S
 from dataclasses import dataclass
 from datetime import datetime
 from inspect import isawaitable, iscoroutinefunction
-from typing import Any, ClassVar, TypeVar, cast, dataclass_transform, get_origin
+from typing import Any, ClassVar, cast, dataclass_transform, get_origin
 
 import attrs
 
@@ -34,7 +34,6 @@ from .validation import (
 )
 
 VALUE_CHECK_PREFIX = "/* narabi:value */ "
-T = TypeVar("T")
 
 
 def _check_component_types(self: object, components: Mapping[str, Field]) -> tuple[list[FieldError], set[str]]:
@@ -68,7 +67,7 @@ def _check_component_types(self: object, components: Mapping[str, Field]) -> tup
     return errors, failed
 
 
-def _require_sync_result(result: T) -> T:
+def _require_sync_result[T](result: T) -> T:
     """Reject asynchronous results from synchronous value validators.
 
     Examples
@@ -159,7 +158,7 @@ def _component_validator(components: Mapping[str, Field], validators: Sequence[_
 
 
 @dataclass_transform(frozen_default=True)
-def value(cls: type[T]) -> type[T]:
+def value[T](cls: type[T]) -> type[T]:
     """Declare an immutable value with synchronous constructor validation."""
     components = _declared_components(cls)
     rules = validation_rules(cls, components)
