@@ -68,6 +68,31 @@ max-complexity = 5
 [tool.ty.environment]
 python-version = "3.12"
 
+# Compatibility import retained for callers using `from narabi import Query`.
+[[tool.unref.overrides]]
+paths = ["narabi/__init__.py"]
+used-names = ["Query"]
+
+# Called by generated and user-authored migration scripts.
+[[tool.unref.overrides]]
+paths = ["narabi/core/migrations/dsl.py"]
+used-names = ["enum_values", "drop_index"]
+
+# Called by dynamically loaded rollback scripts.
+[[tool.unref.overrides]]
+paths = ["narabi/core/migrations/execution/reverse.py"]
+used-names = ["data"]
+
+# Compatibility method on Lifecycle, re-exported by narabi.models.lifecycle.
+[[tool.unref.overrides]]
+paths = ["narabi/core/models/lifecycle.py"]
+used-names = ["assign"]
+
+# ast.NodeTransformer dispatches to this visitor by node type.
+[[tool.unref.overrides]]
+paths = ["narabi/core/stubs.py"]
+used-names = ["visit_AsyncFunctionDef"]
+
 [tool.coverage.run]
 branch = true
 source = ["narabi"]
