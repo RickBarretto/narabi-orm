@@ -5,18 +5,23 @@ from functools import partial
 from inspect import Parameter, iscoroutinefunction, signature
 from typing import TYPE_CHECKING, Any, cast
 
+import attrs
+
 if TYPE_CHECKING:
     from .relation import Relation
 
 
+@attrs.define(eq=False, repr=False, slots=False, match_args=False)
 class Scope:
-    def __init__(self, function: Callable[..., "Relation[Any]"]) -> None:
-        parameters = tuple(signature(function).parameters.values())
-        if iscoroutinefunction(function) or not parameters or parameters[0].kind not in (
+    function: Callable[..., "Relation[Any]"]
+    is_property: bool = attrs.field(init=False)
+
+    def __attrs_post_init__(self) -> None:
+        parameters = tuple(signature(self.function).parameters.values())
+        if iscoroutinefunction(self.function) or not parameters or parameters[0].kind not in (
             Parameter.POSITIONAL_ONLY, Parameter.POSITIONAL_OR_KEYWORD,
         ):
             raise TypeError("@scope expects a synchronous function with a relation parameter")
-        self.function = function
         self.is_property = len(parameters) == 1
 
     def bind[T](self, relation: "Relation[T]") -> "Relation[T] | Callable[..., Relation[T]]":
