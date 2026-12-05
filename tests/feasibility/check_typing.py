@@ -70,12 +70,10 @@ class Plain:
 
 Plain(name=42)
 
-from typing import dataclass_transform, TypeVar
-
-Model = TypeVar("Model")
+from typing import dataclass_transform
 
 @dataclass_transform()
-def plain_table(model: type[Model]) -> type[Model]:
+def plain_table[Model](model: type[Model]) -> type[Model]:
     return table(model)
 
 @plain_table

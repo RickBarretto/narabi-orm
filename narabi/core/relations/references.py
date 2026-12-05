@@ -8,7 +8,7 @@ requiring the entire related object to be stored with its owner.
 import sys
 from collections.abc import Generator
 from dataclasses import dataclass
-from typing import Any, ForwardRef, Generic, TypeVar, cast, get_type_hints
+from typing import Any, ForwardRef, cast, get_type_hints
 from weakref import WeakValueDictionary
 
 import attrs
@@ -16,8 +16,6 @@ import attrs
 from ..database import Database, database_for
 from ..fields import Field, Ref, describe
 
-T = TypeVar("T")
-K = TypeVar("K")
 _models = WeakValueDictionary()
 
 
@@ -74,7 +72,7 @@ def model_fields(model: type) -> dict[str, Field]:
     return metadata
 
 
-class Reference(Generic[T, K]):
+class Reference[T, K]:
     """An awaitable reference whose key is available without a query."""
 
     def __init__(self, instance: object, field: "ReferenceField") -> None:

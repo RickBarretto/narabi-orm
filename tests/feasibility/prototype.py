@@ -6,10 +6,8 @@ from typing import (
     Any,
     ClassVar,
     Generator,
-    Generic,
     Literal,
     Self,
-    TypeVar,
     Union,
     dataclass_transform,
     get_args,
@@ -19,28 +17,24 @@ from typing import (
 
 import attrs
 
-T = TypeVar("T")
-Min = TypeVar("Min")
-Max = TypeVar("Max")
 
-
-class Primary(Generic[T]):
+class Primary[T]:
     pass
 
 
-class Unique(Generic[T]):
+class Unique[T]:
     pass
 
 
-class Personal(Generic[T]):
+class Personal[T]:
     pass
 
 
-class Length(Generic[T, Min, Max]):
+class Length[T, Min, Max]:
     pass
 
 
-class Ref(Generic[T]):
+class Ref[T]:
     pass
 
 
@@ -93,7 +87,7 @@ def fields(model: type) -> dict[str, Field]:
 
 
 @dataclass(frozen=True)
-class Relation(Generic[T]):
+class Relation[T]:
     model: type[T]
     filters: tuple[tuple[str, object], ...] = ()
     executor: ClassVar[Any] = None
@@ -155,7 +149,7 @@ class Table:
     def timestamps(self) -> Self:
         return type(self)(True)
 
-    def __call__(self, model: type[T]) -> type[T]:
+    def __call__[T](self, model: type[T]) -> type[T]:
         entity = attrs.define(model, slots=False)
         entity._timestamps = self._timestamps
         entity.all = All()
