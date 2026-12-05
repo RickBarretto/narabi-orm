@@ -9,12 +9,13 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from ...core.database import SqliteSettings
 from .connection import SQLiteConnection
 
 if TYPE_CHECKING:
     from ...core._driver import Preview
     from ...core._sql import SQLBindings
-    from ...core.database import Database
+    from ...core.database import Database, DatabaseSettings
     from ...core.migrations.catalog import CatalogTable
     from ...core.migrations.diff import Change
     from ...core.migrations.planning import _Edit
@@ -54,24 +55,23 @@ class SQLiteDriver:
         """
         return target if target == ":memory:" else root / target
 
-    def bind(self, target: str | Path, *, pool: bool, journal_mode: str | None, synchronous: str | None, busy_timeout_ms: int | None) -> SQLiteConnection:
+    def bind(self, target: str | Path, settings: DatabaseSettings) -> SQLiteConnection:
         """Validate options and bind a target without loading aiosqlite.
 
         Examples
         --------
 
-            >>> driver.bind(":memory:", pool=False, journal_mode=None,
-            ...             synchronous=None, busy_timeout_ms=200).settings
+            >>> driver.bind(":memory:", SqliteSettings(busy_timeout_ms=200)).settings
             {'busy_timeout_ms': 200}
         """
-        if type(pool) is not bool or pool:
-            raise ValueError("pool must be a boolean and requires PostgreSQL when enabled")
-        settings = {
-            "journal_mode": journal_mode,
-            "synchronous": synchronous,
-            "busy_timeout_ms": busy_timeout_ms,
+        if not isinstance(settings, SqliteSettings):
+            raise TypeError("SQLite requires SqliteSettings")
+        options = {
+            "journal_mode": settings.journal_mode,
+            "synchronous": settings.synchronous,
+            "busy_timeout_ms": settings.busy_timeout_ms,
         }
-        return SQLiteConnection(target, {key: value for key, value in settings.items() if value is not None})
+        return SQLiteConnection(target, {key: value for key, value in options.items() if value is not None})
 
     def encode_datetime(self, value: datetime) -> str:
         """Encode a normalized datetime for a SQLite text column.
