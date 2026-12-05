@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from typing import Any, ForwardRef, Generic, TypeVar, cast, get_type_hints
 from weakref import WeakValueDictionary
 
+import attrs
+
 from ..database import Database, database_for
 from ..fields import Field, Ref, describe
 
@@ -110,12 +112,12 @@ class Reference(Generic[T, K]):
         return isinstance(other, Reference) and self._field is other._field and self.id == other.id
 
 
+@attrs.define(eq=False, repr=False, slots=False)
 class ReferenceField:
-    def __init__(self, owner: type, name: str, info: Field) -> None:
-        self.owner = owner
-        self.name = name
-        self.info = info
-        self._target = None
+    owner: type
+    name: str
+    info: Field
+    _target: type[Any] | None = attrs.field(default=None, init=False)
 
     def target(self) -> type[Any]:
         """Resolve a reference from a trusted application model declaration.

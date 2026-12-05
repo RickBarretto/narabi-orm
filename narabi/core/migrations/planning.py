@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from types import FunctionType, ModuleType
 from typing import cast
 
+import attrs
+
 from .dsl import StructuralQuery, TableBuilder, TableEditor
 from .errors import MigrationError
 from .replay import migration_steps, replay, replay_steps
@@ -96,6 +98,7 @@ type _Action = _Edit | _DataStep
 type _Plan = tuple[Schema, Schema, list[_Action]]
 
 
+@attrs.define(eq=False, repr=False, slots=False, match_args=False)
 class _RecordingQuery(StructuralQuery):
     """Record schema edits while replaying migration declarations.
 
@@ -107,22 +110,15 @@ class _RecordingQuery(StructuralQuery):
 
         >>> query.schema.tables, query.edits
         ((), [])
+
+        >>> from .schema import Column
+        >>> notes = Table("notes", (Column("id", "integer", primary=True),))
+        >>> schema = Schema((notes,))
+        >>> query = _RecordingQuery(schema)
+        >>> assert query.schema == schema and query.edits == []
     """
-    def __init__(self, schema: Schema) -> None:
-        """Begin recording edits against an existing schema.
 
-        Examples
-        --------
-
-            >>> from .schema import Column
-            >>> notes = Table("notes", (Column("id", "integer", primary=True),))
-
-            >>> schema = Schema((notes,))
-            >>> query = _RecordingQuery(schema)
-            >>> assert query.schema == schema and query.edits == []
-        """
-        super().__init__(schema)
-        self.edits: list[_Edit] = []
+    edits: list[_Edit] = attrs.field(factory=list, init=False)
 
     @asynccontextmanager
     async def create(self, name: str) -> AsyncGenerator[TableBuilder]:

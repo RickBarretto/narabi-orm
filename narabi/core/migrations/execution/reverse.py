@@ -6,6 +6,8 @@ from pathlib import Path
 from types import FunctionType, ModuleType
 from typing import cast
 
+import attrs
+
 from ...database import Database, identifier
 from ..diff import diff
 from ..errors import MigrationError
@@ -72,12 +74,11 @@ async def _protect_columns(database: Database, edit: _Edit, name: str, table: st
             )
 
 
+@attrs.define(eq=False, repr=False, slots=False, match_args=False)
 class _RollbackQuery(_RecordingQuery):
-    def __init__(self, schema: Schema, name: str) -> None:
-        super().__init__(schema)
-        self._location = name
-        self._restoring_enums = True
-        self._data = []
+    _location: str = attrs.field(alias="name")
+    _restoring_enums: bool = attrs.field(default=True, init=False)
+    _data: list[tuple[int, _DataStep]] = attrs.field(factory=list, init=False)
 
     def data(self, function: FunctionType) -> None:
         if not iscoroutinefunction(function):

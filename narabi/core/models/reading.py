@@ -7,6 +7,8 @@ from copy import deepcopy
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
+import attrs
+
 from ..query import Relation
 from .lifecycle import assign_fields
 from .optimistic import VERSION
@@ -19,6 +21,7 @@ if TYPE_CHECKING:
     from ..query.expressions import Aggregate, Descending, Field, Predicate
 
 
+@attrs.define(eq=False, repr=False, slots=False, match_args=False)
 class _RelationProperty:
     """Resolve query shortcuts against the class that accesses them.
 
@@ -31,18 +34,13 @@ class _RelationProperty:
         ...     id: Primary[int]
         ...     name: str
         >>> assert Book.all.model is Book
+
+        >>> shortcut = _RelationProperty("count")
+        >>> shortcut.name
+        'count'
     """
-    def __init__(self, name: str | None=None) -> None:
-        """Select the relation property to expose on a model.
 
-        Examples
-        --------
-
-            >>> shortcut = _RelationProperty("count")
-            >>> shortcut.name
-            'count'
-        """
-        self.name = name
+    name: str | None = None
 
     def __get__[T](self, instance: object, owner: type[T]) -> Relation[T] | _Scalar[int] | _Scalar[bool]:
         """Construct a fresh relation for the owning model.

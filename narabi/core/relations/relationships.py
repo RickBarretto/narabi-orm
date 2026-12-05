@@ -4,6 +4,8 @@ from collections.abc import Callable, Coroutine
 from functools import partial, wraps
 from typing import Any, cast, get_args, get_origin, get_type_hints
 
+import attrs
+
 from ..database import Database, database_for
 from ..query.relation import _LINK, Relation, _Association, _Through
 from .references import (
@@ -31,11 +33,11 @@ def relationship_field(model: type[Any], related: type[Any]) -> str:
     raise ValueError(f"Could not find a field linking {related.__name__} to {model.__name__}")
 
 
+@attrs.define(eq=False, repr=False, slots=False)
 class HasMany:
-    def __init__(self, function: Callable[..., object], via: str | None, through: _Through | None) -> None:
-        self.function = function
-        self.via = via
-        self.through = through
+    function: Callable[..., object]
+    via: str | None
+    through: _Through | None
 
     @property
     def name(self) -> str:

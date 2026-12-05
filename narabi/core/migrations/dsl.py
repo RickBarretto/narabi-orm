@@ -6,6 +6,8 @@ from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import datetime
 
+import attrs
+
 from ..fields import Field, Indexed, Primary, Unique, describe
 from .schema import COLUMN_KINDS, Column, Index, Reference, Schema, Table
 
@@ -24,16 +26,16 @@ _COLUMN_MARKERS = {(Primary,), (Unique,), (Indexed,)}
 _SQL_NAMES = re.compile(r"""'(?:''|[^'])*'|"(?:""|[^"])*"|\[(?:\]\]|[^\]])*\]|`(?:``|[^`])*`|[^\W\d][\w$]*""")
 
 
+@attrs.define(eq=False, repr=False, slots=False, match_args=False)
 class TableBuilder:
     """Collect a single table's historical columns, indexes, and checks."""
 
-    def __init__(self, name: str) -> None:
-        self._name = name
-        self._columns: list[Column] = []
-        self._indexes: list[Index] = []
-        self._checks: list[str] = []
-        self._lookup = None
-        self._retired = ()
+    _name: str = attrs.field(alias="name")
+    _columns: list[Column] = attrs.field(factory=list, init=False)
+    _indexes: list[Index] = attrs.field(factory=list, init=False)
+    _checks: list[str] = attrs.field(factory=list, init=False)
+    _lookup: tuple[tuple[int, str, int | str], ...] | None = attrs.field(default=None, init=False)
+    _retired: tuple[int, ...] = attrs.field(default=(), init=False)
 
     def add(
         self,
@@ -244,11 +246,11 @@ class TableEditor(TableBuilder):
         return replace(schema, tables=tuple(updated))
 
 
+@attrs.define(eq=False, repr=False, slots=False, match_args=False)
 class StructuralQuery:
     """The schema-only operations available to a structural migration step."""
 
-    def __init__(self, schema: Schema) -> None:
-        self._schema = schema
+    _schema: Schema = attrs.field(alias="schema")
 
     @property
     def schema(self) -> Schema:

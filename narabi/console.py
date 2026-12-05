@@ -18,6 +18,8 @@ from contextlib import nullcontext, suppress
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Self
 
+import attrs
+
 if TYPE_CHECKING:
     from .core.database import Database
     from .core.project.config import Project
@@ -27,10 +29,10 @@ class _RollbackSandbox(Exception):
     pass
 
 
+@attrs.define(eq=False, repr=False, slots=False, match_args=False)
 class _Sandbox:
-    def __init__(self, runner: Runner, database: Database) -> None:
-        self.runner = runner
-        self.database = database
+    runner: Runner
+    database: Database
 
     async def _start(self) -> None:
         self.commands = Queue()

@@ -14,6 +14,8 @@ from functools import partial
 from inspect import isawaitable, iscoroutine, iscoroutinefunction
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
+import attrs
+
 from ..relations.references import field_value
 
 if TYPE_CHECKING:
@@ -74,10 +76,13 @@ def assign_fields(instance: object, values: Mapping[str, object]) -> None:
         _quiet_receiver.reset(token)
 
 
+@attrs.define(eq=False, repr=False, slots=False, match_args=False)
 class Lifecycle:
-    def __init__(self, hooks: Mapping[tuple[str, str], Sequence[_Hook]]) -> None:
-        self._hooks = hooks
-        self.has_persistence_hooks = any(stage != "change" for stage, _ in hooks)
+    _hooks: Mapping[tuple[str, str], Sequence[_Hook]] = attrs.field(alias="hooks")
+    has_persistence_hooks: bool = attrs.field(init=False)
+
+    def __attrs_post_init__(self) -> None:
+        self.has_persistence_hooks = any(stage != "change" for stage, _ in self._hooks)
 
     def has(self, stage: str, *events: str) -> bool:
         return any((stage, event) in self._hooks for event in events)
