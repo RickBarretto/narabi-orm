@@ -28,22 +28,24 @@ class Factory:
     function: Callable[[], object]
 
 
+@attrs.frozen(slots=False, match_args=False)
 class Now(Factory):
     """Generate a timezone-aware UTC timestamp."""
 
-    def __init__(self) -> None:
-        super().__init__(partial(datetime.now, UTC))
-
-
-class UUID4(Factory):
-    """Generate a random UUID version 4."""
-
-    def __init__(self) -> None:
-        super().__init__(_uuid4_string)
+    function: Callable[[], object] = attrs.field(
+        factory=lambda: partial(datetime.now, UTC), init=False,
+    )
 
 
 def _uuid4_string() -> str:
     return str(uuid4())
+
+
+@attrs.frozen(slots=False, match_args=False)
+class UUID4(Factory):
+    """Generate a random UUID version 4."""
+
+    function: Callable[[], object] = attrs.field(default=_uuid4_string, init=False)
 
 
 def _uuid7_string() -> str:
@@ -55,11 +57,11 @@ def _uuid7_string() -> str:
     return str(UUID(int=timestamp_and_version | random_a | variant_and_random_b))
 
 
+@attrs.frozen(slots=False, match_args=False)
 class UUID7(Factory):
     """Generate a UUID with a millisecond timestamp and a random payload."""
 
-    def __init__(self) -> None:
-        super().__init__(_uuid7_string)
+    function: Callable[[], object] = attrs.field(default=_uuid7_string, init=False)
 
 
 def configure_defaults(cls: type, metadata: Mapping[str, Field]) -> None:
